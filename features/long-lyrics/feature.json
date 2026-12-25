@@ -1,0 +1,31 @@
+{
+  "id": "long-lyrics",
+  "name": "Long lyrics",
+  "kind": "function",
+  "version": "1",
+  "target": {
+    "title": "0100F3100DA46000",
+    "versions": ["1.0.8", "1.0.9"]
+  },
+  "provides": {},
+  "replaces": [],
+  "requires": [
+    "song-limit"
+  ],
+  "conflicts": [],
+  "params": {},
+  "sources": {
+    "native/lyrics.h": "dm/host/lyrics.h",
+    "native/lyrics.c": "dm/host/hle_pjd_lyrics.c",
+    "native/observer.h": "dm/host/observer.h",
+    "native/observer.c": "dm/host/hle_pjd_observer.c"
+  },
+  "gates": [
+    17
+  ],
+  "env": {},
+  "order": 2,
+  "rules": {
+    "lyricHook": "jp-long-lyric-observer-17"
+  }
+}

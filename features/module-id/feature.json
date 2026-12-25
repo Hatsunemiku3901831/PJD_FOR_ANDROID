@@ -1,0 +1,25 @@
+{
+  "id": "module-id",
+  "name": "ModuleIDPatch",
+  "kind": "function",
+  "version": "1.0",
+  "target": {
+    "title": "0100F3100DA46000",
+    "versions": ["1.0.8", "1.0.9"]
+  },
+  "provides": {
+    "ModuleIDPatch": "1.0"
+  },
+  "replaces": [
+    "ModuleIDPatch"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "params": {},
+  "sources": {},
+  "gates": [],
+  "env": {},
+  "options": {
+    "adapter": "jp108-module-map-v1"
+  }
+}

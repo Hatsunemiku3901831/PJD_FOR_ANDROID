@@ -1,0 +1,18 @@
+{
+  "enabled": {
+    "achievement-display": {},
+    "chart-unlock": {},
+    "high-frame-rate": {
+      "vsync": true,
+      "framerate": 120
+    },
+    "keyboard": {},
+    "long-lyrics": {},
+    "module-id": {},
+    "motion-step": {},
+    "song-id": {},
+    "song-limit": {},
+    "touch-pad": {},
+    "zh-hans": {}
+  }
+}
