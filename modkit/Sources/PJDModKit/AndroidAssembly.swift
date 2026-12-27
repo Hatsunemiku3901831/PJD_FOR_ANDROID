@@ -55,17 +55,14 @@ extension DeviceLibrary {
     private func overlay(_ kind: String, packs: [JSON], sources: AndroidSources, result: inout AndroidResult,
                          work: URL, selection: AndroidSelection) throws {
         var costumes = [JSON](), names = [String]()
-        var seen = Set<Data>()
         for pack in packs where pack.get("parts")?.get(kind) != nil {
             let id = try pack["id"].text, owner = try displayName(pack)
             let folder = root.appendingPathComponent("ready/\(kind)/" + id)
             let part = try JSON.read(folder.appendingPathComponent("part.json").path)
             if kind == "costumes" { costumes.append(part); names.append(owner) }
             for (path, record) in try part["files"].pairs {
-                let key = Data(path.utf8)
-                if kind == "resources" {
-                    if let chosen = selection.resources[key], chosen != id { continue }
-                } else if !seen.insert(key).inserted { continue }
+                // 仅普通替换按预览取首件。衣装生成件重名须交写表器报出双方，不能吞掉其中一份。
+                if kind == "resources", let chosen = selection.resources[Data(path.utf8)], chosen != id { continue }
                 let file = try sources[id]!.stored(record, or: folder.appendingPathComponent("files/" + path))
                 try result.add(String(overlayROM.dropFirst(5)) + path, from: file, owner: owner)
             }

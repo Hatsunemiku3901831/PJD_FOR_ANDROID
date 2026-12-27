@@ -41,19 +41,19 @@ extension DeviceLibrary {
             let payload = work.appendingPathComponent(UUID().uuidString)
             do {
                 let data = payload.appendingPathComponent("data")
+                let prefix = relative == "." ? "" : relative + "/"
+                let excluded = skipped.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
                 let original = try AndroidOriginals(folder: package, into: data, skipChildren: packages,
-                                                    move: !directory) { count in
+                                                    skippedInArchive: excluded, move: !directory) { count in
                     progress("收包", count, size, written + (directory ? count : 0))
                     try require(!cancelled(), "已取消")
                 }
                 if directory { written += original.bytes }
                 required += original.budget.extra
                 let input = try AndroidInput(folder: data, name: title, records: original.files)
-                let prefix = relative == "." ? "" : relative + "/"
-                let omitted = original.omitted + skipped.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
                 try original.files.save(payload.appendingPathComponent("index.json").path)
                 try batch.accept(input, original: original, payload: payload, supplied: supplied, imported: imported,
-                                 folder: relative, origin: origin, omitted: omitted, nested: androidNested(package, among: packages)) {
+                                 folder: relative, origin: origin, omitted: original.omitted, nested: androidNested(package, among: packages)) {
                     stage, done, total, bytes in
                     progress(stage, done, total, written + bytes)
                     try require(!cancelled(), "已取消")

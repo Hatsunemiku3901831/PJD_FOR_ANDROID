@@ -309,6 +309,53 @@ final class AndroidInboxTests {
         #expect(try f.library.list()["packs"].items.count == 1)
     }
 
+    @Test func omittedBelongsToNearestPack() throws {
+        // P06、R08。外包和内包都生效，略过项及插件提醒只归实际所在包。
+        let f = try DeviceFixture()
+        let outer = try f.folder("outside"), inner = try f.folder("inside")
+        try f.addFiles(["light_param/a.txt"], to: outer)
+        try f.addFiles(["light_param/B.txt"], to: inner)
+        try Data().writeFile(inner.appendingPathComponent("demo.dll"))
+        try Data([1, 2]).writeFile(inner.appendingPathComponent("photo_print/test.bin"))
+        try FileManager.default.moveItem(at: inner, to: outer.appendingPathComponent("Full"))
+        let zip = root.appendingPathComponent("both.zip")
+        try AndroidArchiveFixture(outer).zip.writeFile(zip)
+        for input in [outer, zip] {
+            let packs = try receive(f, input)["packs"].items
+            try #require(packs.count == 2)
+            #expect(try packs.map { try $0["folder"].text } == [".", "Full"])
+            #expect(try packs[0]["omitted"].strings.isEmpty)
+            #expect(try !packs[0]["notes"].strings.contains { $0.contains("demo.dll") })
+            #expect(try packs[1]["omitted"].strings.sorted() == ["demo.dll", "photo_print/test.bin"])
+            #expect(try packs[1]["notes"].strings.filter { $0.contains("demo.dll") }.count == 1)
+            #expect(try packs.map { try $0["resources"].items.count } == [1, 1])
+        }
+    }
+
+    @Test func configCase() throws {
+        // R04。目录和内层 ZIP 都能发现大小写不同的配置，留库时仍保留原名字节。
+        let f = try DeviceFixture()
+        let pack = try f.pack("case", charts: [1], first: 820)
+        let config = pack.appendingPathComponent("config.toml")
+        try FileManager.default.moveItem(at: config, to: pack.appendingPathComponent("CONFIG.TOML"))
+        let first = try receive(f, pack)
+        let row = try #require(first["packs"].items.first)
+        #expect(try row["id"].text == identityPrefix("case"))
+        let saved = try f.mods.appendingPathComponent("files/\(row["input"].text)/data/CONFIG.TOML")
+        #expect(exists(saved))
+        let outer = root.appendingPathComponent("nested")
+        try FileManager.default.createDirectory(at: outer, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: pack, to: outer.appendingPathComponent("Demo"))
+        let zip = root.appendingPathComponent("mixed-case.zip")
+        try AndroidArchiveFixture(outer).zip.write(to: zip)
+        let second = try receive(f, zip)["packs"].items
+        #expect(try second[0]["result"].text == "updated")
+        #expect(try second[0]["folder"].text == "Demo")
+        try f.library.apply(mounted: [])
+        let roster = try appliedFolder(f.mods).appendingPathComponent("tables/roster.tsv")
+        #expect(try String(contentsOf: roster, encoding: .utf8).contains("-820/pv-820"))
+    }
+
     @Test func rejectsBadHeaders() throws {
         let normal = try zip([Data("x".utf8)])
         let raw = try Data(contentsOf: normal)

@@ -11,7 +11,7 @@ struct AndroidInput {
     init(folder: URL, name: String, records: JSON) throws {
         self.folder = folder
         let raw: JSON
-        do { raw = try toml(Data(contentsOf: folder.appendingPathComponent("config.toml"))) }
+        do { raw = try toml(Data(contentsOf: resolve([folder], "config.toml"))) }
         catch let e as ModKitError { throw ModKitError("config.toml 格式错误，\(e.message)") }
         unnamed = raw.get("id")?.truth != true && raw.get("name")?.truth != true
         config = try raw.get("name")?.truth == true ? raw : raw.merging(["name": .string(name)])
@@ -26,7 +26,7 @@ struct AndroidInput {
         files = index
         var bad = [JSON]()
         if files.files["mod_pv_db.txt"] != nil {
-            tracks = try discoverSongs(folder, metadata: (config, id), device: true, included: roots.includes) { value in
+            tracks = try songRegistrations(config, prefix: id, included: roots.includes, index: index) { value in
                 bad.append(["original": Int(value).map(JSON.int) ?? .string(value),
                             "status": .string("rejected"), "reason": .string("曲号 \(value) 用不了")])
             }.sorted { $0.pv < $1.pv }
@@ -40,19 +40,36 @@ struct AndroidInput {
         var rows = invalid
         for (i, song) in tracks.enumerated() {
             try step(i)
-            let row: JSON = ["id": .string(song.pid), "original": .int(song.pv),
-                             "title": .string(song.song["song_name"] ?? "")]
-            do {
-                rows.append(try row.merging(inspect(song)))
-            } catch let error as ModKitError {
-                try AndroidWork.propagate(error)
-                rows.append(try row.merging(["status": .string("rejected"), "reason": .string(error.message)]))
-            }
+            rows.append(try song.inspection ?? Self.songRow(song, files: files))
         }
         return rows
     }
 
-    private func inspect(_ item: DMLSong) throws -> JSON {
+    // R06。都不合格时只保留首条及其原因。入库复用选中行的检查结果。
+    static func firstValid(_ candidates: [DMLSong], files: DevicePackFiles) throws -> DMLSong {
+        var first = candidates[0]
+        for (i, var song) in candidates.enumerated() {
+            try AndroidWork.check()
+            let row = try songRow(song, files: files)
+            song.inspection = row
+            if try row["status"].text == "ok" { return song }
+            if i == 0 { first = song }
+        }
+        return first
+    }
+
+    private static func songRow(_ song: DMLSong, files: DevicePackFiles) throws -> JSON {
+        let row: JSON = ["id": .string(song.pid), "original": .int(song.pv),
+                         "title": .string(song.song["song_name"] ?? "")]
+        do {
+            return try row.merging(inspect(song, files: files))
+        } catch let error as ModKitError {
+            try AndroidWork.propagate(error)
+            return try row.merging(["status": .string("rejected"), "reason": .string(error.message)])
+        }
+    }
+
+    private static func inspect(_ item: DMLSong, files: DevicePackFiles) throws -> JSON {
         var fields = item.song
         let picked = try PickedCharts(&fields, files: files, movie: false, out: nil)
         let charts = JSON.object(picked.records)

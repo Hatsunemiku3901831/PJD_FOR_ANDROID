@@ -136,7 +136,7 @@ extension DeviceLibrary {
         return try state.order.map { id in
             let path = root.appendingPathComponent("Packs/\(id)/pack.json")
             var pack = try JSON.read(path.path)
-            if let key = pack.get("base"), try key.text != catalog.manifest {
+            if !state.disabled.contains(id), let key = pack.get("base"), try key.text != catalog.manifest {
                 // 补删 DLC 后重新查询有效资源。旧包清单和原件保持不动。
                 let input = try AndroidPack(pack, library: self).input
                 let data = try facts ?? DeviceFacts(base.files)

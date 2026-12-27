@@ -21,13 +21,14 @@ struct AndroidOriginals {
     let hash: String
     let omitted: [String]
 
-    init(folder: URL, into staged: URL, skipChildren: [URL], move: Bool = false,
+    init(folder: URL, into staged: URL, skipChildren: [URL], skippedInArchive: [String] = [], move: Bool = false,
          step: (Int) throws -> Void = { _ in }) throws {
         let prefix = folder.path + "/"
         let children = skipChildren.filter { $0.path.hasPrefix(prefix) }.map { String($0.path.dropFirst(prefix.count)) + "/" }
         var entries = [(String, JSON)](), skipped = [String](), total = AndroidBudget()
         try FileManager.default.createDirectory(at: staged, withIntermediateDirectories: true)
-        for name in try inventory(folder.path) {
+        // 归档中已略过的成员也按同一份子包边界归属，不能算到外层。
+        for name in try inventory(folder.path) + skippedInArchive {
             if children.contains(where: name.hasPrefix) { continue }
             if androidOmit(name) {
                 skipped.append(name)

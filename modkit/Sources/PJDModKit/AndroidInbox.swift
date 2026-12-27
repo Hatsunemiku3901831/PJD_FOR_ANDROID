@@ -11,8 +11,12 @@ func androidOmit(_ path: String) -> Bool {
 // P04–P06。只认 config.toml，并保留内层候选。外层能否生效由读取清单的一层决定。
 func androidFolders(_ root: URL, name: String, omitted: [String] = []) throws -> [URL] {
     let files = try inventory(root.path)
-    let packages = files.filter { !androidOmit($0) && ($0 == "config.toml" || $0.hasSuffix("/config.toml")) }
-        .map { root.appendingPathComponent($0).deletingLastPathComponent() }
+    var seen = Set<Data>()
+    let packages = files.compactMap { name -> URL? in
+        guard (name as NSString).lastPathComponent.lowercased() == "config.toml", !androidOmit(name) else { return nil }
+        let folder = root.appendingPathComponent(name).deletingLastPathComponent()
+        return seen.insert(Data(folder.path.utf8)).inserted ? folder : nil
+    }
     if !packages.isEmpty {
         return packages.sorted { $0.path.utf8.lexicographicallyPrecedes($1.path.utf8) }
     }

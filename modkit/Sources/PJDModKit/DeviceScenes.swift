@@ -7,9 +7,9 @@ func assignedFiles(_ input: AndroidInput, songs: [JSON], facts: @autoclosure () 
     var paths = try publicFiles(pack) { try facts() }
     let scene = !paths.isEmpty
     // 只排除登记过的动作组。坏场景由转换器单独报告，不因此拒绝歌曲。
-    if paths.contains("rob/mod_mot_db.farc"), let db = try? motionTable(pack) {
-        for group in db.groups {
-            let stem = group.name.lowercased()
+    if paths.contains("rob/mod_mot_db.farc"), let groups = try? sceneMotions(pack) {
+        for name in groups.keys {
+            let stem = name.lowercased()
             paths.insert("rob/mot_\(stem).farc")
             paths.insert("rob/mothead_\(stem).bin")
         }
@@ -41,27 +41,16 @@ func assignedFiles(_ input: AndroidInput, songs: [JSON], facts: @autoclosure () 
 private func publicFiles(_ pack: DevicePackFiles, facts: () throws -> SceneFacts) throws -> Set<String> {
     var paths = Set(["mod_stage_data.bin", "rob/mod_mot_db.farc"].filter { pack.files[$0] != nil })
     if try !handItems(pack).isEmpty { paths.insert("mod_hand_item_data.txt") }
-    if pack.files["2d/mod_aet_db.bin"] != nil {
-        let db = try AetDB(pack.read("2d/mod_aet_db.bin"))
-        if db.groups.contains(where: { $0.name.prefixMatch(of: #/AET_GAM_EFF\d/#) != nil }) {
-            paths.insert("2d/mod_aet_db.bin")
-        }
+    let graphics = try SceneGraphics(pack)
+    if graphics.aet.keys.contains(where: { $0.prefixMatch(of: #/AET_GAM_EFF\d/#) != nil }) {
+        paths.insert("2d/mod_aet_db.bin")
     }
-    if pack.files["2d/mod_spr_db.bin"] != nil {
-        let db = try spriteTable(pack.read("2d/mod_spr_db.bin"))
-        if db.groups.contains(where: { $0.name.hasPrefix("SPR_EDIT_") }) { paths.insert("2d/mod_spr_db.bin") }
-    }
+    if !graphics.back.isEmpty { paths.insert("2d/mod_spr_db.bin") }
     guard !pack.keys.isEmpty && pack.keys.allSatisfy({
         $0.wholeMatch(of: #/2d/(aet|spr)_gam_eff\d{3}\.(bin|farc)/#) != nil
     }) else { return paths }
     // 裸特效必须找到对应的空槽和配对图集。只在导入碰到这种包时才读取场景清单。
     return try Set(SceneSource.bare(pack, facts: facts()).values.joined())
-}
-
-private func motionTable(_ pack: DevicePackFiles) throws -> MotionDB {
-    let db = try MotionDB(DeviceArchive(pack.read("rob/mod_mot_db.farc")).member("mot_db.bin"))
-    let active = db.groups.filter { pack.files["rob/mot_\($0.name.lowercased()).farc"] != nil }
-    return MotionDB(groups: active, bones: db.bones)
 }
 
 private func handItems(_ pack: DevicePackFiles) throws -> [String: SongFields] {
@@ -154,7 +143,7 @@ private func sceneEffect(_ name: String) -> String {
     return "AET_GAM_EFF000X" + m.1
 }
 
-private func sceneSheet(_ file: String) -> String {
+func sceneSheet(_ file: String) -> String {
     let lower = file.lowercased()
     return "2d/" + (lower.hasSuffix(".bin") ? String(lower.dropLast(4)) : lower) + ".farc"
 }
@@ -191,90 +180,55 @@ private struct SceneSource {
 
     init(_ pack: DevicePackFiles, facts: SceneFacts) throws {
         func has(_ file: String) -> Bool { pack.files[file.lowercased()] != nil }
-        if has("objset/mod_obj_db.bin") {
-            let db = try ObjectDB(pack.read("objset/mod_obj_db.bin"))
-            meshes = Dictionary(grouping: db.meshes, by: \.set)
-            var order = [String]()
+        var groups = SceneKeys(), members = SceneKeys(), labels = SceneKeys(), uids = SceneKeys()
+        for db in try pack.sceneTables("objset/mod_obj_db.bin", ObjectDB.init) {
+            let bySet = Dictionary(grouping: db.meshes, by: \.set)
             for set in db.sets where has("objset/" + set.archive) {
-                if sets[set.name] == nil { order.append(set.name) }
-                sets[set.name] = set
-            }
-            for name in order {
-                let set = sets[name]!
-                setName[set.id] = set.name
-                for mesh in meshes[set.id, default: []] { object[mesh.name] = set.name }
+                guard groups.take(set.id, set.name, group: true) else { continue }
+                if sets[set.name] == nil {
+                    sets[set.name] = set
+                    setName[set.id] = set.name
+                }
+                for mesh in bySet[set.id, default: []] where members.take(set.id << 16 | mesh.id, mesh.name) {
+                    meshes[set.id, default: []].append(mesh)
+                    object[mesh.name] = set.name
+                }
             }
         }
-        if has("objset/mod_tex_db.bin") {
-            for row in try textureRows(pack.read("objset/mod_tex_db.bin")) { textures[row.id] = row.name }
+        for rows in try pack.sceneTables("objset/mod_tex_db.bin", textureRows) {
+            for row in rows where labels.take(row.id, row.name) { textures[row.id] = row.name }
         }
-        if has("mod_stage_data.bin") {
-            for row in try stageRows(pack.read("mod_stage_data.bin")) where setName[Int(row.raw[2])] != nil {
+        for rows in try pack.sceneTables("mod_stage_data.bin", stageRows) {
+            for row in rows where setName[Int(row.raw[2])] != nil && stage[row.name] == nil {
                 stage[row.name] = row
             }
         }
-        if has("auth_3d/mod_auth_3d_db.bin") {
+        for fields in try pack.sceneTables("auth_3d/mod_auth_3d_db.bin", looseProperties) {
             // org_uid can differ from the row number, which determines the allocation order.
-            let rows = try propertyGroup(looseProperties(pack.read("auth_3d/mod_auth_3d_db.bin")), "uid")
-            var order = [String]()
+            let rows = propertyGroup(fields, "uid")
             for (i, row) in rows.sorted(by: { $0.key < $1.key }) {
-                guard let value = row["value"], value.hasPrefix("A "), let category = row["category"] else { continue }
-                guard let id = Int(row["org_uid"] ?? String(i)), let size = Int(row["size"] ?? "0") else {
-                    throw ModKitError("auth_3d_db.bin: uid.\(i)")
-                }
+                guard let value = row["value"], value.hasPrefix("A "), let category = row["category"],
+                      has("auth_3d/\(category).farc"), let id = Int(row["org_uid"] ?? String(i)),
+                      let size = Int(row["size"] ?? "0") else { continue }
                 let name = String(value.dropFirst(2))
-                if auth3d[name] == nil { order.append(name) }
+                guard uids.take(id, name) else { continue }
                 auth3d[name] = (id, category, size)
-            }
-            auth3d = auth3d.filter { has("auth_3d/\($0.value.category).farc") }
-            for name in order {
-                if let row = auth3d[name] {
-                    uidName[row.id] = name
-                    auth[row.category, default: []].append(name)
-                }
+                uidName[id] = name
+                auth[category, default: []].append(name)
             }
         }
-        var bones = [String]()
-        if has("rob/mod_mot_db.farc") {
-            let db = try motionTable(pack)
-            bones = db.bones
-            var order = [String]()
-            for group in db.groups {
-                if motions[group.name] == nil { order.append(group.name) }
-                motions[group.name] = group.motions
-            }
-            for name in order {
-                for row in motions[name]! { motion[row.name] = name }
-            }
+        motions = try sceneMotions(pack, bones: facts.bones)
+        for (name, rows) in motions {
+            for row in rows { motion[row.name] = name }
         }
-        if has("2d/mod_spr_db.bin") {
-            let db = try spriteTable(pack.read("2d/mod_spr_db.bin"))
-            let images = Dictionary(grouping: db.rows) { $0.info >> 16 & 0xfff }
-            var order = [Int]()
-            for group in db.groups where has(sceneSheet(group.file)) {
-                if sheets[group.id] == nil { order.append(group.id) }
-                sheets[group.id] = (group, images[group.index, default: []])
-            }
-            for id in order {
-                let name = sheets[id]!.group.name
-                if name.hasPrefix("SPR_EDIT_") { back[name] = id }
-            }
-        }
-        if has("2d/mod_aet_db.bin") {
-            let db = try AetDB(pack.read("2d/mod_aet_db.bin"))
-            let scenes = Dictionary(grouping: db.scenes) { $0.info >> 16 }
-            for group in db.groups where has("2d/" + group.file) && sheets[group.sprites] != nil {
-                aet[group.name] = (group, scenes[group.index, default: []])
-            }
-        }
+        let graphics = try SceneGraphics(pack)
+        sheets = graphics.sheets
+        back = graphics.back
+        aet = graphics.aet
         item = try handItems(pack)
         for names in [Array(sets.keys), Array(object.keys), Array(textures.values), Array(stage.keys),
                       Array(auth3d.keys), Array(auth.keys), Array(motions.keys), Array(motion.keys)] {
             registered.formUnion(names.map { Array($0.uppercased().utf8) })
-        }
-        if !bones.isEmpty && bones != facts.bones {
-            motions = [:]
-            motion = [:]
         }
     }
 

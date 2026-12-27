@@ -205,7 +205,12 @@ private struct DevicePackage {
 
     func sceneSongs() throws -> [SceneSong] {
         let files = input.files
-        let fields = try sceneFields(files.read("mod_pv_field.txt"))
+        var fields = [Int: SongFields]()
+        for table in try files.sceneTables("mod_pv_field.txt", sceneFields) {
+            for (pv, row) in table {
+                fields[pv, default: [:]].merge(row) { first, _ in first }
+            }
+        }
         var songs = [SceneSong]()
         for entry in rows where try entry["status"].text == "ok" {
             let id = try entry["id"].text

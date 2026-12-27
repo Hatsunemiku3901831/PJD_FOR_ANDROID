@@ -35,7 +35,10 @@ IDENTITIES = {
 # K5 新增的检查。按先行期望表分片，完整 modkit 门也逐项核对。
 LIBRARY = {
     "intake": {
-        "AndroidInboxTests/formatParity", "AndroidInboxTests/filenamePages",
+        "AndroidInboxTests/formatParity", "AndroidInboxTests/filenamePages", "AndroidInboxTests/configCase",
+        "AndroidInboxTests/omittedBelongsToNearestPack",
+        "AndroidSceneRootTests/motionAndField", "AndroidSceneRootTests/stageAndModels",
+        "AndroidSceneRootTests/animationAndSheets",
         "AndroidInboxTests/omittedFiles", "AndroidInboxTests/nestedConfigs",
         "AndroidInboxTests/emptyReports", "AndroidInboxTests/rootNames",
         "AndroidInboxTests/cliRoots", "AndroidInboxTests/cliRejectsOldPack",
@@ -63,7 +66,7 @@ LIBRARY = {
         "AndroidWinnerTests/orderBCA", "AndroidWinnerTests/orderCAB", "AndroidWinnerTests/orderCBA",
     },
     "songs": {
-        "AndroidRootTests/songRegistrations", "AndroidIntakeTests/twoVersionsInOneSource",
+        "AndroidRootTests/songFirstValid", "AndroidRootTests/songRegistrations", "AndroidIntakeTests/twoVersionsInOneSource",
         "AndroidWinnerTests/wholeSong", "AndroidWinnerTests/identicalCharts",
         "AndroidWinnerTests/rejectsLetThrough", "AndroidWinnerTests/edenTie",
     },
@@ -77,6 +80,7 @@ LIBRARY = {
         "AndroidApplicationTests/application65", "AndroidApplicationTests/emptyPlan",
         "AndroidApplicationTests/differentBase", "AndroidApplicationTests/abortedWrite",
         "AndroidApplicationTests/roundTrip", "AndroidRegistrationTests/onlyRegistration",
+        "AndroidApplicationTests/disabledMissingInput", "DeviceCostumesTests/conflictingGeneratedArchives",
         "AndroidCacheTests/kernelAndInput", "AndroidCacheTests/shortOriginal",
         "AndroidIntakeTests/deferredConversion", "AndroidPartTests/previewOnlyReadsRowsAndLeavesFilesAndNumbersUntouched",
         "AndroidPartTests/disabledResourceScanProducesAnEmptyListAndCanCancel",

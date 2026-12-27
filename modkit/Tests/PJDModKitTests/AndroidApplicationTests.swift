@@ -163,6 +163,32 @@ struct AndroidApplicationTests {
         }
     }
 
+    @Test func disabledMissingInput() throws {
+        // U10、U12。换底时只重读启用包，未选择的坏原件不能挡住空方案。
+        let f = try DeviceFixture(), other = try DeviceFixture(images: "changed")
+        let folder = try f.folder("sleeping")
+        try Data("name='sleeping'\ninclude=['a']\n".utf8).write(to: folder.appendingPathComponent("config.toml"))
+        try Data([1, 2]).writeFile(folder.appendingPathComponent("a/rom/" + lamp))
+        try Data([3, 4]).writeFile(folder.appendingPathComponent("b/other.xyz"))
+        let doc = try receive(f, folder), id = try doc["id"].text
+        let raw = try f.mods.appendingPathComponent("files/\(doc["input"].text)/data/b/other.xyz")
+        try f.library.setEnabled(id, enabled: false)
+        try Data([1]).write(to: raw)
+        let updated = DeviceLibrary(root: f.mods, base: other.library.base, catalog: other.library.catalog)
+        #expect(try !updated.list()["packs"].items[0]["enabled"].boolean)
+        let empty = try updated.apply(mounted: [])
+        let published = try JSON.read(f.mods.appendingPathComponent(empty).path)
+        #expect(try published["packs"].items.isEmpty)
+        #expect(try published["map"].matches(.null))
+        try updated.setEnabled(id, enabled: true)
+        try Data([3, 4]).write(to: raw)
+        let active = try f.mods.appendingPathComponent("files/\(doc["input"].text)/data/a/rom/" + lamp)
+        try Data([1]).write(to: active)
+        let error = #expect(throws: ModKitError.self) { try updated.apply(mounted: []) }
+        #expect(error?.message == "《sleeping》的 a/rom/light_param/a.txt 不完整，请重新导入")
+        #expect(try JSON.read(f.mods.appendingPathComponent("current").path)["result"].text == empty)
+    }
+
     @Test func abortedWrite() throws {
         // U11-ABORT。结果已备齐时制造真实写入失败，不允许 current 与登记先行变动。
         let f = try DeviceFixture()

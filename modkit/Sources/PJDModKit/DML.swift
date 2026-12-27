@@ -76,7 +76,7 @@ func dllNames(_ folder: URL, _ config: JSON) throws -> [String] {
 
 package func sources(_ folder: URL, config parsed: JSON? = nil, device: Bool = false) throws -> (JSON, [URL]) {
     try checkPlain(folder.path)
-    let config = try parsed ?? toml(Data(contentsOf: URL(fileURLWithPath: checkedFile(folder.path, "config.toml"))))
+    let config = try parsed ?? toml(Data(contentsOf: resolve([folder], "config.toml")))
     if !device {
         let names = try dllNames(folder, config)
         if !names.isEmpty {
@@ -124,6 +124,7 @@ package struct DMLSong {
     package let song: SongFields
     let config: JSON, roots: [URL], sourceHash: String, fragment: Data, keys: [String]
     var audioSources: [String: URL] = [:]
+    var inspection: JSON?
 }
 
 func packagePrefix(_ folder: URL, config: JSON) -> String {
@@ -152,18 +153,25 @@ package func discoverSongs(_ folder: URL, metadata: (JSON,String)? = nil, device
     } else {
         (config, included) = try sources(folder, config: metadata?.0, device: device)
     }
-    let roots = try AndroidRoots.content(included).map { $0.deletingLastPathComponent() }
     let prefix = metadata?.1 ?? packagePrefix(folder, config: config)
+    return try songRegistrations(config, prefix: prefix, included: included,
+                                 index: DevicePackFiles(folder, config: config, roots: included), invalidID: invalidID)
+}
+
+// R06。先按根序收齐同号登记。仅有冲突时才需在列歌阶段读谱，普通文件沿用 R05 的整包索引。
+func songRegistrations(_ config: JSON, prefix: String, included: [URL],
+                       index: @autoclosure () throws -> DevicePackFiles, invalidID: ((String) -> Void)?) throws -> [DMLSong] {
+    let roots = try AndroidRoots.content(included).map { $0.deletingLastPathComponent() }
     let files = try existingFile(roots, "rom/mod_pv_db.txt")
     try require(!files.isEmpty, "missing rom/mod_pv_db.txt")
-    var seen = Set<Int>(), result = [DMLSong]()
+    var order = [Int](), groups = [Int: [DMLSong]]()
     for file in files {
         try checkPlain(file.path)
         let data = try Data(contentsOf: file)
         let parsed = try parsePV(data, file.path, invalidID: invalidID)
         let hash = sha256(data)
         let rows = Dictionary(grouping: parsed.rows, by: \.number)
-        for pv in parsed.songs.keys.sorted() where seen.insert(pv).inserted {
+        for pv in parsed.songs.keys.sorted() {
             let pvRows = rows[pv]!, pvName = try pvName(pv)
             var fragment = Data()
             for row in pvRows {
@@ -171,11 +179,17 @@ package func discoverSongs(_ folder: URL, metadata: (JSON,String)? = nil, device
                 fragment.append(row.eol)
             }
             let id = androidSongID(pack: prefix, author: config.get("author"), original: pv)
-            result.append(DMLSong(pid: id, pv: pv, song: parsed.songs[pv]!,
-                                  config: config, roots: roots, sourceHash: hash, fragment: fragment, keys: uniqueKeys(pvRows)))
+            if groups[pv] == nil { order.append(pv) }
+            groups[pv, default: []].append(DMLSong(pid: id, pv: pv, song: parsed.songs[pv]!, config: config,
+                                                  roots: roots, sourceHash: hash, fragment: fragment, keys: uniqueKeys(pvRows)))
         }
     }
-    return result
+    let shared = try groups.values.contains { $0.count > 1 } ? index() : nil
+    return try order.map { pv in
+        let candidates = groups[pv]!
+        guard candidates.count > 1, let shared else { return candidates[0] }
+        return try AndroidInput.firstValid(candidates, files: shared)
+    }
 }
 
 func uniqueKeys(_ rows: [PVRow]) -> [String] {

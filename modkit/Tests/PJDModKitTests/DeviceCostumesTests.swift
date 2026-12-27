@@ -128,6 +128,43 @@ struct DeviceCostumesTests {
         #expect(paths == ["skin_param/ext_skp_mesh.txt"])
     }
 
+    @Test func conflictingGeneratedArchives() throws {
+        // U11。甲保留已有档名，乙把同源第二组改名时碰巧生成了同一路径。
+        defer { try? FileManager.default.removeItem(at: root) }
+        let f = try DeviceFixture()
+        func add(_ name: String, setNames: [String], archive: String) throws {
+            var item = ["no": "8", "objset.length": String(setNames.count)]
+            for (i, group) in setNames.enumerated() { item["objset.\(i)"] = group }
+            try tables([module(31)], [data(12, 8)], items: [item])
+            let sets = setNames.enumerated().map { i, group in
+                ObjectSet(id: i + 1, name: group, object: "\(i)_obj.bin", texture: "\(i)_tex.bin", archive: archive)
+            }
+            try ObjectDB(sets, []).serialized().writeFile(rom.appendingPathComponent("objset/mod_obj_db.bin"))
+            var members = [(String, [Data])]()
+            for (i, set) in sets.enumerated() {
+                members.append((set.object, [modelData([], textures: [500 + i])]))
+                members.append((set.texture, [tex]))
+            }
+            try writeArchive(members, to: rom.appendingPathComponent("objset/" + archive), compressed: true)
+            try Data("name='\(name)'\ninclude=['.']\n".utf8).writeFile(folder.appendingPathComponent("config.toml"))
+            let input = root.appendingPathComponent(name)
+            try FileManager.default.moveItem(at: folder, to: input)
+            let result = try f.library.importSource(input, available: .max, media: f.media, imported: "now")
+            try #require(result["packs"].items[0]["costumes"].items[0]["status"].text == "ok")
+        }
+        try add("甲", setNames: ["A"], archive: "4002_Shared.farc")
+        try f.library.apply(mounted: [])
+        let path = "rom_switch_dlc/dlc_patch/rom/objset/4002_Shared.farc"
+        let orig = try appliedFile(f.mods, path)
+        let expected = try digest(orig.path)
+        try add("乙", setNames: ["B", "C"], archive: "Shared.farc")
+        let before = try payloadFiles(f.mods.path)
+        let conflict = #expect(throws: ModKitError.self) { try f.library.apply(mounted: []) }
+        #expect(conflict?.message == "《甲》和《乙》写入的路径冲突 /\(path)")
+        #expect(try before.matches(payloadFiles(f.mods.path)))
+        #expect(try digest(appliedFile(f.mods, path).path) == expected)
+    }
+
     @Test func sharedArchive() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let item = ["no": "8", "objset.length": "3", "objset.0": "A", "objset.1": "B", "objset.2": "C"]
