@@ -93,7 +93,7 @@ modkit/Sources/PJDModKit/DeviceFacts.swift	edit	K3	用同一查找顺序读取�
 modkit/Sources/PJDModKit/DevicePreset.swift	edit	K3	以日版为设备合表父层，沿用宽表编码	否
 modkit/Sources/PJDModKit/DeviceSceneFacts.swift	edit	K3	按实际安装镜像收集舞台、动作和二维登记	否
 modkit/Sources/PJDModKit/Localization.swift	edit	K3	日版底没有共用小图时仅处理存在的图集	否
-modkit/Sources/pjdmod/DeviceLibraryCommands.swift	edit	K3、K2	向设备库的导入调用传递进度和取消	否
+modkit/Sources/pjdmod/DeviceLibraryCommands.swift	edit	K3、K2	设备导入进度和取消，调试时在指定阶段验证崩溃和等待	否
 modkit/Tests/PJDModKitTests/AndroidBaseTests.swift	new	K3	自制坏镜像保留旧底，校验先修原表后加宽	否
 modkit/Tests/PJDModKitTests/AndroidFactsTests.swift	new	K3	只使用自制表，核对官方预留和场景成员目录读取	否
 modkit/Tests/PJDModKitTests/AndroidRomImageTests.swift	new	K3	自制镜像核对边界、目录环、分段和选择摘要	否
@@ -113,9 +113,9 @@ modkit/Sources/PJDModKit/AndroidWork.swift	new	K2	同步回调、限制进度频
 modkit/Sources/PJDModKit/AndroidWorkFixture.swift	new	K2	仅在调试版接受与固定清单和文件摘要一致的自制底	否
 modkit/Sources/PJDModKit/DeviceCostumes.swift	edit	K2	在衣装转换中传递取消和空间错误	否
 modkit/Sources/PJDModKit/DeviceResources.swift	edit	K2	在资源转换中传递取消和空间错误	否
-modkit/Sources/pjdmod/AndroidKit.swift	new	K2	统一命令行和 C 接口的设备操作、内存释放和中文错误	否
+modkit/Sources/pjdmod/AndroidKit.swift	new	K2	统一命令行和 C 接口的应答，调试操作只在调试构建可见	否
 modkit/Sources/pjdmod/CatalogCommands.swift	edit	K2	与设备入口共用 JSON 路径读取方法	否
-modkit/Tests/PJDModKitTests/AndroidKitTests.swift	new	K2	核对返回格式、限频、重入、分步取消和固定测试底	否
+modkit/Tests/PJDModKitTests/AndroidKitTests.swift	new	K2	核对错误、重入、限频、取消、回滚和三个调试阶段	否
 modkit/Tests/PJDModKitTests/AndroidWorkFixtureTests.swift	new	K2	从自制夹具准备可供工作进程重复导入的一首歌和底	否
 modkit/include/pjd_kit.h	new	K2	用 C 声明内核的三个函数和回调的有效期	否
 modkit/include/pjd_kit.map	new	K2	限制动态库只导出三个 C 函数	否

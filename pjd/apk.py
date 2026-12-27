@@ -1,6 +1,7 @@
 """独立编译、测试并核验安卓调试包。构建时不读取任何用户游戏文件。"""
 
 import filecmp
+import hashlib
 import os
 import shutil
 import subprocess
@@ -15,6 +16,7 @@ from pjd.toolchain import TOOLS
 PACKAGE = "dev.pjdfa.game"
 ABI = "arm64-v8a"
 NDK = TOOLS["ndkRuntime"].version
+WORK_LIBRARIES = {"libPJDKit.so", "libpjdfjni.so"}
 
 
 def run(args):
@@ -33,13 +35,17 @@ def build(cfg):
 
 
 def prepare(cfg, output, assets):
+    from pjd import kit_android
+
     host = runtime.build_host(cfg, cfg.profile, output / "host", adrenotools=True)
     # 随上游一起核对可选的小库。当前走系统驱动，只打包运行层。
     for library in sorted(host.parent.glob("*.so")):
         if library != host:
             check_elf(library, NDK)
             print(f"附带库 {library.name} 通过 NDK 和 16 KiB 检查")
-    copy_changed(host, output / "jniLibs" / ABI / host.name)
+    jni = output / "jniLibs" / ABI
+    copy_changed(host, jni / host.name)
+    kit_android.prepare(cfg, jni)
     for name, source in assets.items():
         copy_changed(source, output / "assets" / name)
 
@@ -68,24 +74,31 @@ def inspect_apk(cfg, apk, assets):
     if "application-label:'歌姬计划A'" not in badging.splitlines():
         raise ValueError("APK 的应用名不符")
     print(f"AAPT2 已核对歌姬计划A {PACKAGE}，主进程、:work、:game，SDK 31/36，游戏分类和返回键")
-    check_contents(apk, assets)
+    check_contents(apk, assets, cfg.build / "android/jniLibs" / ABI)
     subprocess.run([tools / "zipalign.exe", "-c", "-P", "16", "4", apk], check=True, timeout=10)
     subprocess.run([cfg.tools["jdk"] / "bin/java.exe", "-jar", tools / "lib/apksigner.jar", "verify", apk],
                    check=True, timeout=15)
     print("APK 按 16 KiB 对齐，调试签名验证通过")
 
 
-def check_contents(apk, assets):
+def check_contents(apk, assets, jni=None):
     with zipfile.ZipFile(apk) as archive:
         names = set(archive.namelist())
         libraries = sorted(name for name in names if name.endswith(".so"))
-        if f"lib/{ABI}/libdmhost.so" not in libraries:
-            raise ValueError("APK 缺少 arm64 运行层 libdmhost.so")
+        for lib in sorted(WORK_LIBRARIES | {"libdmhost.so"}):
+            if f"lib/{ABI}/{lib}" not in libraries:
+                raise ValueError(f"APK 缺少 arm64 库 {lib}")
         for name in libraries:
             if not name.startswith(f"lib/{ABI}/"):
                 raise ValueError(f"APK 含有非 {ABI} 的库 {name}")
-            check_elf(zipfile.Path(archive, name), NDK)
-            print(f"APK 内 {name} 通过 NDK r27c、LOAD 和 GNU_RELRO 16 KiB 检查")
+            lib = Path(name).name
+            ndk = TOOLS["ndkSwift"].version if lib in WORK_LIBRARIES else NDK
+            check_elf(zipfile.Path(archive, name), ndk)
+            if jni and lib in WORK_LIBRARIES:
+                with archive.open(name) as packed, (jni / lib).open("rb") as built:
+                    if hashlib.file_digest(packed, "sha256").digest() != hashlib.file_digest(built, "sha256").digest():
+                        raise ValueError(f"APK 里的 {name} 和编译结果不同")
+            print(f"APK 内 {name} 通过 NDK {ndk}、LOAD 和 GNU_RELRO 16 KiB 检查")
         expected = {"assets/" + name for name in assets}
         found = {name for name in names if name.startswith("assets/")}
         if found != expected:
@@ -104,7 +117,11 @@ def check_manifest(dump):
         "uses-sdk": {"minSdkVersion": "31", "targetSdkVersion": "36"},
         "application": {"appCategory": "0", "enableOnBackInvokedCallback": "false", "debuggable": "true"},
         f"application/activity[@name='{PACKAGE}.MainActivity']": {"exported": "true"},
-        f"application/service[@name='{PACKAGE}.WorkService']": {"process": ":work", "exported": "false"},
+        "uses-permission[@name='android.permission.FOREGROUND_SERVICE']": {},
+        "uses-permission[@name='android.permission.FOREGROUND_SERVICE_DATA_SYNC']": {},
+        f"application/service[@name='{PACKAGE}.WorkService']": {
+            "process": ":work", "exported": "false", "foregroundServiceType": "0x00000001",
+        },
         game: {"process": ":game", "exported": "false", "taskAffinity": PACKAGE + ".game",
                "launchMode": "2", "screenOrientation": "6"},
         game + "/meta-data[@name='android.app.lib_name']": {"value": "dmhost"},

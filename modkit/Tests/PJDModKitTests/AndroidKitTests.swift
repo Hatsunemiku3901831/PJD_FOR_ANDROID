@@ -106,6 +106,38 @@ struct AndroidKitTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.mods.appendingPathComponent("tmp").path).isEmpty)
     }
 
+    #if DEBUG
+    @Test func waitAtImportStage() throws {
+        let fixture = try DeviceFixture()
+        let root = fixture.root
+        let zip = root.appendingPathComponent("test.zip")
+        try androidMixedArchive.write(to: zip)
+        let source = try fixture.pack("Sample", charts: [1])
+        let marker = fixture.mods.appendingPathComponent("tmp/debug-stage")
+        for stage in ["解包", "转制", "入库"] {
+            let request: JSON = [
+                "source": .string((stage == "解包" ? zip : source).path),
+                "stage": .string(stage), "seconds": .int(3), "available": .int(8 << 30),
+                "mods": .string(fixture.mods.path), "base": .string(root.appendingPathComponent("DeviceBase").path),
+                "media": .string(fixture.media.path), "imported": .string("now"),
+            ]
+            var observed: TimeInterval?
+            let work = AndroidWork(cancelled: {
+                guard (try? String(contentsOf: marker, encoding: .utf8)) == stage else { return false }
+                observed = ProcessInfo.processInfo.systemUptime
+                return true
+            })
+            let raw = try androidResponse("debug-wait", request.canonical(), work: work)
+            let response = try JSON.parse(raw, name: stage)
+            let when = try #require(observed)
+            #expect(ProcessInfo.processInfo.systemUptime - when < 2)
+            #expect(try response["error"]["code"].text == "cancelled")
+            #expect(try inventory(fixture.mods.path).isEmpty)
+        }
+        #expect(androidOperations["debug-trap"] != nil)
+    }
+    #endif
+
     private func source(_ fixture: DeviceFixture) throws -> URL {
         let root = fixture.root.appendingPathComponent("source-packs")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

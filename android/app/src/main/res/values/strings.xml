@@ -1,0 +1,8 @@
+<resources>
+    <string name="work_channel">MOD 管理</string>
+    <string name="work_start">正在准备处理文件</string>
+    <string name="work_progress">%1$s %2$d/%3$d，已写 %4$d 字节</string>
+    <string name="work_cancel">取消</string>
+    <string name="work_advice">请停在这一页，最好插着电</string>
+    <string name="work_idle">暂无待处理的任务</string>
+</resources>

@@ -144,6 +144,25 @@ python -B -m pjd.device_tests run
 
 本机如有 S2 的私有 JNI 试验应用，`python -B -m pjd.device` 可重做六种运行方式的逐字节对照、内核用例和调试崩溃还原。未剥符号的库必须与运行版本相同。单独还原用 `python -B -m pjd.symbolize <崩溃日志> <同一构建未剥符号的库>`。
 
+### 用自制输入验工作进程
+
+在测试机上安装与工作区同版的调试包。测试使用应用的内部 `mods`、`work-state`、`work-probe` 三个目录，已有这些目录或工作进程还在运行时会停止。请使用专用测试机，保留已有内容。无需游戏文件。
+
+```powershell
+python -B tools/gate.py check work
+```
+
+【静】[验收脚本](../pjd/work.py)按次序运行四段，总时限 12 分钟。只跑一段可用 `python -B -m pjd.work check`，把最后一项换成下表中的参数。调试入口只接受具备系统调试权限的本机调用，读取固定目录里的自制请求。实际游戏进程的映射在游戏已运行时核对，否则单列未验。
+
+| 参数 | 核对内容 |
+| --- | --- |
+| `check` | 命令行和 JNI 应答、超过 256 KiB 的应答文件、进程映射、空间不足和 1 GiB 包导入时的内存 |
+| `cancel` | 解包、转制、入库前取消，长任务排队和短操作及时返回 |
+| `exit` | 自制输入三阶段分别结束工作进程和触发调试崩溃，逐次比对库，检查二次崩溃后的自动重试限制 |
+| `lock` | 导入中持续熄屏 5 分钟，核对结果或中断提示，用后恢复屏幕状态 |
+
+【实】Mate X3 上前三段通过。熄屏后系统冻结导入线程，亮屏时由原进程继续，因此 `lock` 和整组 `work` 未通过。导入时请停在这一页，最好插着电。没有修改系统省电设置。
+
 ## 本机设置
 
 根目录建 `local.properties`，不入库：
@@ -195,7 +214,7 @@ python -B tools/build.py debug
 
 【静】生成器摘要包括日版配置、启用的功能、Python 生成步骤、改写器和着色器工具的内容。APK 只判断清单格式、画面档和文件是否符合要求。外部目录缺文件或有不明产物时，应用停在说明页。当前只启用 720p、60 帧。
 
-【实】Gradle 缓存放在 `private/build/gradle-home`，首次构建从 Google Maven 和 Maven Central 解析依赖。用 AGP 的调试身份，留在本机 `private/android-user`。调试包使用系统驱动，只打包 arm64 的 `libdmhost.so`。
+【实】Gradle 缓存放在 `private/build/gradle-home`，首次构建从 Google Maven 和 Maven Central 解析依赖。用 AGP 的调试身份，留在本机 `private/android-user`。调试包使用系统驱动，只打包 arm64。运行层 `libdmhost.so` 使用 r27c，内核 `libPJDKit.so` 和 JNI 桥 `libpjdfjni.so` 使用 r30。后两份带符号的原件在 `private/build/modkit/android/debug/`，用于同一构建的崩溃定位。
 
 ## 安装调试包和启动
 

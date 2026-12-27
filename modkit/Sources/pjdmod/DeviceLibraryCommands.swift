@@ -5,14 +5,49 @@ private extension JSON {
     var library: DeviceLibrary {
         get throws { try DeviceLibrary(mods: url("mods"), base: url("base")) }
     }
+
+    func runImport(_ progress: DeviceProgress) throws -> JSON {
+        try library.importSource(url("source"), available: self["available"].integer,
+                                 media: url("media"), imported: self["imported"].text,
+                                 progress: progress, cancelled: AndroidWork.cancelled)
+    }
 }
 
+#if DEBUG
+// 在正常进度限频前拦住第一次到达的指定阶段。标志只供调试包的自制输入验收。
+private func debugImport(_ request: JSON, trap: Bool) throws -> JSON {
+    let point = try request["stage"].text
+    let seconds = trap ? 1 : try request["seconds"].integer
+    guard ["解包", "转制", "入库"].contains(point), (1...360).contains(seconds) else {
+        throw ModKitError("调试阶段或等待秒数不正确")
+    }
+    let marker = try request.url("mods").appendingPathComponent("tmp/debug-stage")
+    var reached = false
+    defer { if reached { try? FileManager.default.removeItem(at: marker) } }
+    return try request.runImport { stage, done, total, written in
+        if !reached && point == stage {
+            reached = true
+            _ = FileManager.default.createFile(atPath: marker.path, contents: Data(stage.utf8))
+            if trap { fatalError("工作进程调试中断，\(stage)") }
+            let until = ProcessInfo.processInfo.systemUptime + Double(seconds)
+            while ProcessInfo.processInfo.systemUptime < until && !AndroidWork.cancelled() {
+                Thread.sleep(forTimeInterval: 0.04)
+            }
+        }
+        AndroidWork.report(stage, done, total, written)
+    }
+}
+
+let debugCommands: [String: Operation] = [
+    "debug-wait": { try debugImport($0, trap: false) },
+    "debug-trap": { try debugImport($0, trap: true) },
+]
+#else
+let debugCommands: [String: Operation] = [:]
+#endif
+
 let libraryCommands: [String: Operation] = [
-    "device-import": { request in
-        try request.library.importSource(request.url("source"), available: request["available"].integer,
-                                         media: request.url("media"), imported: request["imported"].text,
-                                         progress: AndroidWork.report, cancelled: AndroidWork.cancelled)
-    },
+    "device-import": { try $0.runImport(AndroidWork.report) },
     "device-enable": { request in
         try request.library.setEnabled(request["id"].text, enabled: true)
         return [:]

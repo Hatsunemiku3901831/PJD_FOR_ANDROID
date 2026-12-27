@@ -65,6 +65,8 @@ def check_calls(cfg, library, cli):
             ("device-inspect", "{", "invalid"),
             ("device-inspect", '{"files":["missing/tex_db.bin"]}', "io"),
             ("device-check", "{}", "invalid"),
+            ("debug-trap", "{}", "invalid"),
+            ("debug-wait", "{}", "invalid"),
             ("device-inspect", example, "cancelled"),
         ]
         for op, source, code in cases:
@@ -73,6 +75,8 @@ def check_calls(cfg, library, cli):
             if not cancel and output != invoke(cfg, [*command, op], source.encode()):
                 raise ValueError(f"{op} {code} 命令行应答与 C 接口不同")
             check_response(output, code)
+            if op.startswith("debug-") and json.loads(output)["error"]["message"] != "不支持这项操作":
+                raise ValueError(f"优化版仍保留 {op}")
             print(f"C 接口 {op} {code} 验证通过")
 
 

@@ -30,7 +30,7 @@ EXTRA = {
     "AndroidKitTests/archiveCancellation", "AndroidKitTests/stagedImport",
     "AndroidKitTests/cancelBeforePublish", "AndroidKitTests/chunkCancellation",
     "AndroidKitTests/fixtureBoundaries", "AndroidKitTests/cancelApply",
-    "AndroidWorkFixtureTests/exportsWorkFixture",
+    "AndroidWorkFixtureTests/exportsWorkFixture", "AndroidKitTests/waitAtImportStage",
 }
 
 

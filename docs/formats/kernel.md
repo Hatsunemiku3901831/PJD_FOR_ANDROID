@@ -62,4 +62,15 @@
 | `device-costume-layer` | `parts` 部件目录数组，`mod` 含清单的目录，`out` | `sha256` 层摘要 |
 | `device-resource-layer` | 同上 | `sha256` 层摘要 |
 
-【实，仅电脑】`python -B tools/gate.py check kit` 构建 Linux 和安卓优化库，核对导出符号和版本，编译[独立 C 调用方](../../tests/kit/call.c)，用自制表对照命令行应答。工作进程、手机导入与进程被杀后的行为另验。
+【实，仅电脑】`python -B tools/gate.py check kit` 构建 Linux 和安卓优化库，核对导出符号和版本，编译[独立 C 调用方](../../tests/kit/call.c)，用自制表对照命令行应答。
+
+## 5. 工作进程
+
+【静】[WorkClient](../../android/app/src/main/java/dev/pjdfa/game/work/WorkClient.kt) 经 Binder 向 [WorkService](../../android/app/src/main/java/dev/pjdfa/game/WorkService.kt) 传操作名、请求字节和任务编号。请求和应答都使用 UTF-8。进度、取消和结束通知都带同一个任务编号。只有工作进程加载 [JNI 桥](../../android/app/src/main/cpp/kit_jni.c)。
+
+- 长任务一次执行一个。列表、启用、停用和调整次序在单独的线程上执行。前台通知提供取消操作。没有新任务时，30 秒后停止服务。
+- 应答不超过 262144 字节时直接回复，超过时只传应用内部临时文件路径，调用方读完清理。
+- 工作服务出错时沿用第 2 节的错误结构。`timeout` 表示后台时间用尽，`interrupted` 表示上次没有做完，`crash` 表示内核异常终止，`blocked` 表示同一操作和来源连续崩溃两次，必须手动重试。服务检测到库有意外变化时返回 `changed`。
+- 长任务开始前记录来源、操作、进程号、时间、库里各文件的内容摘要合成值和已有暂存目录。进程异常退出后核对库，排除 `tmp/`，检查通过才提示原内容没变。任务成功或确认主动取消时不再读一遍全库。工具从应用另取一次文件内容，在电脑上独立比较。
+- 【实】调试版多两个操作，参数与 `device-import` 相同，另加 `stage`（解包、转制或入库）。`debug-wait` 再给 `seconds`（1 至 360），到该阶段就等待，可以取消。`debug-trap` 在该阶段终止工作进程。测试点位于进度限频之前，调试版只额外识别固定摘要的自制底。优化版没有这两个操作。
+- 【实】Mate X3 上的自制包在三个阶段取消，均在 2 秒内收到应答。三个阶段分别结束进程及触发崩溃，原库的 12 个文件摘要均保持不变。熄屏会冻结工作线程，进程未退出，亮屏后能完成，尚未通过锁屏连续导入验收。

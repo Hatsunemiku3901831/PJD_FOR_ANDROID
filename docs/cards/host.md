@@ -21,7 +21,7 @@
 - 【实】无回调时直接返回改写块，执行原指令。首次回调按线程分配 512 KiB 栈，线程退出时释放。嵌套回调留在当前大栈。用 `python -B tools/gate.py B1 native` 验证。该命令自动先编译，编译失败不向手机推送旧文件。
 
 **构建和入口**
-- 【实，仅电脑】`dev.pjdfa.game` 的主进程先按 [GameFiles.kt](../../android/app/src/main/java/dev/pjdfa/game/GameFiles.kt) 对照格式 1 清单，逐文件核对生成目录的名单、大小和 SHA-256。生成器摘要只由电脑端比对。通过后才启动 `:game` 的 `NativeActivity`，`:work` 预留给内核。
+- 【实】`dev.pjdfa.game` 的主进程先按 [GameFiles.kt](../../android/app/src/main/java/dev/pjdfa/game/GameFiles.kt) 对照格式 1 清单，逐文件核对生成目录的名单、大小和 SHA-256。生成器摘要只由电脑端比对。通过后才启动 `:game` 的 `NativeActivity`。内核和工作 JNI 只在 [`:work`](manager.md) 装载。
 - 【静】[GameActivity.kt](../../android/app/src/main/java/dev/pjdfa/game/GameActivity.kt) 在装载运行层前设置主机模式、60 帧、简体中文和让出阈值。`EXT_APP_MODULES` 指向 `generated/mods`，运行层收到它就不再读取外部 `env.txt`。只有调试包设置控制文件 `DM_CTL`。
 - 【实，仅电脑】日版[影片修复](../../profiles/v589824/0100F3100DA46000/patches.py)从 `main` 的 `0x6f9140` 开始核对返回指令和 12 字节空隙，给 `0x6f8fd8` 和 `0x6f9340` 两处重复通知增加检查。`0x6fb564` 把复制重试上限调为 31 帧。未改原生分辨率。
 - 【实】[build_host](../../pjd/runtime.py) 在编译前写 `gen/<标题>/ext_sources.h`，为重名的文件级静态函数和变量分配独立名字。清单改变才移除对应的中间目标。没有清单也能编上游宿主。

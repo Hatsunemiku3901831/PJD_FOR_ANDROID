@@ -39,7 +39,7 @@ android {
     sourceSets["debug"].assets.srcDir(output.resolve("assets"))
     packaging.jniLibs {
         useLegacyPackaging = false
-        keepDebugSymbols += "**/libdmhost.so"
+        keepDebugSymbols += setOf("**/libdmhost.so", "**/libPJDKit.so", "**/libpjdfjni.so")
     }
     buildFeatures { buildConfig = true }
     compileOptions {
