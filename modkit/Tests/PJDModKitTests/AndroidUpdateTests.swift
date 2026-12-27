@@ -662,4 +662,81 @@ extension AndroidUpdateTests {
             #expect(try !f.library.list()["pending"].boolean)
         }
     }
+
+    @Test(arguments: ["歌表", "道具", "嵌套道具", "空外层", "新合格"]) func replayLate(_ sample: String) throws {
+        // GROUP-LATE。只有合成后才读到的坏表，原样重导仍应说明拒收原因。
+        func snapshot(_ f: DeviceFixture) throws -> JSON {
+            let files = try payloadFiles(f.mods.path)
+            for (path, _) in try files.pairs where path.hasSuffix(".json") || path == "current" {
+                let doc = try JSON.read(f.mods.appendingPathComponent(path).path)
+                #expect(!doc.pythonString.contains(f.root.path))
+            }
+            return files
+        }
+
+        for applied in [false, true] {
+            let f = try DeviceFixture(), first = try source(f, "bundle/01")
+            let root = first.deletingLastPathComponent(), second = root.appendingPathComponent("02")
+            if sample == "新合格" {
+                try config(second)
+                let variant = try source(f, "variant", charts: [2]).appendingPathComponent(chart)
+                try Data(contentsOf: variant).writeFile(second.appendingPathComponent(chart))
+                let id = try send(f, first)["id"].text
+                let path = "Packs/\(id)/pack.json"
+                let saved = try JSON.read(f.mods.appendingPathComponent(path).path)
+                let hashes = try [first, second].map { try sha256(payloadFiles($0.path).canonical()) }
+                let inputs: JSON = ["hashes": .strings(hashes), "accepted": .int(1)]
+                try f.library.edit { try $0.save(saved.merging(["inputs": inputs]), as: path) }
+                let revision = "c49d107cdd9e3f3974d338f04eee68bdaa9551c29682a9076625ec2e3e19b82c"
+                for time in ["B", "C"] {
+                    let before = try payloadFiles(f.mods.path)
+                    let rows = try batch(f, root, time)
+                    #expect(try rows.map { try $0["folder"].text } == ["01", "02"])
+                    let last = try #require(rows.last)
+                    #expect(try last["result"].text == "updated")
+                    let current = try f.library.orderedPackages()[0]
+                    #expect(try current["inputs"]["accepted"].integer == 2)
+                    #expect(current.get("updateRule")?.pythonString == "U05")
+                    #expect(try current["songs"].items[0]["revision"].text == revision)
+                    let after = try snapshot(f)
+                    if time == "C" { #expect(try before.matches(after)) }
+                }
+                return
+            }
+            let empty = sample == "空外层", nested = empty || sample == "嵌套道具"
+            if sample == "歌表" {
+                try put(first, "b/" + db, "bad\n")
+            } else if !empty {
+                try put(first, "b/rom/mod_hand_item_data.txt", "data.0.point=1\n")
+            }
+            try config(second, empty ? [] : ["b"])
+            if nested { _ = try f.pack("bundle/02/child", charts: [1], first: 80) }
+            var initial = JSON.object([])
+            for time in ["A", "B", "C"] {
+                let report = try f.library.importSource(root, available: .max, media: f.media, imported: time)
+                let rows = try report["packs"].items, success = time == "A" ? "imported" : "updated"
+                let folders = ["01"] + (empty ? [] : ["02"]) + (nested ? ["02/child"] : [])
+                let results = [success] + (empty ? [] : ["rejected"]) + (nested ? [success] : [])
+                #expect(try rows.map { try $0["folder"].text } == folders)
+                #expect(try rows.map { try $0["result"].text } == results, "第 \(time) 次，首次后应用 \(applied)")
+                let notice = "找到了里面的包，已跳过外层空目录 02"
+                #expect(try report["notes"].strings.contains(notice) == empty)
+                if !empty {
+                    let end = sample == "歌表" ? "b/rom/mod_pv_db.txt:1: malformed PV record" : "data.0.item_str"
+                    let row = try rows.first { try $0["folder"].text == "02" }
+                    #expect(row?.get("reason")?.pythonString.hasSuffix(end) == true)
+                }
+                if applied && time == "A" { try f.library.apply(mounted: []) }
+                let listing = try f.library.list(), packs = try listing["packs"].items
+                try #require(packs.count == (nested ? 2 : 1))
+                #expect(try packs[0]["inputs"]["accepted"].integer == 1)
+                #expect(try numbers(packs[0]) == [40])
+                #expect(try packs[0]["songs"].items[0]["slot"].integer == 983)
+                if nested { #expect(try numbers(packs[1]) == [80]) }
+                if applied { #expect(try !listing["pending"].boolean) }
+                let files = try snapshot(f)
+                if time == "A" { initial = files } else { #expect(try initial.matches(files)) }
+            }
+        }
+    }
 }
