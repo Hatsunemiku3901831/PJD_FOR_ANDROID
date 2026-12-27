@@ -94,14 +94,17 @@ LIBRARY = {
 UPDATE = {
     "ordinary": {
         "AndroidUpdateMatrixTests/ordinary", "AndroidUpdateTests/otherAndPlain", "AndroidUpdateTests/media",
+        "AndroidUpdateTests/movieAlternatives",
         "AndroidUpdateTests/nestedAndBatch", "DeviceLibraryTests/updatePreservesPartsWithoutTable",
     },
     "tables": {
         "AndroidUpdateMatrixTests/songs", "AndroidUpdateTests/full", "AndroidUpdateTests/references",
+        "AndroidUpdateTests/repeatedBatch",
         "AndroidUpdateTests/replaceAndReselect", "AndroidUpdateTests/shadow",
     },
     "text": {
         "AndroidUpdateMatrixTests/text", "AndroidUpdateTests/rerankAndAppend",
+        "AndroidUpdateTests/sharedLanguageRoot",
         "AndroidUpdateTests/emptyAndMissing", "AndroidUpdateTests/textAndBackups",
     },
 }

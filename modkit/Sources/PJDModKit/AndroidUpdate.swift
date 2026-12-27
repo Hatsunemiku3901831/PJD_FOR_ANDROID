@@ -63,37 +63,40 @@ struct AndroidUpdate {
         }
         var roots = try AndroidRoots(folder, config: config, directories: directories)
         let ordered = files.values.sorted { $0.path.utf8.lexicographicallyPrecedes($1.path.utf8) }
-        var selected = [Hit](), visited = Set<String>()
-        for root in roots.includes {
+        let selected = AndroidRoots.selected(roots.includes) { root, name -> [(String, File)] in
             let rel = root.path == folder.path ? "" : String(root.path.dropFirst(folder.path.count + 1)).lowercased() + "/"
-            for name in AndroidRoots.names() {
-                let dir = rel + name
-                guard directories.contains(dir), visited.insert(dir).inserted else { continue }
-                let prefix = dir + "/"
-                for file in ordered where file.path.lowercased().hasPrefix(prefix) {
-                    let path = String(file.path.dropFirst(prefix.count))
-                    if path.split(separator: "/").contains(where: { $0.hasPrefix(".") || $0 == "__MACOSX" }) { continue }
-                    if name != "rom" && path.lowercased() == "lang2/mod_str_array.toml" {
-                        roots.notes.append("文字表请放在 rom/lang2 下")
-                        continue
-                    }
-                    selected.append(Hit(name: path, file: file))
-                }
+            let dir = rel + name
+            guard directories.contains(dir) else { return [] }
+            let prefix = dir + "/"
+            return ordered.compactMap { file in
+                guard file.path.lowercased().hasPrefix(prefix) else { return nil }
+                return (String(file.path.dropFirst(prefix.count)), file)
             }
         }
+        roots.notes += selected.notes
         self.roots = roots
-        active = selected + inherited
+        active = selected.items.map { Hit(name: $0, file: $1) } + inherited
     }
 
     var index: JSON {
-        get throws {
-            let items = try JSON.object(files.values.map { ($0.path, try $0.record) })
-            if inherited.isEmpty { return items }
-            let tail: [JSON] = try inherited.map {
-                try ["name": .string($0.name), "path": .string($0.file.path), "file": $0.file.record]
-            }
-            return ["format": .string("pjdfa-update/1"), "files": items, "inherited": .array(tail)]
+        get throws { try manifest { try $0.record } }
+    }
+
+    // 比同批重导前后的内容时只忽略存储目录。位置、追加次序、原件和成品摘要仍须相同。
+    func sameContents(as prior: AndroidUpdate) throws -> Bool {
+        func content(_ file: File) throws -> JSON {
+            try .object(file.row.pairs.filter { $0.0 != "from" })
         }
+        return try manifest(content).matches(prior.manifest(content))
+    }
+
+    private func manifest(_ record: (File) throws -> JSON) throws -> JSON {
+        let items = try JSON.object(files.values.map { ($0.path, try record($0)) })
+        if inherited.isEmpty { return items }
+        let tail: [JSON] = try inherited.map {
+            try ["name": .string($0.name), "path": .string($0.file.path), "file": record($0.file)]
+        }
+        return ["format": .string("pjdfa-update/1"), "files": items, "inherited": .array(tail)]
     }
 
     // 追加段通常和物理位置表共用原件。只有同路径藏着新版时，两份才分别计入大小和引用。
@@ -137,10 +140,9 @@ struct AndroidUpdate {
             let data = try Data(contentsOf: table.file.url)
             let rows = try parsePV(data, table.file.path, invalidID: { _ in }).rows
             for row in rows where row.key.hasSuffix("_file_name") {
-                let path = row.value.replacing("\\", with: "/").lowercased()
-                guard path.hasPrefix("rom/") else { continue }
-                let name = String(path.dropFirst(4))
-                if !incoming.contains(name), available.contains(name) { return (combined, "U04") }
+                let names = row.key == "movie_file_name" ? declaredMovies(row.value)
+                    : [String(row.value.replacing("\\", with: "/").lowercased().trimmingPrefix("rom/"))]
+                if incoming.isDisjoint(with: names), !available.isDisjoint(with: names) { return (combined, "U04") }
             }
         }
         return (self, nil)

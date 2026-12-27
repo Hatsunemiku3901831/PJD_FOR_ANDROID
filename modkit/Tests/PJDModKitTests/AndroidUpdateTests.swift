@@ -185,6 +185,112 @@ struct AndroidUpdateTests {
         #expect(try appliedFile(f.mods, path).path == replacement.url.path)
     }
 
+    @Test(arguments: ["webm", "mp4", "usm"]) func movieAlternatives(_ suffix: String) throws {
+        // P17、B08、U04。同名影片只在旧包时合并，新包已带同名 MP4 时不能把旧 USM 带回来。
+        let mp4 = "rom/movie/pv_040.mp4"
+        let declared = "rom/movie/pv_040." + suffix
+        let f = try DeviceFixture(), old = try source(f, "old"), patch = try source(f, "new")
+        let oldBytes = DeviceMovieTests().vp9(), newBytes = DeviceMovieTests().mp4()
+        try oldBytes.writeFile(old.appendingPathComponent(movie))
+        let prior = try send(f, old)
+        let table = try String(contentsOf: patch.appendingPathComponent(db), encoding: .utf8)
+        try put(patch, db, table.replacingOccurrences(of: movie, with: declared))
+        let complete = declared == movie
+        if complete { try newBytes.writeFile(patch.appendingPathComponent(mp4)) }
+        let update = try send(f, patch)
+        let contents = try AndroidStorage(f.library).load(update["input"].text)
+        #expect(update.get("updateRule")?.pythonString == (complete ? nil : "U04"), "\(declared)")
+        #expect(try update["songs"].items[0]["pv"]["base"].text == "movie", "\(declared)")
+        if complete {
+            #expect(contents.files[movie] == nil)
+            #expect(try contents.files[mp4]?.row["originalSha256"].text == sha256(newBytes))
+        } else {
+            #expect(try contents.files[movie]?.from == prior["input"].text, "\(declared)")
+            #expect(try contents.files[movie]?.row["originalSha256"].text == sha256(oldBytes))
+        }
+        try f.library.apply(mounted: [])
+        let actual = try appliedFile(f.mods, "rom_switch/rom/movie/pv_983.mp4")
+        #expect(actual.path == contents.files[complete ? mp4 : movie]?.url.path)
+    }
+
+    @Test func repeatedBatch() throws {
+        // REPEAT、BATCH。同一批既可先装完整包再补谱，也可在既有包上先补谱再补主音轨。
+        for twoPatches in [false, true] {
+            let f = try DeviceFixture(), old = try source(f, "old"), variant = try source(f, "variant", charts: [2])
+            let root = f.root.appendingPathComponent("bundle")
+            let first = root.appendingPathComponent("01"), second = root.appendingPathComponent("02")
+            try config(second)
+            let bytes = try Data(contentsOf: variant.appendingPathComponent(chart))
+            if twoPatches {
+                try FileManager.default.removeItem(at: old.appendingPathComponent(audio))
+                _ = try send(f, old)
+                try config(first)
+                try bytes.writeFile(first.appendingPathComponent(chart))
+                try Data(contentsOf: variant.appendingPathComponent(audio)).writeFile(second.appendingPathComponent(audio))
+            } else {
+                try FileManager.default.moveItem(at: old, to: first)
+                try bytes.writeFile(second.appendingPathComponent(chart))
+            }
+            func receive(_ time: String) throws -> JSON {
+                let report = try f.library.importSource(root, available: .max, media: f.media, imported: time)
+                let packs = try report["packs"].items
+                try #require(packs.count == 2)
+                #expect(try packs.map { try $0["folder"].text } == ["01", "02"])
+                #expect(try packs[1]["updateRule"].text == "U05")
+                #expect(try packs[1]["songs"].items[0]["status"].text == "ok")
+                return packs[1]
+            }
+            let initial = try receive("A")
+            try f.library.apply(mounted: [])
+            let before = try payloadFiles(f.mods.path)
+            for t in ["B", "C"] {
+                let again = try receive(t)
+                #expect(try again["input"].matches(initial["input"]), "两补丁 \(twoPatches)，第 \(t) 次清单")
+                #expect(try again["imported"].text == "A", "两补丁 \(twoPatches)，第 \(t) 次时间")
+                #expect(try payloadFiles(f.mods.path).matches(before), "两补丁 \(twoPatches)，第 \(t) 次全库")
+                #expect(try !f.library.list()["pending"].boolean)
+            }
+            // 批次里只改一个谱，字节数不变也必须收到新版本。
+            let changed = try source(f, "changed", charts: [3])
+            let replacement = try Data(contentsOf: changed.appendingPathComponent(chart))
+            #expect(replacement.count == bytes.count)
+            try replacement.write(to: (twoPatches ? first : second).appendingPathComponent(chart))
+            let revised = try receive("D")
+            #expect(try revised["input"].text != initial["input"].text)
+            #expect(try revised["songs"].items[0]["revision"].text != initial["songs"].items[0]["revision"].text)
+            #expect(try f.library.list()["pending"].boolean)
+        }
+    }
+
+    @Test func sharedLanguageRoot() throws {
+        // P30、R02、U05。物理目录先当语言目录又被显式列为根时，文字表只在普通根对应的位置生效。
+        let text = "rom/lang2/mod_str_array.toml"
+        for roots in [[".", "rom_steam_cn"], ["rom_steam_cn", "."], ["."]] {
+            let f = try DeviceFixture(), patch = try f.folder("new")
+            _ = try send(f, source(f, "old"))
+            try config(patch, roots)
+            try put(patch, "rom_steam_cn/" + text, "# cn")
+            let report = try send(f, patch)
+            let files = try AndroidPack(report, library: f.library).input.files
+            let standalone = roots.count == 1
+            #expect(report.get("updateRule")?.pythonString == (standalone ? "U05" : nil), "\(roots)")
+            #expect(try numbers(report) == (standalone ? [40] : []))
+            #expect(try files.read("lang2/mod_str_array.toml") == (standalone ? Data() : Data("# cn".utf8)))
+            #expect(try report["notes"].strings.contains("文字表请放在 rom/lang2 下") == standalone)
+            if !standalone {
+                try put(patch, text, "# bare")
+                let next = try send(f, patch)
+                let index = try AndroidPack(next, library: f.library).input.files
+                let selected = roots.first == "." ? "# bare" : "# cn"
+                #expect(try index.read("lang2/mod_str_array.toml") == Data(selected.utf8))
+                #expect(index.registrations["lang2/mod_str_array.toml"]?.count == 2)
+                let (doc, dirs) = try sources(patch, device: true)
+                let direct = try DevicePackFiles(patch, config: doc, roots: dirs)
+                #expect(try direct.read("lang2/mod_str_array.toml") == Data(selected.utf8))
+            }
+        }
+    }
+
     private func roots(_ f: DeviceFixture) throws -> URL {
         let start = try f.folder("start")
         try config(start, ["a", "b"])

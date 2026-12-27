@@ -16,20 +16,12 @@ struct DevicePackFiles {
     }
 
     init(_ folder: URL, config: JSON, roots: [URL], chinese: Bool = true) throws {
-        var ordered = [(String, URL)](), notes = [String]()
-        for dir in try AndroidRoots.content(roots, chinese: chinese) {
-            for path in try inventory(dir.path) {
-                if path.split(separator: "/").contains(where: { $0.hasPrefix(".") || $0 == "__MACOSX" }) { continue }
-                let key = path.lowercased(), file = dir.appendingPathComponent(path)
-                if key == "lang2/mod_str_array.toml" && !roots.contains(where: { $0.path == dir.deletingLastPathComponent().path }) {
-                    notes.append("文字表请放在 rom/lang2 下")
-                    continue
-                }
-                ordered.append((path, file))
-            }
+        let result = try AndroidRoots.selected(roots, chinese: chinese) { root, name -> [(String, URL)] in
+            guard let dir = try existingFile([root], name, directory: true).first else { return [] }
+            return try inventory(dir.path).map { ($0, dir.appendingPathComponent($0)) }
         }
-        self.init(folder, config: config, ordered: ordered)
-        self.notes = notes
+        self.init(folder, config: config, ordered: result.items)
+        notes = result.notes
     }
 
     init(_ folder: URL, config: JSON, ordered: [(String, URL)]) {

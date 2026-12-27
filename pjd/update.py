@@ -24,7 +24,7 @@ def main():
         raise ValueError("更新包先行期望缺项或格式错误")
     library.run_shards(cfg, modkit.UPDATE, args.shard)
     if not args.shard:
-        print("22 例，819 组，含重导共 2460 次。缺文件 122、无表 1182、空根 96、整包 1060")
+        print("22 条固定期望及 3 组补测，枚举 819 组，含重导共 2460 次。缺文件 122、无表 1182、空根 96、整包 1060")
 
 
 if __name__ == "__main__":

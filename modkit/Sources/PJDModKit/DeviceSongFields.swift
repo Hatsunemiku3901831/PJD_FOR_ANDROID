@@ -133,13 +133,16 @@ private func audioSources(_ song: SongFields, files: DevicePackFiles) -> [String
     return sources
 }
 
+// B08。判定增量和实际播放使用同一组原路径、同名 USM 和 MP4。
+func declaredMovies(_ value: String) -> [String] {
+    let given = value.replacing("\\", with: "/").lowercased().trimmingPrefix("rom/")
+    guard !given.isEmpty else { return [] }
+    let stem = given[..<(given.lastIndex(of: ".") ?? given.endIndex)]
+    return [String(given), stem + ".usm", stem + ".mp4"]
+}
+
 func movieCandidates(_ item: DMLSong) throws -> [String] {
-    var candidates = [String]()
-    let given = (item.song["movie_file_name"] ?? "").lowercased().trimmingPrefix("rom/")
-    if !given.isEmpty {
-        let stem = given[..<(given.lastIndex(of: ".") ?? given.endIndex)]
-        candidates = [String(given), stem + ".usm", stem + ".mp4"]
-    }
+    var candidates = declaredMovies(item.song["movie_file_name"] ?? "")
     let name = try "movie/" + pvName(item.pv)
     candidates += [name + ".usm", name + ".mp4"]
     return candidates

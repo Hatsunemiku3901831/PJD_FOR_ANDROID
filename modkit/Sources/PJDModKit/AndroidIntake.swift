@@ -3,6 +3,7 @@ import Foundation
 // 导入只收原件和目录清单。同源的各份报告各自保留，包身份相同则只发布最后成功的版本。
 struct AndroidIntake {
     let library: DeviceLibrary
+    private let installed: [JSON]
     var packs: [JSON], ledger: AndroidLedger
     var notes = [String](), reports = [JSON]()
     var facts: DeviceFacts?
@@ -12,7 +13,8 @@ struct AndroidIntake {
     init(_ library: DeviceLibrary) throws {
         self.library = library
         storage = AndroidStorage(library)
-        packs = try library.orderedPackages()
+        installed = try library.orderedPackages()
+        packs = installed
         ledger = try library.ledger()
     }
 
@@ -53,23 +55,35 @@ struct AndroidIntake {
         let doc = try parts.merging(info).merging(metadata).merging(["kit": library.base.doc["kit"]])
         var row = try doc.merging(["enabled": .bool(enabled)])
         if let rule = choice.rule { row = try row.merging(["updateRule": .string(rule)]) }
-        // 重导不刷新时间，不丢失第一次更新时的减少项和提示。
-        if let old, try packs[old]["input"].text == original.hash,
-           try packs[old]["source"].matches(row["source"]), try packs[old]["base"].matches(row["base"]) {
-            row = packs[old]
-        }
+        let kept = try repeatedVersion(choice, row: row)
+        if let kept { row = kept }
         var next = packs
         if let old { next[old] = row } else { next.append(row) }
         let plan = try AndroidSongPlan(base: library.base, previous: ledger, packs: next)
         let selected = plan.packs[old ?? packs.count]
         let result = try selected.merging(["result": .string(old == nil ? "imported" : "updated")])
-        storage.staged[original.hash] = payload
-        let sources = Set(choice.view.originals.map { $0.from ?? original.hash })
+        var sources = Set<String>()
+        if try row["input"].text == original.hash {
+            storage.staged[original.hash] = payload
+            sources = Set(choice.view.originals.map { $0.from ?? original.hash })
+        }
         changes[input.id] = (sources, reports.count)
         reports.append(result)
         packs = next
         ledger = plan.ledger
         try step("入库", changes.count, changes.count, 0)
+    }
+
+    // 01 和 02 属于同一包时，02 应与整批导入前的最终记录比。中途生成的相同内容不另存一份。
+    private func repeatedVersion(_ choice: AndroidChoice, row: JSON) throws -> JSON? {
+        guard let old = choice.old, installed.indices.contains(old) else { return nil }
+        let previous = installed[old]
+        for key in ["source", "base", "folder"] where try !previous[key].matches(row[key]) { return nil }
+        let hash = try previous["input"].text
+        if hash == choice.original.hash { return previous }
+        guard choice.rule != nil, changes[try row["id"].text] != nil else { return nil }
+        let prior = try AndroidStorage(library).load(hash)
+        return try choice.view.sameContents(as: prior) ? previous : nil
     }
 
     mutating func publish() throws {
