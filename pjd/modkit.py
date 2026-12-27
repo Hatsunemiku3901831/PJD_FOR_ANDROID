@@ -100,7 +100,7 @@ UPDATE = {
     },
     "tables": {
         "AndroidUpdateMatrixTests/songs", "AndroidUpdateTests/full", "AndroidUpdateTests/references",
-        "AndroidUpdateTests/repeatedBatch",
+        "AndroidUpdateTests/repeatedBatch", "AndroidUpdateTests/replayEnabled",
         "AndroidUpdateTests/replayMixed", "AndroidUpdateTests/replayOrder", "AndroidUpdateTests/replayRejected",
         "AndroidUpdateTests/replaceAndReselect", "AndroidUpdateTests/shadow",
     },

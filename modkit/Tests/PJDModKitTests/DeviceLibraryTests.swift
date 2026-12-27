@@ -225,10 +225,14 @@ struct DeviceLibraryTests {
         let (pack, progress) = try progressReport(folder)
         let doc = try JSON.read(f.mods.appendingPathComponent("Packs/\(pack["id"].text)/pack.json").path)
         // R08、U01。导入清单记录原件和进度，试合并挪到应用时。
-        let keys = ["author", "base", "bytes", "costumes", "folder", "format", "id", "imported", "input", "items", "kit",
+        // K12，inputs 记本批各份的有序摘要和收下的序号。
+        let keys = ["author", "base", "bytes", "costumes", "folder", "format", "id", "imported", "input", "inputs", "items", "kit",
                     "name", "notes", "omitted", "resources", "scene", "skipped", "songs", "source", "version"]
         #expect(try doc.pairs.map(\.0).sorted() == keys)
         #expect(try pack.pairs.map(\.0).sorted() == (keys + ["enabled", "result"]).sorted())
+        let inputs: JSON = ["hashes": .array([try doc["input"]]), "accepted": .int(1)]
+        #expect(try doc["inputs"].matches(inputs))
+        #expect(try pack["inputs"].matches(inputs))
         #expect(progress.filter { $0.hasPrefix("转制") } == ["转制 0/2", "转制 1/2"])
         #expect(!progress.contains { $0.hasPrefix("试合并") })
         #expect(progress.last == "入库 1/1")

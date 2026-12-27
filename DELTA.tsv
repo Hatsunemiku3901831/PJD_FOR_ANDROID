@@ -180,4 +180,4 @@ modkit/Tests/PJDModKitTests/UpdateExpectations.swift	new	K12	增量更新三类�
 modkit/Sources/PJDModKit/AndroidStorage.swift	new	K12	用暂存和已发布目录打开一份原件清单，按原号列出更新减少项	否
 modkit/Sources/PJDModKit/AndroidUpdate.swift	new	K12	合成后按影片候选与登记判增量，分开记最新位置和旧有效件，比较重导前后内容	否
 modkit/Tests/PJDModKitTests/AndroidUpdateMatrixTests.swift	new	K12	逐步重开清单，核对八百一十九组的有效次序、分支和原件版本	否
-modkit/Tests/PJDModKitTests/AndroidUpdateTests.swift	new	K12	实验目录、影片和更新，核查重导时的谱面、登记、末份拒绝、来源与损坏原件	否
+modkit/Tests/PJDModKitTests/AndroidUpdateTests.swift	new	K12	实验目录、影片和更新，核查重导时的谱面、登记、启用后补号、末份拒绝、来源与损坏原件	否

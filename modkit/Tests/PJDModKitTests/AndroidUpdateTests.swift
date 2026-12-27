@@ -615,4 +615,51 @@ extension AndroidUpdateTests {
         #expect(try numbers(batch(f, root, "C")[1]) == [40])
         #expect(try f.library.ledger().songs.map { try $0["original"].integer } == [40, 41, 42])
     }
+
+    @Test(arguments: ["启用", "停用", "换包", "整批"]) func replayEnabled(_ mode: String) throws {
+        // GROUP-ENABLE。开关只改变预览，入库成功后才补登记。整批只看最终入选的歌。
+        let f = try DeviceFixture(), seed = try source(f, "seed", first: 42)
+        try put(seed, "config.toml", "name='甲'\nauthor='A'\ninclude=['.']\nenabled=false\n")
+        let id = try send(f, seed)["id"].text
+        let root: URL
+        if mode == "整批" {
+            root = f.root.appendingPathComponent("bundle")
+            let first = try source(f, "bundle/01", charts: [1, 2])
+            let second = try source(f, "bundle/02", first: 41, charts: [2])
+            try FileManager.default.moveItem(at: first.appendingPathComponent(audio), to: second.appendingPathComponent(audio))
+        } else {
+            root = try source(f, "only", first: 12)
+        }
+        let expected = mode == "整批" ? 41 : 12
+        let last = try #require(batch(f, root, "A").last)
+        #expect(try numbers(last) == [expected])
+        #expect(try !last["enabled"].boolean)
+        #expect(try f.library.ledger().songs.isEmpty)
+        if mode == "停用" {
+            try repeatImport(f, root)
+            return
+        }
+        let file = f.mods.appendingPathComponent("ledger.json"), initial = try Data(contentsOf: file)
+        try f.library.setEnabled(id, enabled: true)
+        let slot = try f.library.list()["packs"].items[0]["songs"].items[0]["slot"].integer
+        #expect(try Data(contentsOf: file) == initial)
+        if mode == "换包" {
+            _ = try send(f, source(f, "new", first: 13))
+            #expect(try f.library.ledger().songs.map { try $0["original"].integer } == [13])
+            return
+        }
+        let before = try payloadFiles(f.mods.path)
+        _ = try batch(f, root, "B")
+        let after = try payloadFiles(f.mods.path), rows = try f.library.ledger().songs
+        #expect(try Data(contentsOf: file) != initial)
+        #expect(try before.merging(["ledger.json": after["ledger.json"]]).matches(after))
+        #expect(try rows.map { try $0["original"].integer } == [expected])
+        #expect(try rows.map { try $0["slot"].integer } == [slot])
+        if mode == "启用" {
+            try repeatImport(f, root)
+            try f.library.apply(mounted: [])
+            try repeatImport(f, root)
+            #expect(try !f.library.list()["pending"].boolean)
+        }
+    }
 }

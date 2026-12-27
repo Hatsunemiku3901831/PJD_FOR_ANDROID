@@ -22,7 +22,7 @@ class UpdateGateTests(unittest.TestCase):
             self.assertNotIn(name, library.SHARDS)
             self.assertFalse(cases & selected)
             selected.update(cases)
-        self.assertEqual(len(selected), 24)
+        self.assertEqual(len(selected), 25)
         self.assertIn("AndroidUpdateTests/movieAlternatives", groups["ordinary"])
         self.assertIn("AndroidUpdateTests/repeatedBatch", groups["tables"])
         self.assertIn("AndroidUpdateTests/sharedLanguageRoot", groups["text"])
