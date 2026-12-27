@@ -15,8 +15,8 @@ KEYS = {"main", "gameRoot", "mods", "oldImages", "releaseStoreFile", "releaseKey
 class Paths:
     root: Path
     main: Path
-    game_root: Path
-    mods: Path
+    game_root: Path | None
+    mods: Path | None
     old_images: Path | None
     tools: dict[str, Path | PurePosixPath]
     profile: Path = PROFILE
@@ -43,7 +43,7 @@ class Paths:
 
     @property
     def exefs(self):
-        return self.game_root / self.profile.parent.name / "ExeFS"
+        return self.game_root / self.profile.parent.name / "ExeFS" if self.game_root else None
 
     def executable(self, name):
         return self.tools[name] / TOOLS[name].files[0]
@@ -58,19 +58,26 @@ def locations(root, values):
             else root / values.get(name, tool.home) for name, tool in TOOLS.items()}
 
 
-def load(root=ROOT):
+def load(root=ROOT, *, require_inputs=True):
     path = root / "local.properties"
-    if not path.is_file():
+    if path.is_file():
+        values = _read(path)
+    elif require_inputs:
         raise ValueError(f"缺少 {path}，请按 docs/SETUP.md 建立")
-    values = _read(path)
-    for key in ("gameRoot", "mods"):
-        if not values.get(key):
-            raise ValueError(f"{path} 缺少 pjd.{key}，请参照 docs/SETUP.md")
+    else:
+        values = {}
+    if require_inputs:
+        for key in ("gameRoot", "mods"):
+            if not values.get(key):
+                raise ValueError(f"{path} 缺少 pjd.{key}，请参照 docs/SETUP.md")
     main = (root / values.get("main", ".")).resolve()
     if "main" in values and not all((main / file).is_file() for file in ("Harness.md", "upstream.json")):
         raise ValueError(f"{path} 的 pjd.main 不是项目主目录 {main}")
-    return Paths(root, main, root / values["gameRoot"], root / values["mods"],
-                 root / values["oldImages"] if values.get("oldImages") else None, locations(root, values))
+
+    def folder(key):
+        return root / values[key] if values.get(key) else None
+
+    return Paths(root, main, folder("gameRoot"), folder("mods"), folder("oldImages"), locations(root, values))
 
 
 def _read(path):

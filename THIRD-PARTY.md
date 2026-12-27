@@ -12,7 +12,11 @@
 
 | 来源 | 用在哪里 | 许可 | 状态 |
 | --- | --- | --- | --- |
-| PJDAndroid `96b04b0d55a59750a4d192c6e265ebee44302dbf` | 工具检查、用例、Gradle 版本表、输入检查、镜像清单与读写（源自 PJDIOS）、宿主接口和真机测试框架 | [MIT](docs/licenses/PJDAndroid.txt) | 【实】从固定提交适配 |
+| PJDAndroid `96b04b0d55a59750a4d192c6e265ebee44302dbf` | 工具与输入检查、镜像、宿主接口、真机框架、生成流程、六张日版着色器表、安卓构建与游戏入口 | [MIT](docs/licenses/PJDAndroid.txt) | 【实】从固定提交适配 |
+| [AGP](https://developer.android.com/build) 8.10.1、[Kotlin](https://kotlinlang.org/) 2.2.0、[kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization/tree/v1.9.0) 1.9.0 | 构建插件、标准库和清单 JSON 解析 | Apache-2.0 | 【实】版本见[构建表](android/gradle/libs.versions.toml)，通过 Google Maven 和 Maven Central 解析 |
+| [JUnit](https://junit.org/junit4/) 4.13.2、[Hamcrest](https://hamcrest.org/) 1.3 | JVM 单元测试 | EPL-1.0、BSD | 【实】测试使用 |
+| [Ryujinx 1.3.2](native/runtime/nxnative/dm/third_party/ryujinx/README.md) 和 Spv.Generator | 桌面翻译器 | [MIT](native/runtime/nxnative/dm/third_party/ryujinx/LICENSE.txt) 和[子项目许可](native/runtime/nxnative/dm/third_party/ryujinx/src/Spv.Generator/LICENSE) | 【实】使用 NX2Android 随附源码 |
+| [Gommon](https://github.com/GreemDev/Gommon) 2.8.1.2、[Humanizer](https://www.nuget.org/packages/Humanizer/3.0.10) 3.0.10、[Microsoft.IO.RecyclableMemoryStream](https://www.nuget.org/packages/Microsoft.IO.RecyclableMemoryStream/3.0.1) 3.0.1、[System.CodeDom](https://github.com/dotnet/corefx/blob/master/LICENSE.TXT) 4.4.0、[MsgPack.Cli](https://www.nuget.org/packages/MsgPack.Cli/1.0.1) 1.0.1 | 翻译器依赖 | 【网】前四项 MIT，MsgPack.Cli 为 Apache-2.0 | 【实】使用 NX2Android 自带的 DLL，限电脑构建，不进 APK |
 | [Gradle 8.11.1](https://services.gradle.org/distributions/gradle-8.11.1-bin.zip) | `android/gradlew*` 和 `android/gradle/wrapper` | [Apache-2.0](android/gradle/wrapper/LICENSE)，[声明](android/gradle/wrapper/NOTICE) | 【实】沿用旧工程 Wrapper 和分发包摘要 |
 | [lz4](https://pypi.org/project/lz4/)、[capstone](https://pypi.org/project/capstone/)、[Pillow](https://pypi.org/project/pillow/)、[fonttools](https://pypi.org/project/fonttools/)、[PyYAML](https://pypi.org/project/PyYAML/)、[backports.zstd](https://pypi.org/project/backports.zstd/) | 电脑端 Python 依赖 | 依次为 BSD、BSD、MIT-CMU、MIT、MIT、PSF-2.0 | 【实】版本见[依赖表](requirements.txt)，不随包分发 |
 | [Swift 6.4.4](https://www.swift.org/) 和配套 Android SDK | WSL2 中编译、测试 MOD 内核 | Apache-2.0 及 Swift 运行库例外，详见工具链 `usr/share/swift/LICENSE.txt` | 【实】安装包和摘要见[安装说明](docs/SETUP.md) |

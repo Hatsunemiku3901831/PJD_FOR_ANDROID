@@ -161,6 +161,7 @@ if a.only_compile: sys.exit(1 if failed else 0)
 
 LIBS = ['-landroid', '-llog', '-lvulkan', '-laaudio', '-lnativewindow', '-lmediandk', '-lz', '-lm', '-ldl']   # -lz: the gamepad theme's PNGs (overlay_theme.c)
 LDFLAGS = [TARGET, '-fuse-ld=lld', '-Wl,--error-limit=0', '-Wl,-z,max-page-size=16384', '-Wl,--build-id', '-Wl,-z,nostart-stop-gc']
+LDFLAGS.append('-Wl,-z,common-page-size=16384')
 
 def link(args, name):
     # The 192 object paths under a long checkout exceed Windows' command-line limit (WinError 206).
@@ -188,6 +189,7 @@ if a.adrenotools:
     AT = DM / 'third_party/libadrenotools'; LN = AT / 'lib/linkernsbypass'
     ATF = [TARGET, '-O2'] + DBG + ['-fPIC', '-w', f'-I{AT / "include"}', f'-I{AT}', f'-I{LN}']
     ATL = ['-fuse-ld=lld', '-shared', '-Wl,-z,max-page-size=16384', '-static-libstdc++', '-landroid', '-llog', '-ldl']
+    ATL.append('-Wl,-z,common-page-size=16384')
     CXX = str(bin_ / ('clang++.exe' if os.name == 'nt' else 'clang++'))
     libs = [('libadrenotools.so', [AT / 'src/driver.cpp', AT / 'src/bcenabler.cpp', LN / 'android_linker_ns.cpp', LN / 'elf_soname_patcher.cpp'], []),
             ('libhook_impl.so', [AT / 'src/hook/hook_impl.cpp', LN / 'android_linker_ns.cpp', LN / 'elf_soname_patcher.cpp'], ['-fvisibility=hidden'])]

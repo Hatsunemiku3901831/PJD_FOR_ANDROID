@@ -26,6 +26,8 @@ GATES = {
     "modkit": [*PYTHON, "tools/modkit.py", "test"],
     "native-build": [*PYTHON, "-m", "pjd.ctest", "build"],
     "native": [*PYTHON, "-m", "pjd.ctest", "run"],
+    "generated": [*PYTHON, "-m", "pjd.generate", "--verify"],
+    "android": [*PYTHON, "tools/build.py", "apk"],
 }
 ALONE = {"native"}
 

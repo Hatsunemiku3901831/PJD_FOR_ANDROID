@@ -15,6 +15,7 @@
 #include "stick_axis.h"
 #include "pixel_font.h"
 #include "saves_android.h"
+#include "ext_launch.h"
 #include <math.h>
 #include <time.h>
 #include <android/asset_manager.h>
@@ -1743,6 +1744,7 @@ int main(int argc, char **argv);   // dm/host/main.c
 static void *host_thread(void *a) {
     (void)a;
     char mods[600]; snprintf(mods, sizeof mods, "%s/mods", g_root);
+    ext_set_module_dir(mods, sizeof mods);
     char *argv[] = {"dmhost", mods, NULL};
     atomic_store(&g_running, 1);
     int rc = main(2, argv);
@@ -1752,6 +1754,7 @@ static void *host_thread(void *a) {
     _exit(rc);
 }
 static void env_file(const char *path) {   // KEY=VALUE per line (# comments): switches without rebuilding, as the iOS app's Documents/env.txt
+    if (ext_app_modules()) return;
     FILE *f = fopen(path, "r"); char line[1024], rows[4096] = ""; size_t n = 0; int nrows = 0;
     if (!f) { LOG("env.txt: none"); return; }
     while (fgets(line, sizeof line, f)) {

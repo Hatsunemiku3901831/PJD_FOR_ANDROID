@@ -6,7 +6,7 @@
 
 ## 现在有什么
 
-【实】日版输入和镜像已核对。可以在 WSL2 上构建安卓 arm64 版 Swift 内核命令行程序。安卓应用尚未接线。
+【实】日版输入和镜像已核对。Swift 内核已在 Mate X3 上独立运行。`python -B tools/build.py debug` 生成游戏文件并编译调试包，应用目前仅电脑验证。
 
 ## 现在能用的命令
 
@@ -25,6 +25,8 @@ python -B tools/gate.py check index delta diff py doctor
 | `doctor` | 本机设置、工具和 Python 依赖版本，见[安装说明](docs/SETUP.md) |
 | `inputs` | 核对游戏输入与 28 份镜像，首次用 `python -B tools/build.py inputs` 准备 |
 | `recipe` | 生成两次[配方](docs/formats/recipe.md)，比较输出并检查原指令来源 |
+| `generated` | 重做两次模块和着色器，比较清单和产物摘要，运行清单用例 |
+| `android` | 构建调试 APK，运行单元测试，核对包内清单、资源、原生库和签名 |
 | `modkit` | 在 WSL2 编译并运行内核用例，当前范围见[安装说明](docs/SETUP.md) |
 | `native-build` | 用运行层 NDK 编译宿主库和独立的 arm64 测试程序 |
 | `native` | 自动先跑一次 `native-build`，成功才在已授权的 Mate X3 上执行，结束后清理临时文件 |

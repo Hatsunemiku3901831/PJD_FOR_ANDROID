@@ -30,7 +30,9 @@ modkit/Vendor/CArchive/config.h	edit	S1	关闭非苹果平台的 bz2、iconv 和
 modkit/Vendor/CArchive/include/android_lf.h	new	S1	核对安卓 arm64 的文件偏移类型	是
 modkit/Vendor/CArchive/include/localcharset.h	new	S1	让 Linux 解包使用与 Bionic 相同的 UTF-8 文件名	是
 native/runtime/nxnative/dm/android/ext_menu.h	新增	B1	声明游戏页可选的菜单标签和动作	可
-native/runtime/nxnative/dm/android/front_android.c	插行	B1	分派可选的菜单动作	可
+native/runtime/nxnative/dm/android/front_android.c	插行	B1、B2	分派可选菜单动作，采用应用指定的模块目录和环境	可
+native/runtime/nxnative/dm/android/build.py	插行	B2	宿主和附带库都按 16 KiB 公共页对齐	可
+native/runtime/nxnative/dm/android/ext_launch.h	新增	B2	应用提供模块目录时跳过外部环境文件	可
 native/runtime/nxnative/dm/android/gfx_vk_present.c	插行	B1	绘制菜单附加行的标签和按钮	可
 native/runtime/nxnative/dm/android/overlay_layout.h	插行	B1	仅在游戏页空位展示附加行	可
 native/runtime/nxnative/dm/host/ext_hooks.h	新增	B1	为扩展的可写观察门保留独立类别	可
@@ -40,3 +42,12 @@ native/runtime/nxnative/dm/host/main.c	插行	B1	模块装好后调用可选的�
 native/runtime/nxnative/dm/tools/ext_hooks.py	新增	B1	核对外部观察点并生成独立门记录	可
 native/runtime/nxnative/dm/tools/patch_nso.py	插行	B1、S3	挂入外部观察点，在生成位置记录原指令来源	可
 native/runtime/nxnative/dm/tools/ext_recipe.py	新增	S3	记录原位写入和搬移的来源，检查外部改写登记	可
+profiles/v589824/0100F3100DA46000/game.tsv	修改	B2	日版 1.0.9 安卓名称、语言与着色器版本	否
+profiles/v589824/0100F3100DA46000/display.tsv	新增	B2	原生 720p 显示档	否
+profiles/v589824/0100F3100DA46000/patches.py	新增	B2	影片队列和重试修复，逐处登记配方来源	否
+profiles/v589824/0100F3100DA46000/shader_map.tsv	新增	B2	日版着色器来源和键	否
+profiles/v589824/0100F3100DA46000/shader_map.tsv.conflicts.tsv	新增	B2	着色器键冲突的裁定表	否
+profiles/v589824/0100F3100DA46000/shader_facts.tsv	新增	B2	着色器翻译查询表	否
+profiles/v589824/0100F3100DA46000/shader_pairs.tsv	新增	B2	顶点与像素着色器配对	否
+profiles/v589824/0100F3100DA46000/pso_manifest.tsv	新增	B2	日版管线预热表	否
+profiles/v589824/0100F3100DA46000/bf_want.tsv	新增	B2	日版额外着色器变体请求	否

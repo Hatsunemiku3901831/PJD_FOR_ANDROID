@@ -1,6 +1,6 @@
 # 安装说明
 
-在 Windows x64 上搭环境。【实】已验证工具检查和 Gradle 的 help 任务，应用模块由 B2 接入。
+在 Windows x64 上搭环境。【实】已验证环境检查、日版输入生成与调试包构建。
 
 【实】2026-12-27 直接检查已安装的工具。没有安装包时只记录实测版本。分发包摘要取自固定提交的 Wrapper 配置。
 
@@ -156,6 +156,24 @@ python -B tools/build.py inputs --check
 
 第二条命令只核对输入和成品，不补文件。核对范围为 7 个 ExeFS 文件、28 个 RomFS 源目录和每份镜像的大小、索引摘要、整体摘要。散文件的内容以制作镜像时的摘要为准。两条命令在副本里都使用主目录的镜像路径。
 
+## 生成和构建
+
+```powershell
+python -B tools/build.py debug
+```
+
+【实】先用日版 ExeFS 和 404 份 BNSH 做出 [17 份文件](cards/workspace.md)，再构建 `dev.pjdfa.game` 的调试包。两步也能单独运行。
+
+| 命令 | 用途 |
+| --- | --- |
+| `python -B tools/build.py generate` | 五个模块按[配方](formats/recipe.md)生成，着色器用当前源码编译的翻译器转换。输入或生成器有变化时重做，写完才换目录 |
+| `python -B tools/build.py generate --check` | 复查格式、画面档、生成器、输入、文件名单、大小和摘要，保留已有产物 |
+| `python -B tools/build.py apk` | 只构建 APK 并核对单元测试、清单、签名、16 KiB 对齐和资源名单。使用默认工具目录时无需游戏文件和 `local.properties` |
+
+【静】生成器摘要包括日版配置、启用的功能、Python 生成步骤、改写器和着色器工具的内容。APK 只判断清单格式、画面档和文件是否符合要求。外部目录缺文件或有不明产物时，应用停在说明页。当前只启用 720p、60 帧。
+
+【实】Gradle 缓存放在 `private/build/gradle-home`，首次构建从 Google Maven 和 Maven Central 解析依赖。用 AGP 的调试身份，留在本机 `private/android-user`。调试包使用系统驱动，只打包 arm64 的 `libdmhost.so`。
+
 ## 测试机
 
 在手机上设一次：
@@ -169,6 +187,6 @@ python -B tools/build.py inputs --check
 
 | 内容 | 哪张卡补 |
 | --- | --- |
-| 编译、安装、推送、启动 | B2、B12、B3 |
+| 安装、推送、启动 | B12、B3 |
 | 无人值守测试 | B8 |
 | 从零构建的完整说明 | D5 |

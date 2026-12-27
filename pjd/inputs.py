@@ -37,7 +37,7 @@ def image_path(folder, row):
 
 def prepare(paths, rows, *, check=False):
     verify_exefs(paths.exefs, paths.profile)
-    sources = {row["name"]: _source(paths.game_root, paths.exefs.parent, row) for row in rows}
+    sources = romfs_sources(paths, rows)
     present = [row for row in rows if image_path(paths.images, row).is_file()]
     _verify_all(paths.images, rows if check else present)
     if check or len(present) == len(rows):
@@ -66,6 +66,10 @@ def prepare(paths, rows, *, check=False):
             print(f"已链接 {target}")
         else:
             image.pack(sources[row["name"]], target, partial(verify_image, row=row))
+
+
+def romfs_sources(paths, rows):
+    return {row["name"]: _source(paths.game_root, paths.exefs.parent, row) for row in rows}
 
 
 def _source(root, updated, row):

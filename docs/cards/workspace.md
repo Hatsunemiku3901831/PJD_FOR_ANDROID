@@ -21,7 +21,10 @@
 
 | 位置 | 内容 |
 | --- | --- |
-| `private/build/` | 镜像、改写后的模块、着色器、APK |
+| `private/build/` | 镜像、工具缓存和编译中间产物 |
+| `private/build/generated/` | 五个模块各三份文件、着色器包和清单，一共 17 份 |
+| `private/build/android/app/outputs/apk/debug/` | 调试包 `app-debug.apk`，不含上面的游戏文件 |
+| `private/android-user/` | AGP 的应用调试身份，留在本机 |
 | `private/logs/<卡号>/` | 日志、截图、采样 |
 | `private/lab/<卡号>/` | 试验、没做完的补丁 |
 | `private/reference/` | 旧工程没提交的内存补丁和量出来的数 |

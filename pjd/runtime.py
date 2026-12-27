@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+import sys
 from collections import Counter
 
 from pjd.config import ROOT
@@ -10,6 +11,29 @@ from pjd.config import ROOT
 RUNTIME = ROOT / "native/runtime"
 DM = RUNTIME / "nxnative/dm"
 HOST_SOURCES = (ROOT / "native/ext/hooks.c", ROOT / "native/session/pjd_host.c")
+
+
+def shader_inventory(path, report):
+    sys.path.insert(0, str(DM / "android/tools"))
+    try:
+        from shader_products import check_bundle
+    finally:
+        sys.path.pop(0)
+    return check_bundle(path, report)
+
+
+def app_assets(profile):
+    # porter.upstream 导入时也会设置工具的搜索路径。
+    previous = sys.path[:]
+    sys.path.insert(0, str(RUNTIME))
+    try:
+        from porter.pipeline import ui_font_assets
+        from porter.upstream import android_profile
+    finally:
+        sys.path[:] = previous
+    theme = android_profile.theme(profile.name)
+    layouts = ["theme.tsv", *(f"{name}.png" for name in android_profile.LAYOUTS)]
+    return ui_font_assets() | {f"overlay/{name}": theme / name for name in layouts}
 
 
 def build_host(config, profile, out, sources=(), *, release=False, adrenotools=False):

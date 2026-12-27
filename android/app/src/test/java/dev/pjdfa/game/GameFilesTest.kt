@@ -1,0 +1,157 @@
+package dev.pjdfa.game
+
+import java.io.File
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class GameFilesTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val root: File get() = folder.root
+    private val generated: File get() = root.resolve("generated")
+    private val manifest: File get() = generated.resolve("manifest.json")
+    private val digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" // abc
+    private val modules = listOf("main", "subsdk0", "subsdk1", "subsdk2", "sdk")
+    private val inputs = (modules + listOf("main.npdm", "rtld")).associate { "exefs/$it" to digest } +
+        ("romfs/shader/example.bnsh" to digest)
+    private val entry = buildJsonObject {
+        put("bytes", 3)
+        put("sha256", digest)
+    }
+    private val outputs = buildList {
+        add("shaders.dmsv")
+        for (name in modules) {
+            add("mods/$name.patched.bin")
+            add("mods/$name.fixups.tsv")
+            add("mods/$name.gates.tsv")
+        }
+    }.associateWith { entry }
+
+    @Before fun prepare() {
+        folder.newFolder("generated", "mods")
+        for (name in outputs.keys) generated.resolve(name).writeText("abc")
+        publish()
+    }
+
+    private fun publish(
+        version: Int = 1, generator: String = "a".repeat(64), display: String = "720p", fps: Int = 60,
+        sources: Map<String, String> = inputs, entries: Map<String, JsonObject> = outputs,
+    ) {
+        val data = buildJsonObject {
+            put("format", version)
+            put("generator", generator)
+            put("display", display)
+            put("framerate", fps)
+            put("inputs", JsonObject(sources.mapValues { JsonPrimitive(it.value) }))
+            put("files", JsonObject(entries))
+        }
+        manifest.writeText(data.toString())
+    }
+
+    private fun blocked() = (inspectGame(root) as Unavailable).reason
+
+    @Test fun readyWithAnotherGeneratorAndNoGameInputs() {
+        assertEquals(17, generated.walk().count { it.isFile })
+        assertEquals(Ready(GameFiles(root), 60), inspectGame(root))
+        publish(generator = "b".repeat(64))
+        assertEquals(Ready(GameFiles(root), 60), inspectGame(root))
+    }
+
+    @Test fun appSuppliesTheEnvironment() {
+        val ready = inspectGame(root) as Ready
+        val env = ready.environment(debug = false)
+        assertEquals(generated.resolve("mods").path, env["EXT_APP_MODULES"])
+        assertEquals(generated.resolve("shaders.dmsv").path, env["DM_VK_SHADERS"])
+        assertEquals(root.resolve("game/RomFS").path, env["DM_ROMFS"])
+        assertEquals(root.resolve("game/aoc").path, env["DM_AOC_DIR"])
+        assertEquals("zh-Hans", env["DM_LANG"])
+        assertEquals("1", env["DM_OPMODE"])
+        assertEquals("1", env["DM_OPMODE_LOCK"])
+        assertEquals("58300", env["DM_YIELD_WATCH"])
+        assertEquals("100:250", env["DM_YIELD_BACKOFF"])
+        assertEquals("1", env["DM_VK_WINDOW_GAME_RATE"])
+        assertEquals("60", env["DM_PRESENT_HZ"])
+        assertFalse("DM_NVN_ASYNC" in env)
+        assertFalse("DM_CTL" in env)
+        assertEquals(root.resolve("ctl.txt").path, ready.environment(debug = true)["DM_CTL"])
+    }
+
+    @Test fun missingFile() {
+        generated.resolve("mods/subsdk2.patched.bin").delete()
+        assertEquals("缺少启动文件 mods/subsdk2.patched.bin，请重新传入。", blocked())
+    }
+
+    @Test fun extraFileOutsideModules() {
+        generated.resolve("env.txt").writeText("DM_CTL=none")
+        assertEquals("生成目录多出未登记的文件 env.txt。", blocked())
+    }
+
+    @Test fun extraRewriterOutput() {
+        generated.resolve("mods/main.cuts.tsv").writeText("")
+        assertEquals("生成目录多出未登记的文件 mods/main.cuts.tsv。", blocked())
+    }
+
+    @Test fun oneByteAdded() {
+        generated.resolve("mods/main.gates.tsv").appendText("d")
+        assertEquals("启动文件 mods/main.gates.tsv 的大小与清单不符。", blocked())
+    }
+
+    @Test fun oneByteChanged() {
+        generated.resolve("mods/main.patched.bin").writeText("abd")
+        assertEquals("启动文件 mods/main.patched.bin 的 SHA-256 与清单不符。", blocked())
+    }
+
+    @Test fun sameLengthDifferentContent() {
+        generated.resolve("shaders.dmsv").writeText("xyz")
+        assertEquals("启动文件 shaders.dmsv 的 SHA-256 与清单不符。", blocked())
+    }
+
+    @Test fun unsupportedVersion() {
+        publish(version = 2)
+        assertEquals("不支持启动清单格式 2，当前仅支持 1。", blocked())
+    }
+
+    @Test fun unsupportedSettings() {
+        publish(fps = 120)
+        assertTrue("帧率" in blocked())
+        publish(display = "1080p")
+        assertTrue("画面档" in blocked())
+    }
+
+    @Test fun missingOrUnknownEntries() {
+        publish(sources = inputs - "exefs/main.npdm")
+        assertTrue("exefs/main.npdm" in blocked())
+        publish(sources = inputs - "romfs/shader/example.bnsh")
+        assertTrue("着色器" in blocked())
+        publish(entries = outputs - "shaders.dmsv")
+        assertEquals("启动清单漏列了 shaders.dmsv。", blocked())
+        publish(entries = outputs + ("../example" to entry))
+        assertEquals("启动清单多列了 ../example。", blocked())
+    }
+
+    @Test fun malformedRecords() {
+        publish(generator = "old")
+        assertTrue("生成器" in blocked())
+        publish(sources = inputs + ("exefs/main" to "wrong"))
+        assertTrue("exefs/main" in blocked())
+        val invalid = JsonObject(entry + ("bytes" to JsonPrimitive("3")))
+        publish(entries = outputs + ("shaders.dmsv" to invalid))
+        assertTrue("大小或摘要" in blocked())
+    }
+
+    @Test fun unreadableManifest() {
+        manifest.writeText("{")
+        assertTrue("JSON" in blocked())
+        manifest.delete()
+        assertTrue("缺少启动清单" in blocked())
+        assertTrue(inspectGame(null) is Unavailable)
+    }
+}

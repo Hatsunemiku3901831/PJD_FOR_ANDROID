@@ -93,11 +93,16 @@ def _records(source, patched, direct, moved, patch_size):
         yield _literal(patched[cursor:])
 
 
-def generate(cfg, work, *, patches=(), hooks=None, repeat=False):
+def module_names(profile):
+    lines = (profile / "game.tsv").read_text("utf-8").splitlines()
+    return next(line.split("\t")[1].split() for line in lines if line.startswith("modules\t"))
+
+
+def generate(cfg, work, *, extra_patches=(), hooks=None, repeat=False):
     """按配置并行生成五个模块。全部核对成功以后才让上层发布。"""
     inputs.verify_exefs(cfg.exefs, cfg.profile)
-    names = next(line.split("\t")[1].split() for line in (cfg.profile / "game.tsv").read_text("utf-8").splitlines()
-                 if line.startswith("modules\t"))
+    names = module_names(cfg.profile)
+    patches = [cfg.profile / "patches.py", *extra_patches]
 
     def module(name):
         path = cfg.exefs / name
@@ -115,8 +120,7 @@ def main():
 
     cfg = config.load()
     out = cfg.build / "recipe"
-    patch = cfg.profile / "patches.py"
-    results = generate(cfg, out / "direct", patches=[patch] if patch.exists() else [], repeat=True)
+    results = generate(cfg, out / "direct", repeat=True)
     pairs = audit(results)
     for name, (raw, data) in results.items():
         (out / f"{name}.recipe").write_bytes(data)
