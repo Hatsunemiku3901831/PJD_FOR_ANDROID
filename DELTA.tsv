@@ -174,3 +174,4 @@ modkit/Sources/PJDModKit/AndroidSceneTables.swift	new	K5	同包逐根合并场�
 modkit/Tests/PJDModKitTests/AndroidSceneRootTests.swift	new	K5	以双根动作和场次、物模、舞台、动画及精灵核对实际结果	否
 modkit/Tests/PJDModKitTests/DeviceCostumesTests.swift	edit	K5	核实两包生成的衣装归档改名冲突能点名双方并保留旧结果	否
 modkit/Tests/PJDModKitTests/AndroidSceneRegistrationTests.swift	new	K5	用七项自制场景核对缺件、同号让位、动作正文和整组连续编号	否
+modkit/Tests/PJDModKitTests/UpdateExpectations.swift	new	K12	增量更新三类文件八百一十九组独立期望与分支判据	否
