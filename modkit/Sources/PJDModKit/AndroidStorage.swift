@@ -26,6 +26,11 @@ struct AndroidStorage {
     }
 }
 
+struct AndroidSubmission {
+    let id: String, config: JSON, original: AndroidOriginals, payload: URL
+    let number: Int, nested: Bool
+}
+
 struct AndroidChoice {
     let view: AndroidUpdate, original: AndroidOriginals
     let rule: String?, old: Int?
@@ -51,14 +56,44 @@ struct AndroidChoice {
 }
 
 extension AndroidIntake {
-    func prepare(_ original: AndroidOriginals, folder: URL, name: String) throws -> AndroidChoice {
+    mutating func register(_ original: AndroidOriginals, payload: URL, name: String, nested: Bool) throws -> AndroidSubmission {
+        let folder = payload.appendingPathComponent("data")
         let raw = try AndroidStorage.config(folder)
         let config = try raw.get("name")?.truth == true ? raw : raw.merging(["name": .string(name)])
         let id = packagePrefix(folder, config: config)
-        let fresh = try AndroidUpdate(folder: folder, config: raw, index: original.files, depot: storage.directory)
-        let old = try packs.firstIndex { try $0["id"].text == id }
+        hashes[id, default: []].append(original.hash)
+        return AndroidSubmission(id: id, config: raw, original: original, payload: payload,
+                                 number: hashes[id]!.count, nested: nested)
+    }
+
+    // 只比较原始摘要序列，不沿它们找文件。包不完整时仍让普通导入修复。
+    func replays() throws -> [String: Int] {
+        var selected = [String: Int]()
+        for pack in packs {
+            let id = try pack["id"].text
+            guard let incoming = hashes[id], let old = pack.get("inputs"),
+                  try old["hashes"].strings == incoming else { continue }
+            do { _ = try AndroidPack(pack, library: library) }
+            catch let error as ModKitError {
+                try AndroidWork.propagate(error)
+                continue
+            }
+            selected[id] = try old["accepted"].integer
+        }
+        return selected
+    }
+
+    func prepare(_ item: AndroidSubmission, replay: Int?) throws -> AndroidChoice {
+        let original = item.original
+        let old = try packs.firstIndex { try $0["id"].text == item.id }
+        if replay == item.number, let old {
+            let prior = try storage.load(packs[old]["input"].text)
+            return try AndroidChoice(view: prior, original: original, rule: packs[old].get("updateRule")?.text, old: old)
+        }
+        let fresh = try AndroidUpdate(folder: item.payload.appendingPathComponent("data"), config: item.config,
+                                      index: original.files, depot: storage.directory)
         // U02。同一份完整输入可以直接修复缺失的旧目录，不必先打开损坏的清单。
-        if let old, try packs[old]["input"].text != original.hash {
+        if replay == nil, let old, try packs[old]["input"].text != original.hash {
             let prior = try storage.load(packs[old]["input"].text)
             let (view, rule) = try fresh.choose(prior)
             if let rule {

@@ -3,7 +3,7 @@ import Foundation
 // 导入只收原件和目录清单。同源的各份报告各自保留，包身份相同则只发布最后成功的版本。
 struct AndroidIntake {
     let library: DeviceLibrary
-    private let installed: [JSON]
+    var hashes = [String: [String]]()
     var packs: [JSON], ledger: AndroidLedger
     var notes = [String](), reports = [JSON]()
     var facts: DeviceFacts?
@@ -13,23 +13,23 @@ struct AndroidIntake {
     init(_ library: DeviceLibrary) throws {
         self.library = library
         storage = AndroidStorage(library)
-        installed = try library.orderedPackages()
-        packs = installed
+        packs = try library.orderedPackages()
         ledger = try library.ledger()
     }
 
-    mutating func accept(_ input: AndroidInput, choice: AndroidChoice, payload: URL, supplied: JSON?, imported: String,
-                         folder: String, origin: JSON, omitted: [String], nested: Bool, step: DeviceStep) throws {
+    mutating func accept(_ input: AndroidInput, choice: AndroidChoice, item: AndroidSubmission, replay: Int?,
+                         supplied: JSON?, imported: String, folder: String, origin: JSON, step: DeviceStep) throws {
         let songs = try input.songRows { try step("转制", $0, input.tracks.count, 0) }
         let files = input.files
         let depot = try facts ?? DeviceFacts(library.base.files)
         facts = depot
         let parts = try library.inspectParts(input, songs: songs, facts: depot, step: step)
-        if parts.get("reason") != nil && nested {
+        if parts.get("reason") != nil && item.nested {
             notes.append("找到了里面的包，已跳过外层空目录 \(folder)")
             return
         }
         let old = choice.old, original = choice.original
+        let omitted = item.original.omitted
         let enabled = try old.map { try packs[$0]["enabled"].boolean } ?? input.roots.enabled
         var messages = try packNotes(input.folder, input.config) + input.roots.notes + files.notes + parts["notes"].strings
         if input.unnamed { messages.append("这个包没有写名字，换了文件名再导入会当成另一个包") }
@@ -40,7 +40,7 @@ struct AndroidIntake {
                 messages.append("PC 插件 \(name) 不会运行，靠它的效果会没有")
             }
         }
-        if let old {
+        if replay == nil, let old {
             messages += try choice.messages(packs[old], title: files.title, enabled: enabled, songs: songs)
         }
         let info: JSON = [
@@ -48,6 +48,7 @@ struct AndroidIntake {
             "name": .string(files.title), "author": .string(input.config.get("author")?.pythonString ?? ""),
             "version": .string(input.config.get("version")?.pythonString ?? ""), "folder": .string(folder),
             "input": .string(original.hash), "bytes": .int(original.bytes), "source": origin,
+            "inputs": ["hashes": .strings(hashes[item.id]!), "accepted": .int(replay ?? item.number)],
             "imported": .string(imported), "songs": .array(songs), "base": .string(library.catalog.manifest),
             "notes": .strings(messages), "omitted": .strings(omitted),
         ]
@@ -55,18 +56,24 @@ struct AndroidIntake {
         let doc = try parts.merging(info).merging(metadata).merging(["kit": library.base.doc["kit"]])
         var row = try doc.merging(["enabled": .bool(enabled)])
         if let rule = choice.rule { row = try row.merging(["updateRule": .string(rule)]) }
-        let kept = try repeatedVersion(choice, row: row)
-        if let kept { row = kept }
+        // 重导不让中间版本参加选歌和发号。只有上一次最后收下的那份可以更新外部资料。
+        if let replay {
+            if replay == item.number, let old {
+                row = try replayRecord(packs[old], refreshed: row)
+                packs[old] = row
+                changes[item.id] = ([], reports.count)
+                try step("入库", changes.count, changes.count, 0)
+            }
+            reports.append(try row.merging(["result": .string("updated")]))
+            return
+        }
         var next = packs
         if let old { next[old] = row } else { next.append(row) }
         let plan = try AndroidSongPlan(base: library.base, previous: ledger, packs: next)
         let selected = plan.packs[old ?? packs.count]
         let result = try selected.merging(["result": .string(old == nil ? "imported" : "updated")])
-        var sources = Set<String>()
-        if try row["input"].text == original.hash {
-            storage.staged[original.hash] = payload
-            sources = Set(choice.view.originals.map { $0.from ?? original.hash })
-        }
+        storage.staged[original.hash] = item.payload
+        let sources = Set(choice.view.originals.map { $0.from ?? original.hash })
         changes[input.id] = (sources, reports.count)
         reports.append(result)
         packs = next
@@ -74,16 +81,14 @@ struct AndroidIntake {
         try step("入库", changes.count, changes.count, 0)
     }
 
-    // 01 和 02 属于同一包时，02 应与整批导入前的最终记录比。中途生成的相同内容不另存一份。
-    private func repeatedVersion(_ choice: AndroidChoice, row: JSON) throws -> JSON? {
-        guard let old = choice.old, installed.indices.contains(old) else { return nil }
-        let previous = installed[old]
-        for key in ["source", "base", "folder"] where try !previous[key].matches(row[key]) { return nil }
-        let hash = try previous["input"].text
-        if hash == choice.original.hash { return previous }
-        guard choice.rule != nil, changes[try row["id"].text] != nil else { return nil }
-        let prior = try AndroidStorage(library).load(hash)
-        return try choice.view.sameContents(as: prior) ? previous : nil
+    // 同一归档里的别的包变了会改变整个归档的大小和摘要，不能因此改写本包。
+    private func replayRecord(_ saved: JSON, refreshed: JSON) throws -> JSON {
+        let old = try saved["source"], new = try refreshed["source"]
+        let same = try old.get("name")?.matches(new.get("name") ?? .null) ?? old.matches(new)
+        if try same && saved["base"].matches(refreshed["base"]) && saved["folder"].matches(refreshed["folder"]) {
+            return saved
+        }
+        return try refreshed.merging(["input": saved["input"], "bytes": saved["bytes"]])
     }
 
     mutating func publish() throws {
@@ -100,7 +105,7 @@ struct AndroidIntake {
                 let doc = try JSON.object(row.pairs.filter { $0.0 != "enabled" })
                 try update.save(doc, as: "Packs/\(id)/pack.json")
             }
-            try ledger.save(to: &update)
+            try plan.ledger.save(to: &update)
             try update.save(plans.doc, as: "mods.json")
         }
     }

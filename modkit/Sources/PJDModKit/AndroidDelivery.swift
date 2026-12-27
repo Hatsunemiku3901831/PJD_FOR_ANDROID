@@ -34,6 +34,8 @@ extension DeviceLibrary {
         }
         var batch = try AndroidIntake(self)
         var required = size
+        // 先收齐同身份的原始清单。配置读不出的那份也占住报告位置。
+        var pending = [(title: String, folder: String, item: Result<AndroidSubmission, ModKitError>)]()
         for package in packages {
             try require(!cancelled(), "已取消")
             let title = androidPackageName(package, root: folder, name: name, archive: !directory)
@@ -50,11 +52,25 @@ extension DeviceLibrary {
                 }
                 if directory { written += original.bytes }
                 required += original.budget.extra
-                let choice = try batch.prepare(original, folder: data, name: title)
-                let input = try AndroidInput(choice.view, name: title, originals: data)
-                try choice.original.files.save(payload.appendingPathComponent("index.json").path)
-                try batch.accept(input, choice: choice, payload: payload, supplied: supplied, imported: imported,
-                                 folder: relative, origin: origin, omitted: original.omitted, nested: androidNested(package, among: packages)) {
+                let item = try batch.register(original, payload: payload, name: title, nested: androidNested(package, among: packages))
+                pending.append((title, relative, .success(item)))
+            } catch let error as ModKitError {
+                try AndroidWork.propagate(error)
+                pending.append((title, relative, .failure(error)))
+            }
+        }
+        try checkCapacity(required, available)
+        let repeats = try batch.replays()
+        for (title, relative, value) in pending {
+            try require(!cancelled(), "已取消")
+            do {
+                let item = try value.get()
+                let replay = repeats[item.id]
+                let choice = try batch.prepare(item, replay: replay)
+                let input = try AndroidInput(choice.view, name: title, originals: choice.view.folder)
+                if replay == nil { try choice.original.files.save(item.payload.appendingPathComponent("index.json").path) }
+                try batch.accept(input, choice: choice, item: item, replay: replay, supplied: supplied,
+                                 imported: imported, folder: relative, origin: origin) {
                     stage, done, total, bytes in
                     progress(stage, done, total, written + bytes)
                     try require(!cancelled(), "已取消")
@@ -65,7 +81,6 @@ extension DeviceLibrary {
                                       "result": .string("rejected"), "reason": .string(error.message)])
             }
         }
-        try checkCapacity(required, available)
         try require(!cancelled(), "已取消")
         try batch.publish()
         return ["source": .string(name), "rejected": .null, "packs": .array(batch.reports), "notes": .strings(batch.notes)]

@@ -82,14 +82,6 @@ struct AndroidUpdate {
         get throws { try manifest { try $0.record } }
     }
 
-    // 比同批重导前后的内容时只忽略存储目录。位置、追加次序、原件和成品摘要仍须相同。
-    func sameContents(as prior: AndroidUpdate) throws -> Bool {
-        func content(_ file: File) throws -> JSON {
-            try .object(file.row.pairs.filter { $0.0 != "from" })
-        }
-        return try manifest(content).matches(prior.manifest(content))
-    }
-
     private func manifest(_ record: (File) throws -> JSON) throws -> JSON {
         let items = try JSON.object(files.values.map { ($0.path, try record($0)) })
         if inherited.isEmpty { return items }
