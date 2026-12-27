@@ -24,3 +24,13 @@ modkit/Tests/PJDModKitTests/PresetTests.swift	edit	S1	标记依赖外部 Python 
 modkit/Vendor/CArchive/config.h	edit	S1	关闭非苹果平台的 bz2、iconv 和苹果专属定义	是
 modkit/Vendor/CArchive/include/android_lf.h	new	S1	核对安卓 arm64 的文件偏移类型	是
 modkit/Vendor/CArchive/include/localcharset.h	new	S1	让 Linux 解包使用与 Bionic 相同的 UTF-8 文件名	是
+native/runtime/nxnative/dm/android/ext_menu.h	新增	B1	声明游戏页可选的菜单标签和动作	可
+native/runtime/nxnative/dm/android/front_android.c	插行	B1	分派可选的菜单动作	可
+native/runtime/nxnative/dm/android/gfx_vk_present.c	插行	B1	绘制菜单附加行的标签和按钮	可
+native/runtime/nxnative/dm/android/overlay_layout.h	插行	B1	仅在游戏页空位展示附加行	可
+native/runtime/nxnative/dm/host/ext_hooks.h	新增	B1	为扩展的可写观察门保留独立类别	可
+native/runtime/nxnative/dm/host/ext_unity.c	新增	B1	有扩展源码清单时编入宿主	可
+native/runtime/nxnative/dm/host/hle.c	插行	B1	识别和分派可写观察门	可
+native/runtime/nxnative/dm/host/main.c	插行	B1	模块装好后调用可选的会话入口	可
+native/runtime/nxnative/dm/tools/ext_hooks.py	新增	B1	核对外部观察点并生成独立门记录	可
+native/runtime/nxnative/dm/tools/patch_nso.py	插行	B1	在查找自旋等待前挂入外部观察点	可

@@ -1,5 +1,6 @@
 // Import resolution (implemented ones go to the host, the rest go to named stubs) and host gate dispatch.
 #include "dm.h"
+#include "ext_hooks.h"
 #include "tick_nap.h"
 #include <mach-o/getsect.h>
 #include <mach-o/ldsyms.h>
@@ -87,6 +88,7 @@ static inline unsigned gate_h(uint64_t a) { return (unsigned)(((a >> 2) * 0x9E37
 
 void gate_register(uint64_t ret_abs, const char *kind, int arg, uint64_t orig) {
     int k = !strcmp(kind, "svc") ? G_SVC : !strcmp(kind, "cntpct") ? G_CNTPCT : !strcmp(kind, "cntvct") ? G_CNTVCT : !strcmp(kind, "obs") ? G_OBS : !strcmp(kind, "spin") ? G_SPIN : -1;
+    if (k < 0) k = ext_gate_kind(kind, arg);
     if (k < 0) die("unknown gate kind %s", kind);
     if (k == G_OBS) { if (arg <= 0 || arg >= OBS_MAX) die("observation gate number out of range %d", arg); g_obs_have[arg] = 1; }
     if (++g_ngate > (1 << GATE_BITS) / 4) die("gate overflow");
@@ -111,6 +113,7 @@ uint64_t gate_dispatch(uint64_t ret_addr, uint64_t *regs) {
     for (unsigned i = gate_h(ret_addr);; i = (i + 1) & ((1u << GATE_BITS) - 1)) {
         const gate_t *g = &g_gate[i];
         if (g->ret == ret_addr) switch (g->kind) {
+            case EXT_HOOK: dm_hook_dispatch(g->arg, regs); return 0;
             case G_CNTPCT: case G_CNTVCT: {
                 guest_clock_read_wait(); tick_nap(ret_addr);
                 uint64_t t = guest_ns() * 12 / 625;    // 19.2 MHz system counter; original instruction mrs xN, cntpct_el0, arg = N

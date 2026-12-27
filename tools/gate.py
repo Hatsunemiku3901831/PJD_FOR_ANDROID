@@ -23,8 +23,10 @@ GATES = {
     "doctor": [*PYTHON, "tools/doctor.py"],
     "inputs": [*PYTHON, "tools/build.py", "inputs", "--check"],
     "modkit": [*PYTHON, "tools/modkit.py", "test"],
+    "native-build": [*PYTHON, "-m", "pjd.ctest", "build"],
+    "native": [*PYTHON, "-m", "pjd.ctest", "run"],
 }
-ALONE = set()
+ALONE = {"native"}
 
 
 def main():

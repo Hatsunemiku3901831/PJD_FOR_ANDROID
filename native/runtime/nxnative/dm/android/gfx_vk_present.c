@@ -474,12 +474,14 @@ static const char *ovm_label(int it) {
     case OVM_LAN_LIST: return TR("Players in Room", "房间内玩家");
     case OVM_RESUME: return TR("Resume", "继续游戏");
     case OVM_EXIT: return TR("Exit game", "退出游戏");
+    case OVM_EXTRA: return dm_menu_extra_label();
     default: return "";
     }
 }
 static const char *ovm_button(int it) {
     switch (it) {
     case OVM_EDIT: return TR("Edit", "编辑");
+    case OVM_EXTRA: return TR("Open", "打开");
     case OVM_EXPORT: return TR("Export", "导出");
     case OVM_IMPORT: return TR("Import", "导入");
     case OVM_EXTERNAL_SIZE:

@@ -25,6 +25,8 @@ python -B tools/gate.py check index delta diff py doctor
 | `doctor` | 本机设置、工具和 Python 依赖版本，见[安装说明](docs/SETUP.md) |
 | `inputs` | 核对游戏输入与 28 份镜像，首次用 `python -B tools/build.py inputs` 准备 |
 | `modkit` | 在 WSL2 编译并运行内核用例，当前范围见[安装说明](docs/SETUP.md) |
+| `native-build` | 用运行层 NDK 编译宿主库和独立的 arm64 测试程序 |
+| `native` | 先跑 `native-build`，再在已授权的 Mate X3 上运行测试，结束后清理临时文件 |
 
 任务卡会往 [gate.py](tools/gate.py) 里加新的门。加了就在这张表补一行。接上游用 [upstream.py](tools/upstream.py)，用法见[上游卡](docs/cards/upstream.md)。
 
