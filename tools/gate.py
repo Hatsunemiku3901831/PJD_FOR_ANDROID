@@ -33,12 +33,21 @@ def main():
     task, names = (sys.argv[1:2] or [""])[0], sys.argv[2:]
     if not names or set(names) - set(GATES):
         raise SystemExit(f"{__doc__}\ngates: {' '.join(GATES)}")
+    if "native" in names and "native-build" not in names:
+        names.insert(0, "native-build")
     logs = config.logs() / task
     logs.mkdir(parents=True, exist_ok=True)
     together = [name for name in names if name not in ALONE]
     with ThreadPoolExecutor() as pool:
         results = dict(zip(together, pool.map(lambda name: passes(name, logs), together)))
-    results |= {name: passes(name, logs) for name in names if name in ALONE}
+    for name in names:
+        if name not in ALONE:
+            continue
+        if name == "native" and not results["native-build"]:
+            (logs / "native.log").write_text("没有跑，native-build 失败。\n", "utf-8")
+            results[name] = False
+        else:
+            results[name] = passes(name, logs)
     failed = [name for name in names if not results[name]]
     print("FAILED " + " ".join(failed) if failed else "ALL PASS")
     raise SystemExit(bool(failed))

@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from pjd import ctest, runtime
+from tools import gate
 
 
 class NativeTests(unittest.TestCase):
@@ -48,6 +49,24 @@ class NativeTests(unittest.TestCase):
             for name in ("observe", "state"):
                 self.assertEqual(text.count(f"#define {name} "), 2)
                 self.assertEqual(text.count(f"#undef {name}"), 2)
+
+    def test_native_requires_a_successful_build_in_the_same_run(self):
+        for requested, build_ok in ((["native"], True), (["native-build", "native"], True),
+                                    (["native"], False), (["native-build", "native"], False)):
+            with self.subTest(requested=requested, build_ok=build_ok), tempfile.TemporaryDirectory() as folder:
+                calls = []
+
+                def invoke(name, logs):
+                    calls.append(name)
+                    return name != "native-build" or build_ok
+
+                with patch.object(gate.config, "logs", return_value=Path(folder)), \
+                        patch.object(gate, "passes", side_effect=invoke), \
+                        patch("sys.argv", ["gate", "probe", *requested]), patch("builtins.print"), \
+                        self.assertRaises(SystemExit) as status:
+                    gate.main()
+                self.assertEqual(status.exception.code, not build_ok)
+                self.assertEqual(calls, ["native-build", "native"] if build_ok else ["native-build"])
 
     def test_no_device_does_not_pass(self):
         with patch("pjd.ctest.subprocess.check_output", return_value="List of devices attached\n"):
