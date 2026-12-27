@@ -6,6 +6,7 @@ from pathlib import Path
 from pjd.toolchain import TOOLS
 
 ROOT = Path(__file__).resolve().parents[1]
+PROFILE, = (path.parent for path in ROOT.glob("profiles/*/*/game.tsv"))
 KEYS = {"main", "gameRoot", "mods", "oldImages", "releaseStoreFile", "releaseKeyAlias",
         "releaseStorePassword", "releaseKeyPassword", *TOOLS}
 
@@ -18,6 +19,7 @@ class Paths:
     mods: Path
     old_images: Path | None
     tools: dict[str, Path]
+    profile: Path = PROFILE
 
     @property
     def images(self):
@@ -38,6 +40,10 @@ class Paths:
     @property
     def logs(self):
         return logs(self.root)
+
+    @property
+    def exefs(self):
+        return self.game_root / self.profile.parent.name / "ExeFS"
 
     def executable(self, name):
         return self.tools[name] / TOOLS[name].files[0]

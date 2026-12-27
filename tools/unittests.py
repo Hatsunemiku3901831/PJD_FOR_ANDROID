@@ -11,6 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
+    # Windows 管道默认用本地代码页，父子进程统一用 UTF-8 保存用例输出。
+    sys.stdout.reconfigure(encoding="utf-8")
+    os.environ["PYTHONIOENCODING"] = "utf-8"
     os.chdir(ROOT)
     sys.path.insert(0, str(ROOT))
     classes = sorted({name(case) for case in cases(unittest.defaultTestLoader.discover("tests", top_level_dir="."))})

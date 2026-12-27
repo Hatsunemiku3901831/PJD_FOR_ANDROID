@@ -23,6 +23,7 @@ python -B tools/gate.py check index delta diff py doctor
 | `diff` | 多余的空白改动。要先有一次提交 |
 | `py` | Python 用例 |
 | `doctor` | 本机设置、工具和 Python 依赖版本，见[安装说明](docs/SETUP.md) |
+| `inputs` | 核对游戏输入与 28 份镜像，首次用 `python -B tools/build.py inputs` 准备 |
 
 任务卡会往 [gate.py](tools/gate.py) 里加新的门。加了就在这张表补一行。接上游用 [upstream.py](tools/upstream.py)，用法见[上游卡](docs/cards/upstream.md)。
 

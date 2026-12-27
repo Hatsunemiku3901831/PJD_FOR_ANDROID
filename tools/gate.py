@@ -21,6 +21,7 @@ GATES = {
     "diff": ["git", "diff", "--check", "HEAD", "--", ".", ":!native/runtime", ":!modkit", ":!features"],
     "py": [*PYTHON, "tools/unittests.py"],
     "doctor": [*PYTHON, "tools/doctor.py"],
+    "inputs": [*PYTHON, "tools/build.py", "inputs", "--check"],
 }
 ALONE = set()
 

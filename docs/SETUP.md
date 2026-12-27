@@ -91,6 +91,19 @@ $env:GRADLE_USER_HOME = "$PWD/private/build/gradle-home"
 
 用 `git worktree` 另开一份副本时，把这个文件拷过去，加一行 `pjd.main=<主目录>`。镜像、输入和参考就从主目录读，不用再拷 42 GB。
 
+## 核对游戏输入和制作镜像
+
+把 `pjd.gameRoot` 指向含 `v589824/ExeFS`、`v589824/RomFS` 和 `DLC/<标题 ID>/RomFS` 的目录。本体和更新需已合并。首次运行如下命令。
+
+```powershell
+python -B tools/build.py inputs
+python -B tools/build.py inputs --check
+```
+
+【静】第一条命令只读已有成品。缺失时先检查 `pjd.oldImages`，同盘且整组符合[清单](../profiles/v589824/0100F3100DA46000/images.tsv)才建硬链接。否则从散文件生成缺少的镜像，全部重做需 41,944,453,214 字节。硬链接共用数据，切勿原地改写。已有镜像损坏时保留现场，移走报错的文件再重做。
+
+第二条命令只核对输入和成品，不补文件。核对范围为 7 个 ExeFS 文件、28 个 RomFS 源目录和每份镜像的大小、索引摘要、整体摘要。散文件的内容以制作镜像时的摘要为准。两条命令在副本里都使用主目录的镜像路径。
+
 ## 测试机
 
 在手机上设一次：
@@ -104,7 +117,6 @@ $env:GRADLE_USER_HOME = "$PWD/private/build/gradle-home"
 
 | 内容 | 哪张卡补 |
 | --- | --- |
-| 导入游戏文件、做镜像 | A3 |
 | 编译内核 | S1、S2 |
 | 编译、安装、推送、启动 | B2、B12、B3 |
 | 无人值守测试 | B8 |
