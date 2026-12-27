@@ -11,7 +11,7 @@ package func sha256(_ data: Data) -> String {
 }
 
 // FileHandle hands back autoreleased chunks; drain each one, or a whole import keeps every byte it hashed.
-private func hashFile(_ path: String) throws -> (bytes: Int, sha256: String) {
+func hashFile(_ path: String, consume: (Data, Int) throws -> Void = { _, _ in }) throws -> (bytes: Int, sha256: String) {
     let file = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
     defer { try? file.close() }
     var hash = SHA256(), bytes = 0
@@ -19,6 +19,7 @@ private func hashFile(_ path: String) throws -> (bytes: Int, sha256: String) {
         try AndroidWork.check()
         bytes += chunk.count
         hash.update(data: chunk)
+        try consume(chunk, bytes)
     }
     return (bytes, hash.finalize().map { String(format: "%02x", $0) }.joined())
 }

@@ -38,7 +38,7 @@ struct AndroidSongPlan {
         numbers = result
         self.packs = try packs.map { pack in
             let rows = try pack["songs"].items.map { row -> JSON in
-                guard try row["status"].text == "ok" else { return row }
+                guard try row["status"].text == "ok" else { return try row.merging(["slot": .null]) }
                 let id = try row["id"].text
                 if let reason = result.invalid[id] {
                     return try row.merging(["status": .string("rejected"), "reason": .string(reason), "slot": .null])

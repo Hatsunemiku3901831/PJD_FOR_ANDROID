@@ -3,63 +3,34 @@ import Foundation
 let maxSourcePV = try! featureMods["SongIDPatch"]["maxSourcePV"].integer
 let edenPacks = try! baseTables["EDEN"].items
 
-func folders(_ root: URL) throws -> [URL] {
-    try checkPlain(root.path)
-    if ["config.toml", "pack.json"].contains(where: {
-        (try? root.appendingPathComponent($0).resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
-    }) { return [root] }
-    var results = [URL]()
-    let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
-    for name in names.sorted(by: { $0.utf8.lexicographicallyPrecedes($1.utf8) }) where name != "__MACOSX" && !name.hasPrefix(".") {
-        let sub = root.appendingPathComponent(name)
-        var directory: ObjCBool = false
-        if FileManager.default.fileExists(atPath: sub.path, isDirectory: &directory), directory.boolValue {
-            results += try folders(sub)
-        }
+// P04。外部包只从 config.toml 取得身份，pack.json 只供内部成品读取。
+private func inspectFolder(_ folder: URL, name: String, nested: Bool) throws -> [JSON] {
+    let (raw, included) = try sources(folder)
+    if nested {
+        let roots = try AndroidRoots.content(included)
+        if try existingFile(roots, "mod_pv_db.txt").isEmpty { return [] }
     }
-    return results
-}
-
-func inspectFolder(_ folder: URL, declaration: JSON? = nil) throws -> [JSON] {
-    let names = Set(try inventory(folder.path))
-    if !names.contains("pack.json") {
-        return try discoverSongs(folder).map {
-            ["pid": .string($0.pid), "pack": .string(packagePrefix(folder, config: $0.config)),
-             "pv": .int($0.pv), "song": .fields($0.song)]
-        }
+    let config = try raw.get("name")?.truth == true ? raw : raw.merging(["name": .string(name)])
+    let prefix = packagePrefix(folder, config: config)
+    return try discoverSongs(folder, metadata: (config, prefix), included: included).map {
+        ["pid": .string($0.pid), "pack": .string(prefix), "pv": .int($0.pv), "song": .fields($0.song)]
     }
-    try require(!names.contains("config.toml"), "同一目录混放了 DML 和 A1 包")
-    let docs = try JSON.object(["pack.json", "songs.json", "files.json"].map {
-        if $0 == "pack.json", let declaration { return ($0, declaration) }
-        return ($0, try JSON.read(folder.appendingPathComponent($0).path))
-    })
-    let pack = try docs["pack.json"], rows = try docs["songs.json"].items, pid = try pack["id"].text
-    try require(pack["format"].text == "a1-song-pack/1" && rows.count == 1
-                && pid.wholeMatch(of: #/[a-z][a-z0-9_-]{0,62}/#) != nil, "需要单曲 a1-song-pack/1 格式和有效包名")
-    let pv = try rows[0]["original"], database = try rows[0]["resources"]["db"]
-    try require(safeFile(database) == "database", "\(pid): invalid database")
-    let parsed = try parsePV(Data(contentsOf: folder.appendingPathComponent(database.text)), pid)
-    guard let song = try parsed.songs[pv.integer] else { throw ModKitError("\(pid): missing PV\(pv.pythonString)") }
-    return try [["pid": .string(pid), "pv": pv, "song": .fields(song), "lock": .string(fingerprint(docs))]]
 }
 
 package func discoverPackages(_ entries: [(String,URL)]) throws -> [JSON] {
     var pending = [JSON](), previous = [String:String]()
     for (title, root) in entries {
-        let packages = try folders(root)
-        if packages.isEmpty {
-            let dlls = FileManager.default.enumerator(atPath: root.path)!.compactMap { entry -> String? in
-                let name = (entry as! NSString).lastPathComponent
-                return name.lowercased().hasSuffix(".dll") ? name : nil
-            }
-            if !dlls.isEmpty { throw try ModKitError(dllMessage(dlls, title)) }
-            throw ModKitError("\(title) 中找不到 config.toml 或 pack.json")
-        }
+        let packages = try androidFolders(root, name: title)
+        let suffix = (title as NSString).pathExtension.lowercased()
+        let archive = title != root.lastPathComponent && ["zip", "7z", "rar"].contains(suffix)
         for folder in packages {
             let label = title + folder.path.dropFirst(root.path.count)
             let songs: [JSON]
             do {
-                songs = try inspectFolder(folder)
+                let name = androidPackageName(folder, root: root, name: title, archive: archive)
+                let nested = androidNested(folder, among: packages)
+                songs = try inspectFolder(folder, name: name, nested: nested)
+                if nested && songs.isEmpty { continue }
                 try require(!songs.isEmpty, "歌曲包没有可导入的歌曲")
             } catch {
                 let reason = (error as? ModKitError)?.message ?? error.localizedDescription

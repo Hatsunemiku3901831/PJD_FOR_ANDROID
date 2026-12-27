@@ -45,6 +45,9 @@ struct SongTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let config = dir.appendingPathComponent("config.toml")
         try Data(#"dependencies = ["SongIDPatch", "SongLimitPatch", "ModuleIDPatch", "High Frame Rate"]"#.utf8).write(to:config)
+        // R01。依赖字段本身不会替作者选择内容根。
+        #expect(try sources(dir).1.isEmpty)
+        try Data("dependencies=['SongIDPatch']\ninclude=['.']\n".utf8).write(to: config)
         #expect(try sources(dir).1 == [dir])
         for (text,reason) in [(#"dependencies = ["SongIDPatch", "Unknown"]"#,"Unknown"), (#"dll = ["SongIDPatch.dll"]"#,"PC 插件")] {
             try Data(text.utf8).write(to:config)

@@ -3,20 +3,36 @@ import Testing
 @testable import PJDModKit
 
 struct AndroidStillTests {
-    private func song(_ fixture: DeviceFixture, _ folder: URL) throws -> JSON {
+    private func song(_ fixture: DeviceFixture, _ folder: URL) throws -> (row: JSON, cache: URL, converted: JSON) {
         let report = try fixture.library.importSource(folder, available: .max,
                                                        media: fixture.media, imported: "2026-12-24T00:00:00Z")
         let row = try #require(report["packs"].items.first?["songs"].items.first)
         try #require(row["status"].text == "ok", "\(row.pythonString)")
-        return row
+        // R08。导入只存原谱和清单。运行锁及写给游戏的谱面留到应用后核对。
+        let pack = try report["packs"].items[0]
+        #expect(try pack["skipped"].items.isEmpty)
+        let original = try fixture.mods.appendingPathComponent("files/\(pack["input"].text)/data")
+        let chart = "rom/script/pv_101_easy.dsc"
+        #expect(try Data(contentsOf: original.appendingPathComponent(chart)) == Data(contentsOf: folder.appendingPathComponent(chart)))
+        #expect(try row["charts"][chart]["revision"].text == digest(folder.appendingPathComponent(chart).path))
+        #expect(row.get("lock") == nil)
+        let preview = try AndroidPreview(fixture.library)
+        let cache = fixture.mods.appendingPathComponent("cache/" + preview.key)
+        #expect(!exists(cache))
+        try fixture.library.apply(mounted: [])
+        let doc = try JSON.read(cache.appendingPathComponent("Packs/\(pack["id"].text)/pack.json").path)
+        let converted = try #require(doc["songs"].items.first)
+        #expect(try converted["id"].text == row["id"].text)
+        #expect(try converted["revision"].text == row["revision"].text)
+        return (row, cache, converted)
     }
 
     @Test func stillAndMovieHaveSameIdentity() throws {
         let f = try DeviceFixture()
         let input = try f.pack("song", charts: [1])
         let original = try digest(input.appendingPathComponent("rom/script/pv_101_easy.dsc").path)
-        let row = try song(f, input), id = try row["id"].text
-        let folder = f.mods.appendingPathComponent("ready/songs/" + id)
+        let (row, cache, converted) = try song(f, input), id = try row["id"].text
+        let folder = cache.appendingPathComponent("ready/songs/" + id)
         let pack = try JSON.read(folder.appendingPathComponent("pack.json").path)
         #expect(try pack["requires"].strings == capabilities + ["relaxed-dsc", "still-background"])
         #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("movie/cover.mp4").path))
@@ -27,15 +43,14 @@ struct AndroidStillTests {
         #expect(!fields.keys.contains { $0.hasPrefix("movie_") })
         let expected = Data.words([0x14050921,1,0,14,1,4,0,0,25,58,1200,6,1,120001,86000,0,220000,500,0,1,100000,32,0])
         #expect(try Data(contentsOf: folder.appendingPathComponent("charts/chart_1.dsc")) == expected)
-        let chart = try row["charts"]["rom/script/pv_101_easy.dsc"]
+        let chart = try converted["charts"]["rom/script/pv_101_easy.dsc"]
         #expect(try chart["source"].text == original)
         #expect(try chart["revision"].text == sha256(expected))
         #expect(try chart["movie_ticks"].items.isEmpty)
-        let choice: JSON = try ["id": .string(id), "slot": row["slot"], "lock": row["lock"]]
-        let loaded = try loadPack(f.mods, choice: choice)
+        let choice: JSON = try ["id": .string(id), "slot": row["slot"], "lock": converted["lock"]]
+        let loaded = try loadPack(cache, choice: choice)
         #expect(try SongIdentity(loaded.catalog).revision == row["revision"].text)
 
-        try f.library.apply(mounted: [])
         let layer = try JSON.read(f.mods.appendingPathComponent("current").path)["layer"].text
         let rom = f.mods.appendingPathComponent("Layers/\(layer)/romfs")
         let merged = try parsePV(Data(contentsOf: rom.appendingPathComponent(databasePath)), "pv_db").songs
@@ -58,12 +73,15 @@ struct AndroidStillTests {
         }
         let movie = DeviceMovieTests().mp4()
         try movie.writeFile(input.appendingPathComponent("rom/movie/pv_101.mp4"))
-        let update = try song(f, input)
+        // R08。换片源后重新应用，不能在旧缓存上直接覆盖。
+        let (update, next, _) = try song(f, input)
+        #expect(next != cache)
+        let updated = next.appendingPathComponent("ready/songs/" + id)
         #expect(try update["revision"].text == row["revision"].text)
-        let changed = try JSON.read(folder.appendingPathComponent("pack.json").path)
+        let changed = try JSON.read(updated.appendingPathComponent("pack.json").path)
         #expect(try changed["requires"].strings == capabilities + ["relaxed-dsc", "source-movie"])
-        #expect(try Data(contentsOf: folder.appendingPathComponent("movie/cover.mp4")) == movie)
-        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("art/background.farc").path))
+        #expect(try Data(contentsOf: updated.appendingPathComponent("movie/cover.mp4")) == movie)
+        #expect(!FileManager.default.fileExists(atPath: updated.appendingPathComponent("art/background.farc").path))
     }
 
     @Test func rejectsInvalidRequirements() throws {
@@ -77,8 +95,8 @@ struct AndroidStillTests {
         #expect(try direct["requires"].strings == capabilities + ["still-background"])
         #expect(try loadPack(f.root, choice: choice).catalog["title"].text == "甲")
 
-        let row = try song(f, source), id = try row["id"].text
-        let folder = f.mods.appendingPathComponent("ready/songs/" + id)
+        let (row, cache, _) = try song(f, source), id = try row["id"].text
+        let folder = cache.appendingPathComponent("ready/songs/" + id)
         let pack = try JSON.read(folder.appendingPathComponent("pack.json").path)
         for suffix in [["still-background","relaxed-dsc"], ["relaxed-dsc","source-movie","still-background"], ["relaxed-dsc"]] {
             let changed = try pack.merging(["requires": .strings(capabilities + suffix)])
@@ -86,7 +104,7 @@ struct AndroidStillTests {
             let docs: JSON = try ["pack.json": changed, "songs.json": JSON.read(folder.appendingPathComponent("songs.json").path),
                                   "files.json": JSON.read(folder.appendingPathComponent("files.json").path)]
             let choice: JSON = try ["id": .string(id), "slot": row["slot"], "lock": .string(fingerprint(docs))]
-            #expect(throws: ModKitError.self) { try loadPack(f.mods, choice: choice) }
+            #expect(throws: ModKitError.self) { try loadPack(cache, choice: choice) }
         }
     }
 

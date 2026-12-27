@@ -111,6 +111,12 @@ package func inspectDSC(_ data: Data, _ declared: Int? = nil, source: String = "
 }
 
 private let revisions = try! dsc["_REVISED"].fields
+
+// 从原谱形成清单，转制时 reviseCharts 再核对实际修订的字节。
+func sourceRevision(_ chart: Data) -> String {
+    let raw = sha256(chart)
+    return revisions[raw] ?? raw
+}
 private let geometry = Set(try! dsc["_GEOMETRY"].items.map { try $0.text })
 private let flight = Set(try! dsc["_FLIGHT"].items.map { try $0.text })
 private let doubleEnd = Set(try! dsc["_DOUBLE_END"].items.map { try $0.text })

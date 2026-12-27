@@ -87,7 +87,8 @@ struct AndroidKitTests {
         let first = try reply("device-import", String(decoding: request.canonical(), as: UTF8.self))
         let noSpace = try JSON.parse(Data(first.utf8), name: "space")
         #expect(try noSpace["error"]["code"].text == "space")
-        #expect(try noSpace["error"]["message"].text.contains("可用 0 MB"))
+        // P03 按解开后的实际字节报数。
+        #expect(try noSpace["error"]["message"].text.contains("可用 0 字节"))
         let json = try String(decoding: request.merging(["available": .int(.max)]).canonical(), as: UTF8.self)
         let events = Events()
         let response = androidCall("device-import", json, { context, stage, _, _, _ in

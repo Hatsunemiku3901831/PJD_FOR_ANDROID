@@ -58,22 +58,26 @@ struct DeviceLibraryTests {
 
         let packs = try receive(archive)["packs"].items
         #expect(try packs.map { try $0["name"].text } == ["bad", "good"])
-        #expect(try packs.map { try $0["result"].text } == ["rejected", "imported"])
+        // P07、R08。坏歌包保留原件和原因，不生成可用歌曲。
+        #expect(try packs.map { try $0["result"].text } == ["imported", "imported"])
+        #expect(try packs[0]["reason"].text == "没有合格的歌曲")
+        #expect(try packs[0]["songs"].items.first?["status"].text == "rejected")
         let stored = try f.library.list()["packs"].items
-        #expect(try stored.map { try $0["name"].text } == ["good"])
+        #expect(try stored.map { try $0["name"].text } == ["bad", "good"])
     }
 
     @Test func updateReplacesSong() throws {
         let first = try importSong("update", chart: 1)
-        let folder = try f.mods.appendingPathComponent("ready/songs/\(first["id"].text)")
-        let chart = folder.appendingPathComponent("charts/chart_1.dsc")
-        let old = try digest(chart.path)
-        let marker = folder.appendingPathComponent("old")
-        try Data().write(to: marker)
+        // U02、R08。按包查看当前原件，旧版本的实际回收由 K13 负责。
+        let prior = try originals("update")
+        let chart = "rom/script/pv_101_easy.dsc"
+        let before = try digest(prior.appendingPathComponent(chart).path)
         let updated = try importSong("update", chart: 2, result: "updated")
+        let folder = try originals("update")
         #expect(try updated["slot"].integer == first["slot"].integer)
-        #expect(try digest(chart.path) != old)
-        #expect(!fm.fileExists(atPath: marker.path))
+        #expect(prior != folder)
+        #expect(try digest(folder.appendingPathComponent(chart).path) != before)
+        #expect(!exists(f.mods.appendingPathComponent("ready")))
     }
 
     @Test func duplicateAcrossPacks() throws {
@@ -91,8 +95,12 @@ struct DeviceLibraryTests {
         let folder = try f.pack("space", charts: [1])
         let unit = 1 << 20
         try Data(count: unit).write(to: folder.appendingPathComponent("padding"))
-        let report = try receive(folder, available: 3 * unit + 1)
-        #expect(try report["rejected"].text == "剩余空间不足：需要 4 MB，可用 3 MB")
+        // P03。按实际文件长度逐项相加，不再乘三。
+        let paths = fm.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey])!
+        let needed = try paths.compactMap { $0 as? URL }.filter { !$0.hasDirectoryPath }
+            .reduce(0) { try $0 + $1.resourceValues(forKeys: [.fileSizeKey]).fileSize! }
+        let report = try receive(folder, available: unit)
+        #expect(try report["rejected"].text == "剩余空间不足，需要 \(needed) 字节，可用 \(unit) 字节")
         try expectEmptyLibrary()
     }
 
@@ -122,27 +130,37 @@ struct DeviceLibraryTests {
 
     @Test func applyEnabledSongs() throws {
         let first = try importSong("first", chart: 1), second = try importSong("second", chart: 2)
-        let choices: [JSON] = try [first, second].map { try ["id": $0["id"], "slot": $0["slot"], "lock": $0["lock"]] }
+        // R08。应用时才生成 lock 和成品，使用上游合表器独立核对整层。
+        try f.library.apply(mounted: [])
+        let cache = try cacheRoot()
+        let choices: [JSON] = try [first, second].map { song in
+            let id = try song["id"].text
+            let folder = cache.appendingPathComponent("ready/songs/" + id)
+            let docs = try JSON.object(["pack.json", "songs.json", "files.json"].map {
+                ($0, try JSON.read(folder.appendingPathComponent($0).path))
+            })
+            return try ["id": song["id"], "slot": song["slot"], "lock": .string(fingerprint(docs))]
+        }
         let labels = try [first["id"].text: "first", second["id"].text: "second"]
         let reference = f.root.appendingPathComponent("reference")
-        _ = try f.library.catalog.compose(f.mods, out: reference, choices: choices, bindings: [:], labels: labels)
-        try f.library.apply(mounted: [])
+        _ = try f.library.catalog.compose(cache, out: reference, choices: choices, bindings: [:], labels: labels)
         let current = f.mods.appendingPathComponent("current")
         let layer = try JSON.read(current.path)["layer"].text
         let actual = f.mods.appendingPathComponent("Layers/\(layer)")
         #expect(try payloadFiles(actual.path).matches(payloadFiles(reference.path)))
         for name in ["first", "second"] { try f.library.setEnabled(identityPrefix(name), enabled: false) }
         try f.library.apply(mounted: [layer])
-        #expect(!fm.fileExists(atPath: current.path))
+        // U11。空列表也要发布当前状态，但不再有歌曲层。
+        #expect(try JSON.read(current.path).get("layer") == nil)
     }
 
     @Test func failedComposeKeepsLayer() throws {
-        let song = try importSong("broken", chart: 1)
+        _ = try importSong("broken", chart: 1)
         try f.library.apply(mounted: [])
         let current = f.mods.appendingPathComponent("current"), layers = f.mods.appendingPathComponent("Layers")
         let before = try Data(contentsOf: current), files = try payloadFiles(layers.path)
         _ = try importSong("other", chart: 2)
-        let audio = try f.mods.appendingPathComponent("ready/songs/\(song["id"].text)/audio/song.ogg")
+        let audio = try originals("broken").appendingPathComponent("rom/sound/song/pv_101.ogg")
         try fm.removeItem(at: audio)
         #expect(throws: ModKitError.self) { try f.library.apply(mounted: ["1"]) }
         #expect(try Data(contentsOf: current) == before)
@@ -190,13 +208,16 @@ struct DeviceLibraryTests {
         let folder = try f.pack("music", charts: [1, 2])
         let (pack, progress) = try progressReport(folder)
         let doc = try JSON.read(f.mods.appendingPathComponent("Packs/\(pack["id"].text)/pack.json").path)
-        #expect(try pack.pairs.map(\.0).sorted() == ["author", "id", "name", "result", "songs", "version"])
-        #expect(try doc.pairs.map(\.0).sorted() ==
-                ["author", "format", "id", "imported", "kit", "name", "songs", "source", "version"])
-        #expect(progress == ["检查 0/2", "检查 2/2", "转制 0/2", "试合并 0/2", "转制 1/2", "试合并 1/2",
-                             "试合并 2/2", "入库 2/2"])
+        // R08、U01。导入清单记录原件和进度，试合并挪到应用时。
+        let keys = ["author", "bytes", "costumes", "folder", "format", "id", "imported", "input", "items", "kit",
+                    "name", "notes", "omitted", "resources", "scene", "skipped", "songs", "source", "version"]
+        #expect(try doc.pairs.map(\.0).sorted() == keys)
+        #expect(try pack.pairs.map(\.0).sorted() == (keys + ["enabled", "result"]).sorted())
+        #expect(progress.filter { $0.hasPrefix("转制") } == ["转制 0/2", "转制 1/2"])
+        #expect(!progress.contains { $0.hasPrefix("试合并") })
+        #expect(progress.last == "入库 1/1")
         #expect(!exists(f.mods.appendingPathComponent("costumes.json")))
-        #expect(try JSON.read(f.mods.appendingPathComponent("mods.json").path).get("order") == nil)
+        #expect(try f.library.order() == [identityPrefix("music")])
     }
 
     @Test func importsCostumePack() throws {
@@ -209,11 +230,18 @@ struct DeviceLibraryTests {
             #expect(try row["name"].text == "suit")
             #expect(try row["songs"].items.isEmpty)
             let costume = try #require(row["costumes"].items.first)
-            #expect(try costume["id"].integer == 2)
-            #expect(try costume["cos"].integer == 2)
+            // R08。清单只留原号，应用后检查确定的运行号和成品摘要。
+            #expect(try costume["sourceCos"].integer == 12)
+            #expect(costume.get("id") == nil && costume.get("cos") == nil)
         }
-        let hash = try digest(f.mods.appendingPathComponent("ready/costumes/\(id)/part.json").path)
-        #expect(try doc["parts"].matches(["costumes": .string(hash)]))
+        try f.library.apply(mounted: [])
+        let cache = try cacheRoot()
+        let converted = try JSON.read(cache.appendingPathComponent("Packs/\(id)/pack.json").path)
+        let costume = try #require(converted["costumes"].items.first)
+        #expect(try costume["id"].integer == 2)
+        #expect(try costume["cos"].integer == 2)
+        let hash = try digest(cache.appendingPathComponent("ready/costumes/\(id)/part.json").path)
+        #expect(try converted["parts"].matches(["costumes": .string(hash)]))
         #expect(!progress.contains("检查 0/0"))
         #expect(!progress.contains { $0.hasPrefix("转制") || $0.hasPrefix("试合并") })
         #expect(progress.last == "入库 1/1")
@@ -239,7 +267,10 @@ struct DeviceLibraryTests {
         let files = try receive(unknown)["packs"].items[0]
         #expect(try files["reason"].text == "没有可以使用的文件")
         #expect(try files["skipped"].items.count == 1)
-        try expectEmptyLibrary()
+        // P07、R08。没有有效项也保留说明，原件不挂载。
+        #expect(try listedIDs() == [identityPrefix("bad"), identityPrefix("unknown")])
+        try f.library.apply(mounted: [])
+        #expect(try JSON.read(f.mods.appendingPathComponent("current").path).get("layer") == nil)
     }
 
     @Test func cancelDuringCostumes() throws {
@@ -249,7 +280,8 @@ struct DeviceLibraryTests {
         let error = #expect(throws: ModKitError.self) {
             _ = try f.library.importSource(folder, available: .max, media: f.media, imported: imported,
                                            progress: { stage, _, _, _ in
-                if stage == "衣装" { stop = true }
+                // R08。导入只读衣装清单，不再写出衣装文件。
+                if stage == "检查" { stop = true }
             }, cancelled: { stop })
         }
         #expect(error?.message == "已取消")
@@ -258,18 +290,24 @@ struct DeviceLibraryTests {
 
     @Test func updateReplacesParts() throws {
         let id = identityPrefix("change")
-        let costumes = f.mods.appendingPathComponent("ready/costumes/" + id)
-        let resources = f.mods.appendingPathComponent("ready/resources/" + id)
+        // R08、U02。新旧成品不共用目录，换包后应用本版的内容。
         try importCostume("change")
-        #expect(exists(costumes))
+        try f.library.apply(mounted: [])
+        let before = try cacheRoot()
+        #expect(exists(before.appendingPathComponent("ready/costumes/" + id)))
         try importResource("change")
-        #expect(!exists(costumes))
-        #expect(exists(resources))
+        try f.library.apply(mounted: [])
+        let newer = try cacheRoot()
+        #expect(!exists(newer.appendingPathComponent("ready/costumes/" + id)))
+        #expect(exists(newer.appendingPathComponent("ready/resources/" + id)))
         #expect(try f.library.order() == [id])
         try importCostume("change")
-        #expect(!exists(resources))
-        #expect(exists(costumes))
-        #expect(try f.library.order().isEmpty)
+        try f.library.apply(mounted: [])
+        let restored = try cacheRoot()
+        #expect(restored == before)
+        #expect(!exists(restored.appendingPathComponent("ready/resources/" + id)))
+        #expect(exists(restored.appendingPathComponent("ready/costumes/" + id)))
+        #expect(try f.library.order() == [id])
     }
 
     @Test func storeOrder() throws {
@@ -303,7 +341,7 @@ struct DeviceLibraryTests {
 
     @Test func interruptedImportStillLists() throws {
         let id = identityPrefix("first")
-        let ready = f.mods.appendingPathComponent("ready")
+        let ready = f.mods.appendingPathComponent("files") // R08，库中保留原件。
         let mods = f.mods.appendingPathComponent("mods.json")
         try importResource("first")
         try fm.removeItem(at: ready)
@@ -322,8 +360,10 @@ struct DeviceLibraryTests {
         try f.addSceneFacts()
         let folder = try f.pack("scene", charts: [1], fields: ["field.0.stage=STG_A"])
         let id = try receive(folder)["packs"].items[0]["id"].text
-        try #require(exists(f.mods.appendingPathComponent("ready/scenes/\(id)/part.json")))
-        try fm.removeItem(at: f.mods.appendingPathComponent("ready"))
+        try f.library.apply(mounted: []) // R08，应用时才转换。
+        let ready = try cacheRoot().appendingPathComponent("ready")
+        try #require(exists(ready.appendingPathComponent("scenes/\(id)/part.json")))
+        try fm.removeItem(at: ready)
         #expect(try listedIDs() == [identityPrefix("scene")])
     }
 
@@ -331,13 +371,14 @@ struct DeviceLibraryTests {
         let first = identityPrefix("first"), second = identityPrefix("second")
         try importResource("first")
         try importResource("second")
-        #expect(try f.library.order() == [second, first])
+        // U01、U02，所有新包排在最后，整包替换和开关都保留位置。
+        #expect(try f.library.order() == [first, second])
         try importResource("first")
-        #expect(try f.library.order() == [second, first])
+        #expect(try f.library.order() == [first, second])
         for enabled in [false, true] {
             try f.library.setEnabled(first, enabled: enabled)
-            #expect(try f.library.order() == [second, first])
-            #expect(try listedIDs() == [second, first])
+            #expect(try f.library.order() == [first, second])
+            #expect(try listedIDs() == [first, second])
         }
         try f.library.delete(first)
         #expect(try f.library.order() == [second])
@@ -352,7 +393,7 @@ struct DeviceLibraryTests {
                          "status": .string("ok"), "lock": .string("0"), "charts": [:], "bindings": [:]]
         for (id, row) in [("new", song), ("old", old)] {
             try place(["id": .string(id), "name": .string(id), "author": .string(""), "version": .string(""),
-                       "songs": .array([row])])
+                       "songs": .array([row]), "input": .string(sha256(Data(id.utf8)))])
         }
         #expect(try f.library.list()["pv"].matches(["new-1": [
             "shown": .string("cover"), "notes": .strings(["easy：谱面里没有音符", "影片放不了：不是 USM 或 MP4"]),
@@ -369,13 +410,14 @@ struct DeviceLibraryTests {
         let mods = f.mods.appendingPathComponent("mods.json")
         let disabled: JSON = ["disabled": .strings([second])]
         try disabled.save(mods.path)
-        try f.library.setOrder([second, first])
-        #expect(try f.library.order() == [second, first])
+        // U01，排序必须包括停用的包和非资源包。
+        try f.library.setOrder([second, first, suit])
+        #expect(try f.library.order() == [second, first, suit])
         #expect(try listedIDs() == [second, first, suit])
         let before = try Data(contentsOf: mods)
-        for ids in [[first], [second, first, suit]] {
+        for ids in [[first], [second, first], [second, first, first], [second, first, "absent"]] {
             let error = #expect(throws: ModKitError.self) { try f.library.setOrder(ids) }
-            #expect(error?.message == "排序要正好包含全部资源包")
+            #expect(error?.message == "排序要正好包含全部包")
             #expect(try Data(contentsOf: mods) == before)
         }
         try disabled.merging(["order": .strings([second, "absent", first])]).save(mods.path)
@@ -408,8 +450,8 @@ struct DeviceLibraryTests {
         _ = try importSong("second", chart: 2)
         try importCostume("other")
         try importResource("extra", path: "light_param/B.txt")
-        let ready = "ready/resources/\(identityPrefix("extra"))/files/light_param/B.txt"
-        try fm.removeItem(at: f.mods.appendingPathComponent(ready))
+        // R08、U13，原件丢失也不能破坏上次成功的结果。
+        try fm.removeItem(at: originals("extra").appendingPathComponent("rom/light_param/B.txt"))
         #expect(throws: (any Error).self) { try f.library.apply(mounted: []) }
         #expect(try Data(contentsOf: current) == before)
         #expect(try payloadFiles(layers.path).matches(files))
@@ -454,42 +496,29 @@ struct DeviceLibraryTests {
         #expect(try fm.contentsOfDirectory(atPath: layers.path).sorted() == ["5", "6"])
     }
 
+    // U08、U09、A04。别的歌用着的包也能停用或删除，预览不改正在用的歌表。
     @Test func costumesInUse() throws {
-        func music(_ package: String) -> JSON {
-            let binding: JSON = ["package": .string(package), "character": .string("MIK"),
-                                 "source": .int(12), "costume": .int(2)]
-            let songs: [JSON] = [(101, "甲"), (102, "乙")].map { number, title in
-                ["id": .string("song-\(number)"), "original": .int(number), "title": .string(title),
-                 "status": .string("ok"), "bindings": ["performer.0.pv_costume": binding]]
-            }
-            return ["id": .string("music"), "name": .string("曲包"), "songs": .array(songs)]
+        try importCostume("suit", cos: 1954)
+        let song = try receive(songWithCostume())["packs"].items[0]["songs"].items[0]
+        let suit = identityPrefix("suit")
+        try f.library.apply(mounted: [])
+        #expect(try layerCostume(song) == "2")
+        for enabled in [false, true] {
+            let before = try Data(contentsOf: f.mods.appendingPathComponent("current"))
+            try f.library.setEnabled(suit, enabled: enabled)
+            #expect(try f.library.list()["pending"].boolean)
+            #expect(try Data(contentsOf: f.mods.appendingPathComponent("current")) == before)
+            #expect(try layerCostume(song) == (enabled ? "1" : "2"))
+            try f.library.apply(mounted: [])
+            #expect(try layerCostume(song) == (enabled ? "2" : "1"))
         }
-        let costume: JSON = ["status": .string("ok"), "character": .string("MIKU"),
-                             "sourceCos": .int(12), "cos": .int(2)]
-        let suit: JSON = ["id": .string("suit"), "name": .string("衣装包"), "songs": .array([])]
-        try place(music("suit"))
-        try place(suit.merging(["costumes": .array([costume])]))
-        let before = try payloadFiles(f.mods.path)
-        let disable = #expect(throws: ModKitError.self) { try f.library.setEnabled("suit", enabled: false) }
-        let remove = #expect(throws: ModKitError.self) { try f.library.delete("suit") }
-        for error in [disable, remove] {
-            #expect(error?.message == "歌曲《甲》正在用这里的衣装，先停用《曲包》这个包")
-        }
-        #expect(try payloadFiles(f.mods.path).matches(before))
-        try f.library.setEnabled("music", enabled: false)
-        try f.library.setEnabled("suit", enabled: false)
-        let disabled = #expect(throws: ModKitError.self) { try f.library.setEnabled("music", enabled: true) }
-        #expect(disabled?.message == "《甲》要用《衣装包》里的衣装，先启用它")
-        try place(suit)
-        let missing = #expect(throws: ModKitError.self) { try f.library.setEnabled("music", enabled: true) }
-        try fm.removeItem(at: f.mods.appendingPathComponent("mods.json"))
-        let apply = #expect(throws: ModKitError.self) { try f.library.apply(mounted: []) }
-        for error in [missing, apply] {
-            #expect(error?.message == "《甲》要的衣装不在了，重新导入带这套衣装的包，或者停用《曲包》")
-        }
-        try place(music("music"))
-        try f.library.setEnabled("music", enabled: false)
-        try f.library.setEnabled("music", enabled: true)
+        try f.library.delete(suit)
+        #expect(try listedIDs() == [identityPrefix("music")])
+        #expect(try layerCostume(song) == "2")
+        try f.library.apply(mounted: [])
+        #expect(try layerCostume(song) == "1")
+        let notes = try f.library.list()["packs"].items[0]["notes"].strings
+        #expect(notes.contains { $0.contains("默认衣装") })
     }
 
     @Test func songUsesOwnPackCostume() throws {
@@ -499,39 +528,42 @@ struct DeviceLibraryTests {
         let song = try pack["songs"].items[0]
         let id = try pack["id"].text
         #expect(try song["status"].text == "ok")
-        #expect(try song["bindings"]["performer.0.pv_costume"]["package"].text == id)
+        #expect(song.get("bindings") == nil) // R08，导入不写死分配结果。
         try f.library.apply(mounted: [])
+        #expect(try appliedBindings()["performer.0.pv_costume"]["package"].text == id)
         #expect(try layerCostume(song) == "2")
         try f.library.setEnabled(id, enabled: false)
         try f.library.setEnabled(id, enabled: true)
     }
 
     @Test func songUsesAnotherPack() throws {
-        let folder = try songWithCostume()
-        let missing = try receive(folder)["packs"].items[0]["songs"].items[0]
-        #expect(try missing["status"].text == "rejected")
-        #expect(try missing["reason"].text ==
-                "music PV101 performer.0.pv_costume (MIK COS 1954) 没有可用的衣装映射，先导入带这套衣装的包")
+        let song = try receive(songWithCostume())["packs"].items[0]["songs"].items[0]
+        #expect(try song["status"].text == "ok") // A04，衣装缺失不拒歌。
+        try f.library.apply(mounted: [])
+        #expect(try layerCostume(song) == "1")
         try importCostume("suit", cos: 1954)
-        let song = try receive(folder)["packs"].items[0]["songs"].items[0]
-        #expect(try song["status"].text == "ok")
-        #expect(try song["bindings"]["performer.0.pv_costume"]["package"].text == identityPrefix("suit"))
+        try f.library.apply(mounted: [])
+        #expect(try appliedBindings()["performer.0.pv_costume"]["package"].text == identityPrefix("suit"))
+        #expect(try layerCostume(song) == "2")
     }
 
     @Test func ambiguousAndDisabledPacks() throws {
-        let folder = try songWithCostume()
         try importCostume("second", cos: 1954)
         try importCostume("first", cos: 1954)
-        let ambiguous = try receive(folder)["packs"].items[0]["songs"].items[0]
-        #expect(try ambiguous["reason"].text ==
-                "music PV101 performer.0.pv_costume (MIK COS 1954) 的衣装在几个包里都有：first、second")
-        try f.library.setEnabled(identityPrefix("first"), enabled: false)
-        let song = try receive(folder)["packs"].items[0]["songs"].items[0]
-        #expect(try song["bindings"]["performer.0.pv_costume"]["package"].text == identityPrefix("second"))
-        try f.library.setEnabled(identityPrefix("music"), enabled: false)
-        try f.library.setEnabled(identityPrefix("second"), enabled: false)
-        let disabled = try receive(folder)["packs"].items[0]["songs"].items[0]
-        #expect(try disabled["reason"].text == "《甲》要用《first》里的衣装，先启用它")
+        let song = try receive(songWithCostume())["packs"].items[0]["songs"].items[0]
+        let first = identityPrefix("first"), second = identityPrefix("second")
+        // U01、A04。首次收包次序与字典序相反，改序后无需重导。
+        try f.library.apply(mounted: [])
+        #expect(try appliedBindings()["performer.0.pv_costume"]["package"].text == second)
+        try f.library.setOrder([first, second, identityPrefix("music")])
+        try f.library.apply(mounted: [])
+        #expect(try appliedBindings()["performer.0.pv_costume"]["package"].text == first)
+        try f.library.setEnabled(first, enabled: false)
+        try f.library.apply(mounted: [])
+        #expect(try appliedBindings()["performer.0.pv_costume"]["package"].text == second)
+        try f.library.setEnabled(second, enabled: false)
+        try f.library.apply(mounted: [])
+        #expect(try layerCostume(song) == "1")
     }
 
     @Test func lowJPCostumeWins() throws {
@@ -541,19 +573,37 @@ struct DeviceLibraryTests {
         try #require(suit["costumes"].items[0]["status"].text == "ok")
         let song = try receive(songWithCostume(1))["packs"].items[0]["songs"].items[0]
         #expect(try song["status"].text == "ok")
-        #expect(try song["bindings"].matches([:]))
+        try f.library.apply(mounted: []) // R08，日版自带的衣装仍不用绑定。
+        #expect(try appliedBindings().matches([:]))
+        #expect(try layerCostume(song) == "1")
     }
 
     @Test func reimportedCostumeKeepsBinding() throws {
         try importCostume("suit", cos: 1954)
         let song = try receive(songWithCostume())["packs"].items[0]["songs"].items[0]
-        #expect(try song["bindings"]["performer.0.pv_costume"]["costume"].integer == 2)
+        try f.library.apply(mounted: []) // R08、A04，应用后才有绑定。
+        #expect(try appliedBindings()["performer.0.pv_costume"]["costume"].integer == 2)
         try f.library.setEnabled(identityPrefix("music"), enabled: false)
         try f.library.delete(identityPrefix("suit"))
         try importCostume("suit", cos: 1954)
         try f.library.setEnabled(identityPrefix("music"), enabled: true)
         try f.library.apply(mounted: [])
         #expect(try layerCostume(song) == "2")
+    }
+
+    private func appliedBindings() throws -> JSON {
+        let doc = try cacheRoot().appendingPathComponent("Packs/\(identityPrefix("music"))/pack.json")
+        return try JSON.read(doc.path)["songs"].items[0]["bindings"]
+    }
+
+    private func originals(_ name: String) throws -> URL {
+        let doc = try JSON.read(f.mods.appendingPathComponent("Packs/\(identityPrefix(name))/pack.json").path)
+        return try f.mods.appendingPathComponent("files/\(doc["input"].text)/data")
+    }
+
+    private func cacheRoot() throws -> URL {
+        let doc = try JSON.read(f.mods.appendingPathComponent("current").path)
+        return try f.mods.appendingPathComponent("cache/" + doc["cache"].text)
     }
 
     private func songWithCostume(_ cos: Int = 1954) throws -> URL {

@@ -24,14 +24,14 @@ package func convertResources(base: URL, folder: URL, out: URL, taken: JSON, cos
     return answer
 }
 
-func convertResources(_ pack: DevicePackFiles, facts: DeviceFacts, out: URL, taken: JSON, costumes: Bool,
-                      step: DeviceStep = { _, _, _, _ in }) throws -> (answer: JSON, part: JSON?) {
+func convertResources(_ pack: DevicePackFiles, facts: DeviceFacts, out: URL?, taken: JSON, costumes: Bool,
+                      assigned: Set<String>? = nil, step: DeviceStep = { _, _, _, _ in }) throws -> (answer: JSON, part: JSON?) {
     let groups = Dictionary(facts.groups.values.map { ($0.archive.lowercased(), $0) }, uniquingKeysWith: { _, b in b })
-    var output = DeviceOutput(root: out), rows = [JSON](), skipped = [(reason: String, paths: [String])]()
+    var output = out.map { DeviceOutput(root: $0) }, rows = [JSON](), skipped = [(reason: String, paths: [String])]()
     var models = [(key: String, group: DeviceModelGroup, cuts: [Int])](), old = [Int]()
     var done = 0, bytes = 0, chinese = false
-    func progress(wrote: Bool) throws {
-        if wrote { bytes += try output.files.last!.1["bytes"].integer }
+    func progress(_ record: JSON?) throws {
+        if let record { bytes += try record["bytes"].integer }
         done += 1
         try step("资源", done, pack.keys.count, bytes)
     }
@@ -44,16 +44,18 @@ func convertResources(_ pack: DevicePackFiles, facts: DeviceFacts, out: URL, tak
     }
 
     for key in pack.keys {
-        let queued = models.count, written = output.files.count
+        let queued = models.count, written = output?.files.count ?? 0
         try autoreleasepool {
+            if assigned?.contains(key) == true { return }
             if costumes && key.wholeMatch(of: costumePreview) != nil { return }
             let file = pack.files[key]!
             guard let path = facts.paths[key] else {
-                if !costumes { skip("日版没有这些文件", file.path) }
+                // 独立转换入口不提供衣装清单，不能把模型素材都报成未知文件。
+                if !costumes || assigned != nil { skip("日版没有这些文件", file.path) }
                 return
             }
             let resource: Resource
-            do { resource = try check(key, pack: pack, facts: facts, groups: groups) }
+            do { resource = try check(key, pack: pack, facts: facts, groups: groups, writing: out != nil) }
             catch {
                 skip(importReason(error), file.path)
                 return
@@ -61,20 +63,29 @@ func convertResources(_ pack: DevicePackFiles, facts: DeviceFacts, out: URL, tak
             var notes = [String]()
             switch resource {
             case .copy:
-                try output.copy(path, from: file.url)
+                try output?.copy(path, from: file.url)
             case let .archive(members, compressed):
-                try output.put(path, members, compressed: compressed)
+                try output?.put(path, members, compressed: compressed)
             case let .model(group, textures, cuts, note):
-                models.append((key, group, cuts))
-                old += textures
+                if out != nil {
+                    models.append((key, group, cuts))
+                    old += textures
+                }
                 if let note { notes.append(note) }
             }
             rows.append(["path": .string(path), "notes": .strings(notes)])
             if facts.chinese.contains(key) { chinese = true }
         }
-        if models.count == queued { try progress(wrote: output.files.count > written) }
+        if models.count == queued {
+            try progress((output?.files.count ?? 0) > written ? output?.files.last?.1 : nil)
+        }
     }
 
+    let answer: JSON = [
+        "resources": .array(rows), "notes": .strings(chinese ? ["界面里的中文图片会换成包里的图片"] : []),
+        "skipped": .array(skipped.map { ["reason": .string($0.reason), "paths": .strings($0.paths)] }),
+    ]
+    guard var output else { return (answer, nil) }
     var seen = Set<Int>()
     let unique = old.filter { seen.insert($0).inserted }
     let ranges = try taken.items.map { try $0.items.map { try $0.integer } }
@@ -84,19 +95,15 @@ func convertResources(_ pack: DevicePackFiles, facts: DeviceFacts, out: URL, tak
         try autoreleasepool {
             try output.writeModel(pack.read(key), to: facts.paths[key]!, group: group, ids: ids, cuts: cuts)
         }
-        try progress(wrote: true)
+        try progress(output.files.last?.1)
     }
-    let answer: JSON = [
-        "resources": .array(rows), "notes": .strings(chinese ? ["界面里的中文图片会换成包里的图片"] : []),
-        "skipped": .array(skipped.map { ["reason": .string($0.reason), "paths": .strings($0.paths)] }),
-    ]
     let part: JSON = ["format": .string("pjdios-device-resources/1"), "files": .object(output.files),
                       "numbers": ["textures": .array([.int(first), .int(first + ids.count)])]]
     return (answer, rows.isEmpty ? nil : part)
 }
 
 private func check(_ key: String, pack: DevicePackFiles, facts: DeviceFacts,
-                   groups: [String: DeviceModelGroup]) throws -> Resource {
+                   groups: [String: DeviceModelGroup], writing: Bool) throws -> Resource {
     if managed.contains(where: key.hasSuffix) || key.hasPrefix("2d/spr_fnt_") || key.hasPrefix("2d/spr_sel_pvtmb") {
         throw ModKitError("由歌曲和衣装合并生成，不能替换")
     }
@@ -108,7 +115,7 @@ private func check(_ key: String, pack: DevicePackFiles, facts: DeviceFacts,
     case ("2d", "farc") where path.lastPathComponent.hasPrefix("spr_"):
         let member = String(path.lastPathComponent.dropLast(5)) + ".bin"
         guard let want = facts.sprites[member] else { throw unsupported }
-        return try atlas(raw, member: member, want: want)
+        return try atlas(raw, member: member, want: want, writing: writing)
     case ("objset", "farc"):
         guard let group = groups[path.lastPathComponent] else { throw unsupported }
         return try model(raw, group: group, textures: facts.textures)
@@ -118,7 +125,12 @@ private func check(_ key: String, pack: DevicePackFiles, facts: DeviceFacts,
         let label = folder == "sound" ? "音效" : "成员"
         try require(missing.isEmpty, "缺少\(label)：\(listed(missing))")
         if archive.kind == "FArc" { return .copy }
-        let members = try archive.names.enumerated().map { i, name in (name, [try archive.data(i)]) }
+        // 预览也要查出损坏的压缩成员。逐个验证，只在正式写出时保留解开的数据。
+        var members = [(String, [Data])]()
+        for (i, name) in archive.names.enumerated() {
+            let data = try archive.data(i)
+            if writing { members.append((name, [data])) }
+        }
         return .archive(members, compressed: false)
     case ("sound/bgm", "ogg"):
         try require(raw.starts(with: "OggS".utf8) && raw.dropFirst(28).starts(with: "\u{1}vorbis".utf8),
@@ -142,13 +154,14 @@ private func listed(_ names: [String]) -> String {
     names.prefix(4).joined(separator: "、")
 }
 
-private func atlas(_ raw: Data, member: String, want: [String]) throws -> Resource {
+private func atlas(_ raw: Data, member: String, want: [String], writing: Bool) throws -> Resource {
     let archive = try DeviceArchive(raw), body = try archive.member(member)
     let sprites = try DeviceSprites(body)
     let missing = missingNames(want, sprites.names)
     try require(missing.isEmpty, "缺 \(missing.count) 张图：\(listed(missing))")
     let same = sprites.names.elementsEqual(want) { $0.utf8.elementsEqual($1.utf8) }
         && archive.names.contains { $0.utf8.elementsEqual(member.utf8) }
+    if !writing && !same { return .copy }
     let parts = try same ? [body] : sprites.arranged(want).parts
     let size = parts.reduce(0) { $0 + $1.count }
     try require(size <= 192 << 20, "图集展开 \(size >> 20) MB，超过 192 MB")

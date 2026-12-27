@@ -17,7 +17,8 @@ package func discoverInbox(_ mods: URL, scratch: URL) throws -> [JSON] {
             entries.append((name, entry))
         } else {
             try require(["zip", "7z", "rar"].contains(suffix), "\(name) 需要先解压成完整歌曲包目录")
-            let folder = scratch.appendingPathComponent("archives/" + entry.deletingPathExtension().lastPathComponent)
+            let label = androidPackageName(entry, root: entry, name: name, archive: true)
+            let folder = scratch.appendingPathComponent("archives/" + label)
             try FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
             try extractArchive(entry, to: folder)
@@ -29,6 +30,27 @@ package func discoverInbox(_ mods: URL, scratch: URL) throws -> [JSON] {
 
 package func extractArchive(_ file: URL, to root: URL, movies: Bool = false,
                     member: (Int?, Int) throws -> Void = { _, _ in }) throws {
+    _ = try readArchive(file, to: root, skip: {
+        $0.hasPrefix("__MACOSX/") || (!movies && $0.lowercased().hasSuffix(".usm"))
+    }, member: member)
+}
+
+func androidArchiveSize(_ file: URL) throws -> Int {
+    try readArchive(file, to: nil, skip: androidOmit) { _, _ in try AndroidWork.check() }
+}
+
+func androidExtractArchive(_ file: URL, to root: URL, omitted: (String) -> Void = { _ in },
+                           member: (Int?, Int) throws -> Void = { _, _ in }) throws {
+    _ = try readArchive(file, to: root, skip: { path in
+        guard androidOmit(path) else { return false }
+        omitted(path)
+        return true
+    }, member: member)
+}
+
+// P03。预检与解包共用格式、路径和过滤规则。只有成员没声明大小时才要逐块读取计数。
+private func readArchive(_ file: URL, to root: URL?, skip: (String) -> Bool,
+                         member: (Int?, Int) throws -> Void) throws -> Int {
     let input = try FileHandle(forReadingFrom: file)
     defer { try? input.close() }
     let data = try input.read(upToCount: 65536) ?? Data()
@@ -36,13 +58,16 @@ package func extractArchive(_ file: URL, to root: URL, movies: Bool = false,
     defer { archive_read_free(reader) }
     var paths: [String]?
     if data.starts(with: [80,75]) {
+        try require(!data.starts(with: [80,75,7,8]), "不支持 ZIP 分卷包，请导入解压后的文件夹")
         paths = try zipNames(input)
         archive_read_support_format_zip_seekable(reader)
         archive_read_set_format_option(reader, "zip", "mac-ext", nil)
     } else if data.starts(with: [0x37,0x7a,0xbc,0xaf,0x27,0x1c]) {
         archive_read_support_format_7zip(reader)
     } else if data.starts(with: [82,97,114,33,26,7,0]) {
-        try require(data.count > 10 && data[10] & 1 == 0, "不支持 RAR4 分卷包")
+        try require(data.count > 10, "RAR4 主头不完整")
+        try require(data[10] & 1 == 0, "不支持 RAR4 分卷包，请导入解压后的文件夹")
+        try require(data[10] & 0x80 == 0, "不支持 RAR4 加密包")
         archive_read_support_format_rar(reader)
     } else if data.starts(with: [82,97,114,33,26,7,1,0]) {
         try checkRAR5Header(data)
@@ -79,35 +104,46 @@ package func extractArchive(_ file: URL, to root: URL, movies: Bool = false,
         try require(mode == S_IFREG || mode == S_IFDIR, "不支持设备或特殊文件 \(name)")
         let directory = mode == S_IFDIR
         let relative = try safeRelative(directory && (name.hasSuffix("/") || name.hasSuffix("\\")) ? String(name.dropLast()) : name)
-        if directory || relative.hasPrefix("__MACOSX/") { continue }
-        if !movies && relative.lowercased().hasSuffix(".usm") { continue }
-        let target = root.appendingPathComponent(relative)
-        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if directory || skip(relative) { continue }
         let size = Int(archive_entry_size(entry)), start = written
-        let fd = open(target.path, O_WRONLY | O_CREAT | O_EXCL, 0o666)
-        guard fd >= 0 else {
-            let code = errno
-            if code == ENOSPC && AndroidWork.active {
-                throw AndroidWork.space(at: target.deletingLastPathComponent(), remaining: size)
-            }
-            throw AndroidWork.fileError(relative, code)
+        if root == nil, archive_entry_size_is_set(entry) != 0 {
+            try require(size >= 0 && size <= Int.max - written, "\(relative)：解包大小超出范围")
+            written += size
+            continue
         }
-        let out = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        let target = root?.appendingPathComponent(relative)
+        let out = try target.map { try openStagedFile($0, name: relative, size: size) }
         while true {
             let length = archive_read_data(reader, &block, block.count)
             guard length >= 0 else { throw readError() }
             if length == 0 { break }
-            try AndroidWork.write(block[..<length], to: out, target: target,
-                                  remaining: max(length, size - (written - start)))
+            if let out, let target {
+                try AndroidWork.write(block[..<length], to: out, target: target,
+                                      remaining: max(length, size - (written - start)))
+            }
             let before = written
             written += length
             if written >> 20 != before >> 20 {
                 try member(Int(archive_filter_bytes(reader, -1)), written)
             }
         }
-        try out.close()
+        try out?.close()
     }
     if let paths { try require(index == paths.count, "ZIP 中央目录与成员不符") }
+    return written
+}
+
+func openStagedFile(_ target: URL, name: String, size: Int) throws -> FileHandle {
+    try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let fd = open(target.path, O_WRONLY | O_CREAT | O_EXCL, 0o666)
+    guard fd >= 0 else {
+        let code = errno
+        if code == ENOSPC && AndroidWork.active {
+            throw AndroidWork.space(at: target.deletingLastPathComponent(), remaining: size)
+        }
+        throw AndroidWork.fileError(name, code)
+    }
+    return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
 }
 
 // RAR may report a clean end after the first volume. Read the main header's
@@ -127,5 +163,5 @@ private func checkRAR5Header(_ bytes: Data) throws {
     try require(type != 4, "不支持 RAR5 加密包")
     let flags = try field()
     if flags & 1 != 0 { _ = try field() }
-    try require(field() & 1 == 0, "不支持 RAR5 分卷包")
+    try require(field() & 1 == 0, "不支持 RAR5 分卷包，请导入解压后的文件夹")
 }

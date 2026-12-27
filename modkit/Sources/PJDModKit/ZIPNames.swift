@@ -1,6 +1,3 @@
-#if canImport(Darwin)
-import CoreFoundation
-#endif
 import Foundation
 import zlib
 
@@ -17,23 +14,28 @@ func zipNames(_ file: FileHandle) throws -> [String] {
     let tail = max(0, size - 65557)
     let data = try read(tail, size - tail)
     guard let match = data.bytes.range(of: Data([80,75,5,6]), options: .backwards),
-          tail + match.lowerBound + 22 <= size else { throw ModKitError("ZIP 中央目录不完整或为分卷包") }
+          tail + match.lowerBound + 22 <= size else { throw ModKitError("ZIP 压缩包已损坏，中央目录不完整") }
     let end = tail + match.lowerBound
-    try require(data.word(end + 4) == 0 && data.short(end + 8) == data.short(end + 10), "不支持 ZIP 分卷包")
+    try require(data.word(end + 4) == 0 && data.short(end + 8) == data.short(end + 10),
+                "不支持 ZIP 分卷包，请导入解压后的文件夹")
     var count = try data.short(end + 10), pos = try data.word(end + 16)
     if end >= 20 {
         let locator = try read(end - 20, 20)
         if try locator.word(end - 20) == 0x07064b50 {
+            let split = "不支持 ZIP64 分卷包，请导入解压后的文件夹"
+            try require(locator.word(end - 16) == 0 && locator.word(end - 4) == 1, split)
             let record = try locator.zipOffset(end - 12)
             let header = try read(record, 56)
-            try require(locator.word(end - 4) == 1 && header.word(record + 16) == 0 && header.word(record + 20) == 0,
-                        "不支持 ZIP64 分卷包")
+            try require(header.word(record) == 0x06064b50, "ZIP64 目录结尾不完整")
+            try require(header.word(record + 16) == 0 && header.word(record + 20) == 0, split)
             count = try header.zipOffset(record + 32)
+            try require(header.zipOffset(record + 24) == count, split)
             pos = try header.zipOffset(record + 48)
         }
     }
     var entries = [(Int, String)]()
     for _ in 0..<count {
+        try AndroidWork.check()
         try require(pos + 4 <= size, "out-of-bounds integer")
         let header = try read(pos, 46)
         try require(header.word(pos) == 0x02014b50, "无效 ZIP 中央目录项 \(pos)")
@@ -43,7 +45,7 @@ func zipNames(_ file: FileHandle) throws -> [String] {
         try require(next <= end, "ZIP 文件名不完整 \(pos)")
         let data = try read(start, next - start)
         let raw = data.bytes.prefix(extra - start)
-        var offset = try header.word(pos + 42), field = extra
+        var offset = try header.word(pos + 42), disk = try header.short(pos + 34), field = extra
         var unicode: String?
         while field + 4 <= next {
             let kind = try data.short(field), size = try data.short(field + 2)
@@ -56,16 +58,25 @@ func zipNames(_ file: FileHandle) throws -> [String] {
                     throw ModKitError("无效 ZIP Unicode 文件名 0x7075 \(field)")
                 }
                 unicode = name
-            } else if kind == 1 && offset == 0xffffffff {
+            } else if kind == 1 && (offset == 0xffffffff || disk == 0xffff) {
                 // ZIP64 fields exist only for values that overflow their 32-bit slots.
                 var address = field
                 if try header.word(pos + 24) == 0xffffffff { address += 8 }
                 if try header.word(pos + 20) == 0xffffffff { address += 8 }
-                try require(address + 8 <= field + size, "ZIP64 文件偏移不完整 \(field)")
-                offset = try data.zipOffset(address)
+                if offset == 0xffffffff {
+                    try require(address + 8 <= field + size, "ZIP64 文件偏移不完整 \(field)")
+                    offset = try data.zipOffset(address)
+                    address += 8
+                }
+                if disk == 0xffff {
+                    try require(address + 4 <= field + size, "ZIP64 分卷号不完整 \(field)")
+                    disk = try data.word(address)
+                }
             }
             field += size
         }
+        try require(disk == 0, "不支持 ZIP 分卷包，请导入解压后的文件夹")
+        try require(flags & 1 == 0, "不支持 ZIP 加密包")
         let name = try (flags & 0x800 == 0 ? unicode : nil) ?? zipName(raw, flags: flags, start: start)
         entries.append((offset, name))
         pos = try next + header.short(pos + 32)
@@ -74,16 +85,17 @@ func zipNames(_ file: FileHandle) throws -> [String] {
 }
 
 private func zipName(_ bytes: Data, flags: Int, start: Int) throws -> String {
-    if let name = String(data: bytes, encoding: .utf8) { return name }
-    try require(flags & 0x800 == 0, "无效 ZIP UTF-8 文件名 \(start)")
-    #if canImport(Darwin)
-    for page: UInt32 in [932, 936] {
-        let encoding = CFStringConvertEncodingToNSStringEncoding(CFStringConvertWindowsCodepageToEncoding(page))
-        if let name = String(data: bytes, encoding: .init(rawValue: encoding)) { return name }
+    if flags & 0x800 != 0 {
+        guard let name = String(data: bytes, encoding: .utf8) else {
+            throw ModKitError("无效 ZIP UTF-8 文件名 \(start)")
+        }
+        return name
     }
-    #else
-    if let name = AndroidCodePage.cp932.decode(bytes) ?? AndroidCodePage.gbk.decode(bytes) { return name }
-    #endif
+    let japanese = AndroidCodePage.cp932.decode(bytes)
+    if let japanese, !japanese.unicodeScalars.contains(where: {
+        (0xff61...0xff9f).contains($0.value) || (0xe000...0xf8ff).contains($0.value)
+    }) { return japanese }
+    if let name = AndroidCodePage.gbk.decode(bytes) ?? japanese { return name }
     throw ModKitError("无法解码 ZIP 文件名 \(start)")
 }
 

@@ -2,20 +2,18 @@ import Foundation
 
 typealias DeviceStep = (String, Int, Int, Int) throws -> Void
 
-private let packRoots = [
-    "rom_steam_cn/rom/", "rom_switch_cn/rom/", "rom_steam/rom/", "rom_switch/rom/", "rom/",
-    "rom_steam_en/rom/", "rom_switch_en/rom/",
-]
-
 struct DevicePackFiles {
     let id: String, title: String, keys: [String]
     let files: [String: (path: String, url: URL)]
+    private(set) var registrations = [String: [URL]]()
+    private(set) var notes = [String]()
+    var movieRecords = [String: JSON]()
 
     var costumes: Bool {
         files["mod_gm_module_tbl.farc"] != nil || files["mod_gm_customize_item_tbl.farc"] != nil
     }
 
-    init(_ folder: URL, config: JSON, roots: [URL]) throws {
+    init(_ folder: URL, config: JSON, roots: [URL], chinese: Bool = true) throws {
         id = packagePrefix(folder, config: config)
         if let name = config.get("name"), name.truth {
             title = name.pythonString
@@ -23,14 +21,17 @@ struct DevicePackFiles {
             title = folder.lastPathComponent.precomposedStringWithCanonicalMapping
         }
         var found = [String: (path: String, url: URL)]()
-        for root in roots {
-            let names = try inventory(root.path).filter { name in
-                !name.split(separator: "/").contains { $0.hasPrefix(".") || $0 == "__MACOSX" }
-            }
-            for prefix in packRoots {
-                for name in names where name.lowercased().hasPrefix(prefix) {
-                    let path = String(name.dropFirst(prefix.count)), key = path.lowercased()
-                    if found[key] == nil { found[key] = (path, root.appendingPathComponent(name)) }
+        for dir in try AndroidRoots.content(roots, chinese: chinese) {
+            for path in try inventory(dir.path) {
+                if path.split(separator: "/").contains(where: { $0.hasPrefix(".") || $0 == "__MACOSX" }) { continue }
+                let key = path.lowercased(), file = dir.appendingPathComponent(path)
+                if key == "lang2/mod_str_array.toml" && !roots.contains(where: { $0.path == dir.deletingLastPathComponent().path }) {
+                    notes.append("文字表请放在 rom/lang2 下")
+                    continue
+                }
+                if found[key] == nil { found[key] = (path, file) }
+                if file.lastPathComponent.lowercased().hasPrefix("mod_") {
+                    registrations[key, default: []].append(file)
                 }
             }
         }
@@ -39,7 +40,7 @@ struct DevicePackFiles {
     }
 
     func read(_ key: String) throws -> Data {
-        guard let file = files[key] else { return Data() }
+        guard let file = files[key.lowercased()] else { return Data() }
         return try Data(contentsOf: file.url, options: .alwaysMapped)
     }
 }

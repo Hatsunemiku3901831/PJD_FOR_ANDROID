@@ -39,6 +39,15 @@ struct DeviceScenesTests {
         }
     }
 
+    // R08。导入只保存原件。只用预览键定位应用真正发布的转换缓存。
+    private func apply() throws -> URL {
+        try f.library.apply(mounted: [])
+        let preview = try AndroidPreview(f.library)
+        let cache = f.mods.appendingPathComponent("cache/" + preview.key)
+        try #require(exists(cache))
+        return cache
+    }
+
     @Test func brokenMotionKeepsSong() throws {
         try Data("bad".utf8).write(to: folder.appendingPathComponent("rom/rob/mot_PV101_B.farc"))
         let answer = try f.library.importSource(folder, available: .max, media: f.media, imported: imported)
@@ -46,7 +55,10 @@ struct DeviceScenesTests {
         try #require(pack["result"].text == "imported")
         let song = try #require(pack["songs"].items.first)
         #expect(try song["status"].text == "ok")
-        let out = try f.mods.appendingPathComponent("ready/scenes/" + pack["id"].text)
+        #expect(!exists(f.mods.appendingPathComponent("cache")))
+        let stored = try f.mods.appendingPathComponent("files/\(pack["input"].text)/data/rom/rob/mot_PV101_B.farc")
+        #expect(try Data(contentsOf: stored) == Data("bad".utf8))
+        let out = try apply().appendingPathComponent("ready/scenes/" + pack["id"].text)
         let part = try JSON.read(out.appendingPathComponent("part.json").path)
         #expect(try part["songs"][song["id"].text]["refused"].text == "场景素材转不了：不是 farc 归档")
         #expect(try part["files"].pairs.isEmpty)
@@ -54,45 +66,82 @@ struct DeviceScenesTests {
     }
 
     @Test func cancelBetweenAssets() throws {
-        var stop = false
-        do {
-            _ = try f.library.importSource(folder, available: .max, media: f.media, imported: imported,
-                                           progress: { stage, done, total, _ in
-                if stage == "场景" && done == 1 && total == 2 { stop = true }
-            }, cancelled: { stop })
-            Issue.record("取消后仍完成导入")
-        } catch let error as ModKitError {
-            #expect(error.message == "已取消")
-        }
-        let paths = try FileManager.default.subpathsOfDirectory(atPath: f.mods.path)
-        #expect(paths.filter { $0 != "tmp" }.isEmpty)
+        // R08。转换已挪到应用。进度回调有限频，用正式取消回调观察首份完整动作归档。
+        let answer = try f.library.importSource(folder, available: .max, media: f.media, imported: imported)
+        let id = try answer["packs"].items[0]["id"].text
+        let before = try payloadFiles(f.mods.path)
+        var first: String?
+        let work = AndroidWork(cancelled: {
+            let paths = try? FileManager.default.subpathsOfDirectory(atPath: f.mods.path)
+            let motions = paths?.filter { $0.contains("/scenes/files/rob/mot_") && $0.hasSuffix(".farc") }
+            guard motions?.count == 1, let path = motions?.first,
+                  let output = try? DeviceArchive(Data(contentsOf: f.mods.appendingPathComponent(path))),
+                  output.names.count == 1, (try? output.data(0)) == Data([1]) else { return false }
+            first = (path as NSString).lastPathComponent
+            return true
+        })
+        let error = #expect(throws: ModKitError.self) { try work.run { try f.library.apply(mounted: []) } }
+        #expect(error?.message == "已取消")
+        let name = try #require(first)
+        #expect(try before.matches(payloadFiles(f.mods.path)))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: f.mods.appendingPathComponent("tmp").path).isEmpty)
+        #expect(!exists(f.mods.appendingPathComponent("cache")))
+        #expect(!exists(f.mods.appendingPathComponent("current")))
+        let out = try apply().appendingPathComponent("ready/scenes/\(id)/files/rob")
+        let finished = try inventory(out.path).filter { $0.hasPrefix("mot_") && $0.hasSuffix(".farc") }
+        #expect(finished.count == 2 && finished.contains(name))
     }
 
     @Test func deleteRemovesScenes() throws {
         let answer = try f.library.importSource(folder, available: .max, media: f.media, imported: imported)
         let pack = try #require(answer["packs"].items.first)
         let id = try pack["id"].text
-        let out = f.mods.appendingPathComponent("ready/scenes/" + id)
-        try #require(exists(out))
+        // U09、U11。删除立即移出列表，但在用的结果要到下一次应用才切换。
+        #expect(try pack["skipped"].items.isEmpty)
+        let out = try apply().appendingPathComponent("ready/scenes/" + id)
+        let part = try JSON.read(out.appendingPathComponent("part.json").path)
+        #expect(try part["assets"].pairs.count == 2)
+        let files = try payloadFiles(out.path)
         try f.library.delete(id)
-        #expect(!exists(out))
+        #expect(try f.library.packages().isEmpty)
+        #expect(try f.library.list()["packs"].items.isEmpty)
+        #expect(try files.matches(payloadFiles(out.path)))
+        let next = try apply()
+        #expect(!exists(next.appendingPathComponent("ready/scenes/" + id)))
+        #expect(try f.library.list()["pv"].pairs.isEmpty)
     }
 
     @Test func importsBareEffect() throws {
         try f.addSceneFacts(empty: ["AET_GAM_EFF004": .array([])])
         let pack = try importBareEffect()
         try #require(pack["result"].text == "imported")
-        #expect(try pack["scenes"].matches(["aet": .int(1)]))
-        let doc = try #require(f.library.packages().first)
+        // R08。只读清单先判断能否用，件数和 part 在应用后核对。
+        #expect(try pack["scene"].boolean)
+        #expect(try pack["skipped"].items.isEmpty)
+        #expect(!exists(f.mods.appendingPathComponent("cache")))
+        let cache = try apply()
+        let id = try pack["id"].text
+        let doc = try JSON.read(cache.appendingPathComponent("Packs/\(id)/pack.json").path)
+        #expect(try doc["scenes"].matches(["aet": .int(1)]))
         #expect(try doc["parts"].pairs.map(\.0) == ["scenes"])
+        let files = cache.appendingPathComponent("ready/scenes/\(id)/files")
+        #expect(try inventory(files.path) == ["2d/aet_gam_eff004.bin", "2d/spr_gam_eff004.farc"])
     }
 
     @Test func rejectsUnusedBareEffect() throws {
         let pack = try importBareEffect()
-        #expect(try pack["result"].text == "rejected")
+        // P07、R08。没有可替换的特效槽也应留原始包与说明，不参与应用。
+        #expect(try pack["result"].text == "imported")
+        #expect(try !pack["scene"].boolean)
         #expect(try pack["reason"].text == "没有可以使用的文件")
         let skipped = try pack["skipped"].items.flatMap { try $0["paths"].strings }
-        #expect(skipped == ["2d/aet_gam_eff004.bin", "2d/spr_gam_eff004.farc"])
+        let raw = ["2d/aet_gam_eff004.bin", "2d/spr_gam_eff004.farc"]
+        #expect(skipped == raw)
+        let stored = try f.mods.appendingPathComponent("files/\(pack["input"].text)/data/rom")
+        #expect(try Data(contentsOf: stored.appendingPathComponent(raw[0])) == Data(count: 16))
+        #expect(try Data(contentsOf: stored.appendingPathComponent(raw[1])) == Data(raw[1].utf8))
+        let cache = try apply()
+        #expect(!exists(cache.appendingPathComponent("ready/scenes")))
     }
 
     @Test func emptyItemTableKeepsResources() throws {
@@ -102,11 +151,80 @@ struct DeviceScenesTests {
         let answer = try f.library.importSource(folder, available: .max, media: f.media, imported: imported)
         let pack = try #require(answer["packs"].items.first)
         try #require(pack["result"].text == "imported")
-        let doc = try #require(f.library.packages().first)
+        // R08。应用前只有资源清单，空物品表不能挡住灯光文件。
+        #expect(try !pack["scene"].boolean)
+        #expect(try pack["resources"].items.map { try $0["path"].text } == ["light_param/a.txt"])
+        #expect(!exists(f.mods.appendingPathComponent("cache")))
+        let cache = try apply()
+        let id = try pack["id"].text
+        let doc = try JSON.read(cache.appendingPathComponent("Packs/\(id)/pack.json").path)
+        let light = cache.appendingPathComponent("ready/resources/\(id)/files/light_param/a.txt")
+        #expect(try Data(contentsOf: light) == Data("light_param/a.txt".utf8))
         #expect(try doc["parts"].pairs.map(\.0) == ["resources"])
         #expect(doc.get("scenes") == nil)
         let skipped = try pack["skipped"].items.flatMap { try $0["paths"].strings }
         #expect(skipped == ["mod_hand_item_data.txt"])
+    }
+
+    @Test func emptyHandTableAloneIsInactive() throws {
+        // P07。只有空表时留原件和说明，不参与正式转换。
+        let folder = try f.folder("empty")
+        let path = "rom/mod_hand_item_data.txt"
+        try Data().writeFile(folder.appendingPathComponent(path))
+        let answer = try f.library.importSource(folder, available: .max, media: f.media, imported: imported)
+        let pack = try #require(answer["packs"].items.first)
+        #expect(try pack["result"].text == "imported")
+        #expect(try !pack["scene"].boolean)
+        #expect(try pack["reason"].text == "没有可以使用的文件")
+        let raw = try f.mods.appendingPathComponent("files/\(pack["input"].text)/data/" + path)
+        #expect(try Data(contentsOf: raw).isEmpty)
+        let cache = try apply()
+        #expect(!exists(cache.appendingPathComponent("ready")))
+    }
+
+    @Test func recognizedFilesAndUnknownFilesAreReportedSeparately() throws {
+        // R06、R08。歌曲和衣装已认领的文件不能又列为不支持，混在其中的未知文件仍应保留。
+        let song = try f.pack("mixed", charts: [1])
+        try f.addCostumes([(source: 7, cos: 12)], to: song)
+        try f.addFiles(["other.xyz", "light_param/a.txt"], to: song)
+        let answer = try f.library.importSource(song, available: .max, media: f.media, imported: imported)
+        let pack = try #require(answer["packs"].items.first)
+        #expect(try pack["songs"].items.first?["status"].text == "ok")
+        #expect(try pack["costumes"].items.first?["status"].text == "ok")
+        #expect(try pack["resources"].items.map { try $0["path"].text } == ["light_param/a.txt"])
+        #expect(try pack["skipped"].items.flatMap { try $0["paths"].strings } == ["other.xyz"])
+        let raw = try f.mods.appendingPathComponent("files/\(pack["input"].text)/data/rom/other.xyz")
+        #expect(try Data(contentsOf: raw) == Data("other.xyz".utf8))
+
+        // U11。实际应用同时保留歌、衣装、灯光，不把别的内容重复当作替换素材。
+        let cache = try apply(), id = try pack["id"].text
+        let doc = try JSON.read(cache.appendingPathComponent("Packs/\(id)/pack.json").path)
+        #expect(try doc["songs"].items.count == 1)
+        #expect(try doc["parts"].pairs.map(\.0).sorted() == ["costumes", "resources"])
+        let files = cache.appendingPathComponent("ready/resources/\(id)/files")
+        let light = "light_param/a.txt"
+        #expect(try inventory(files.path) == [light])
+        let current = try JSON.read(f.mods.appendingPathComponent("current").path)
+        let layer = try current["resources"]["layer"].text
+        let published = f.mods.appendingPathComponent("Layers/\(layer)/romfs/rom_switch_dlc/dlc_patch/rom/" + light)
+        #expect(try Data(contentsOf: published) == Data(light.utf8))
+    }
+
+    @Test func handItemTablesKeepEachIndependentName() throws {
+        // R06。后一根不能覆盖同名道具，前表也不能挡住后一根独有的道具。
+        let input = try f.folder("hands")
+        try Data("id='hands'\ninclude=['a','b']\n".utf8).write(to: input.appendingPathComponent("config.toml"))
+        for (dir, title, unique) in [("a", "甲", "A"), ("b", "乙", "B")] {
+            let table = "data.0.item_str=COMMON\ndata.0.tag=\(title)\ndata.1.item_str=\(unique)\n"
+            try Data(table.utf8).writeFile(input.appendingPathComponent(dir + "/rom/mod_hand_item_data.txt"))
+        }
+        let answer = try f.library.importSource(input, available: .max, media: f.media, imported: imported)
+        let pack = try #require(answer["packs"].items.first)
+        #expect(try pack["scene"].boolean && pack["skipped"].items.isEmpty)
+        let cache = try apply(), id = try pack["id"].text
+        let rows = try JSON.read(cache.appendingPathComponent("ready/scenes/\(id)/rows.json").path)["assets"]
+        #expect(try rows.pairs.map(\.0).sorted() == ["item:A", "item:B", "item:COMMON"])
+        #expect(try rows["item:COMMON"]["row"]["tag"].text == "甲")
     }
 
     private func importBareEffect() throws -> JSON {

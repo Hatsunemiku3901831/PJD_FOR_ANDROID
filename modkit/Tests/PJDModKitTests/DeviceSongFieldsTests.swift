@@ -72,7 +72,12 @@ struct DeviceSongFieldsTests {
     private func imported(_ folder: URL) throws -> (JSON, SongFields) {
         let song = try receive(folder)
         try #require(song["status"].text == "ok", "\(song.pythonString)")
-        let db = try fixture.mods.appendingPathComponent("ready/songs/\(song["id"].text)/database/song.txt")
+        // R08。清单说明筛掉的谱；歌表改写只在应用后检查。
+        #expect(!exists(fixture.mods.appendingPathComponent("cache")))
+        try fixture.library.apply(mounted: [])
+        let preview = try AndroidPreview(fixture.library)
+        let cache = fixture.mods.appendingPathComponent("cache/" + preview.key)
+        let db = try cache.appendingPathComponent("ready/songs/\(song["id"].text)/database/song.txt")
         let fields = try parsePV(Data(contentsOf: db), db.path).songs
         return try (song, #require(fields[101]))
     }

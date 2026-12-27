@@ -1,20 +1,81 @@
 import Foundation
 
-func isPublic(_ pack: DevicePackFiles) throws -> Bool {
-    for path in ["mod_stage_data.bin", "rob/mod_mot_db.farc", "mod_hand_item_data.txt"] {
-        if pack.files[path] != nil { return true }
+// P07、R06。分清已经交给歌曲和场景的文件与独立资源。只读原件，不生成成品。
+func assignedFiles(_ input: AndroidInput, songs: [JSON], facts: @autoclosure () throws -> SceneFacts)
+    throws -> (scene: Bool, paths: Set<String>) {
+    let pack = input.files
+    var paths = try publicFiles(pack) { try facts() }
+    let scene = !paths.isEmpty
+    // 只排除登记过的动作组。坏场景由转换器单独报告，不因此拒绝歌曲。
+    if paths.contains("rob/mod_mot_db.farc"), let db = try? motionTable(pack) {
+        for group in db.groups {
+            let stem = group.name.lowercased()
+            paths.insert("rob/mot_\(stem).farc")
+            paths.insert("rob/mothead_\(stem).bin")
+        }
     }
+    if !input.tracks.isEmpty { paths.insert("mod_pv_db.txt") }
+    let rows = try Dictionary(songs.compactMap { row -> (String, JSON)? in
+        guard try row["status"].text == "ok" else { return nil }
+        return try (row["id"].text, row)
+    }, uniquingKeysWith: { a, _ in a })
+    for track in input.tracks {
+        guard let row = rows[track.pid] else { continue }
+        paths.insert("mod_pv_field.txt")
+        paths.insert(String(format: "2d/spr_sel_pv%03d.farc", track.pv))
+        for (name, _) in try row["charts"].pairs { paths.insert(name.dropFirst(4).lowercased()) }
+        for (key, name) in track.song where key == "song_file_name" ||
+            (key.hasPrefix("another_song.") && key.hasSuffix(".song_file_name")) {
+            paths.insert(name.dropFirst(4).lowercased())
+        }
+        if let movie = try movieCandidates(track).first(where: { pack.movieRecords[$0]?.get("movie") != nil }) {
+            paths.insert(movie)
+        }
+    }
+    if !rows.isEmpty {
+        paths.formUnion(pack.keys.filter { $0.hasPrefix("2d/spr_sel_pvtmb") && $0.hasSuffix(".farc") })
+    }
+    return (scene, paths)
+}
+
+private func publicFiles(_ pack: DevicePackFiles, facts: () throws -> SceneFacts) throws -> Set<String> {
+    var paths = Set(["mod_stage_data.bin", "rob/mod_mot_db.farc"].filter { pack.files[$0] != nil })
+    if try !handItems(pack).isEmpty { paths.insert("mod_hand_item_data.txt") }
     if pack.files["2d/mod_aet_db.bin"] != nil {
         let db = try AetDB(pack.read("2d/mod_aet_db.bin"))
-        if db.groups.contains(where: { $0.name.prefixMatch(of: #/AET_GAM_EFF\d/#) != nil }) { return true }
+        if db.groups.contains(where: { $0.name.prefixMatch(of: #/AET_GAM_EFF\d/#) != nil }) {
+            paths.insert("2d/mod_aet_db.bin")
+        }
     }
     if pack.files["2d/mod_spr_db.bin"] != nil {
         let db = try spriteTable(pack.read("2d/mod_spr_db.bin"))
-        if db.groups.contains(where: { $0.name.hasPrefix("SPR_EDIT_") }) { return true }
+        if db.groups.contains(where: { $0.name.hasPrefix("SPR_EDIT_") }) { paths.insert("2d/mod_spr_db.bin") }
     }
-    return !pack.keys.isEmpty && pack.keys.allSatisfy {
+    guard !pack.keys.isEmpty && pack.keys.allSatisfy({
         $0.wholeMatch(of: #/2d/(aet|spr)_gam_eff\d{3}\.(bin|farc)/#) != nil
+    }) else { return paths }
+    // 裸特效必须找到对应的空槽和配对图集。只在导入碰到这种包时才读取场景清单。
+    return try Set(SceneSource.bare(pack, facts: facts()).values.joined())
+}
+
+private func motionTable(_ pack: DevicePackFiles) throws -> MotionDB {
+    let db = try MotionDB(DeviceArchive(pack.read("rob/mod_mot_db.farc")).member("mot_db.bin"))
+    let active = db.groups.filter { pack.files["rob/mot_\($0.name.lowercased()).farc"] != nil }
+    return MotionDB(groups: active, bones: db.bones)
+}
+
+private func handItems(_ pack: DevicePackFiles) throws -> [String: SongFields] {
+    var items = [String: SongFields]()
+    for file in pack.registrations["mod_hand_item_data.txt"] ?? [] {
+        let rows = try propertyGroup(looseProperties(Data(contentsOf: file)), "data")
+        for (i, row) in rows.sorted(by: { $0.key < $1.key }) {
+            guard let name = row["item_str"] else {
+                throw ModKitError("mod_hand_item_data.txt: data.\(i).item_str")
+            }
+            if items[name] == nil { items[name] = row }
+        }
     }
+    return items
 }
 
 func convertScenes(_ pack: DevicePackFiles, songs: [SceneSong], facts: SceneFacts, taken: [JSON], out: URL,
@@ -175,10 +236,10 @@ private struct SceneSource {
         }
         var bones = [String]()
         if has("rob/mod_mot_db.farc") {
-            let db = try MotionDB(DeviceArchive(pack.read("rob/mod_mot_db.farc")).member("mot_db.bin"))
+            let db = try motionTable(pack)
             bones = db.bones
             var order = [String]()
-            for group in db.groups where has("rob/mot_\(group.name).farc") {
+            for group in db.groups {
                 if motions[group.name] == nil { order.append(group.name) }
                 motions[group.name] = group.motions
             }
@@ -206,15 +267,7 @@ private struct SceneSource {
                 aet[group.name] = (group, scenes[group.index, default: []])
             }
         }
-        if has("mod_hand_item_data.txt") {
-            let rows = try propertyGroup(looseProperties(pack.read("mod_hand_item_data.txt")), "data")
-            for (i, row) in rows.sorted(by: { $0.key < $1.key }) {
-                guard let name = row["item_str"] else {
-                    throw ModKitError("mod_hand_item_data.txt: data.\(i).item_str")
-                }
-                item[name] = row
-            }
-        }
+        item = try handItems(pack)
         for names in [Array(sets.keys), Array(object.keys), Array(textures.values), Array(stage.keys),
                       Array(auth3d.keys), Array(auth.keys), Array(motions.keys), Array(motion.keys)] {
             registered.formUnion(names.map { Array($0.uppercased().utf8) })
@@ -225,7 +278,7 @@ private struct SceneSource {
         }
     }
 
-    func bare(_ pack: DevicePackFiles, facts: SceneFacts) throws -> [String: [String]] {
+    static func bare(_ pack: DevicePackFiles, facts: SceneFacts) throws -> [String: [String]] {
         var numbers = Set<String>()
         for path in pack.keys {
             guard let m = path.wholeMatch(of: #/2d/(aet|spr)_gam_eff(\d{3})\.(bin|farc)/#) else { return [:] }
@@ -828,7 +881,7 @@ private extension SceneConversion {
         var result = SceneManifest(), keys = Set<SceneKey>(), plans = [(SceneSong, Set<SceneKey>)]()
         var bare = [String: [String]]()
         if shared {
-            bare = try source.bare(pack, facts: facts)
+            bare = try SceneSource.bare(pack, facts: facts)
             keys = try closure(publicRoots())
         } else {
             for song in songs.sorted(by: { $0.original < $1.original }) {

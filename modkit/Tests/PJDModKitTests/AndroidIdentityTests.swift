@@ -89,13 +89,15 @@ struct AndroidIdentityTests {
             #expect(try row["id"].text == id)
             #expect(try row["original"].integer == 1369)
             #expect(try row["revision"].text == revision)
-            if slot == 900 {
-                // 自制谱的内容锁与版本表不同，仍保留固定身份，只在记录中提示。
-                #expect(try pack["notes"].strings.contains { $0.contains(id) })
-            }
             let expectedRow = "\(slot)\t\(key)\t\(revision)\t\(mask)\n"
             let actual = try roster(f.library)
             #expect(actual == expectedRow)
+            if slot == 900 {
+                // R08。内容锁在应用时核对，自制谱仍获固定身份，提示归到原包。
+                let packs = try f.library.list()["packs"].items
+                let applied = try #require(packs.first { try $0["id"].text == packID })
+                #expect(try applied["notes"].strings.contains { $0.contains(id) && $0.contains("lock") })
+            }
         }
     }
 
@@ -207,7 +209,7 @@ struct AndroidIdentityTests {
 
     @Test func overflowWaits() throws {
         let f = try DeviceFixture(), library = try smallLibrary(f)
-        // 当前总次序按包 id。甲先于乙，包内曲号按数值排，输入顺序及字典序都与期望相反。
+        // U01、T13。甲先入库，包内曲号按数值排，输入顺序及字典序都与期望相反。
         let a = try source(f, name: "Demo", author: "Alice", originals: [10, 2])
         let b = try source(f, name: "Eden", author: "Other", originals: [701])
         for folder in [a, b] { _ = try receive(f, folder, in: library) }
@@ -232,16 +234,27 @@ struct AndroidIdentityTests {
     }
 
     @Test func batchFinalSlots() throws {
-        // T14、T16 子目录 01 的 701 曾领 983。02 在包次序中靠前，2 先得未发过的 984，
-        // 10 再收回 983。应答、列表和登记都只能认最终入选的两首。
+        // U01。空库中 01 先到，02 即使包名排在前面也不能挤掉 01。
+        let empty = try DeviceFixture(), fresh = try smallLibrary(empty)
+        let a = try source(empty, name: "Eden", author: "Other", originals: [701])
+        let b = try source(empty, name: "Demo", author: "Alice", originals: [2, 10])
+        try checkBatch(empty, fresh, [a, b], [
+            ("mods-eden-other-6584c25f", 701, 983, false),
+            ("mods-demo-alice-8ce45ac7", 2, 984, false),
+            ("mods-demo-alice-8ce45ac7", 10, nil, false),
+        ])
+
+        // U02、T14、T16。先装过的 Demo 在 02 更新，保持早于 01 的次序。
+        // 01 的 701 已领 983，02 的 2 先得未发过的 984，10 再收回 983。
         let f = try DeviceFixture(), library = try smallLibrary(f)
+        try installDemoResource(f, library)
         let first = try source(f, name: "Eden", author: "Other", originals: [701])
         let second = try source(f, name: "Demo", author: "Alice", originals: [2, 10])
         try checkBatch(f, library, [first, second], [
             ("mods-eden-other-6584c25f", 701, nil, false),
             ("mods-demo-alice-8ce45ac7", 2, 984, false),
             ("mods-demo-alice-8ce45ac7", 10, 983, true),
-        ])
+        ], results: ["imported", "updated"])
     }
 
     @Test func batchRetainsNotice() throws {
@@ -262,7 +275,8 @@ struct AndroidIdentityTests {
     }
 
     private func checkBatch(_ f: DeviceFixture, _ library: DeviceLibrary, _ folders: [URL],
-                            _ expected: [(pack: String, pv: Int, slot: Int?, reused: Bool)]) throws {
+                            _ expected: [(pack: String, pv: Int, slot: Int?, reused: Bool)],
+                            results: [String] = ["imported", "imported"]) throws {
         let folder = f.root.appendingPathComponent("batch"), fm = FileManager.default
         try fm.createDirectory(at: folder, withIntermediateDirectories: false)
         for (index, pack) in folders.enumerated() {
@@ -270,7 +284,7 @@ struct AndroidIdentityTests {
         }
         let report = try library.importSource(folder, available: .max, media: f.media, imported: "fixture")
         let packs = try report["packs"].items
-        #expect(try packs.map { try $0["result"].text } == ["imported", "imported"])
+        #expect(try packs.map { try $0["result"].text } == results)
         let rows = try packs.flatMap { try $0["songs"].items }
         let slots = try rows.filter { try $0["status"].text == "ok" }.map { try $0["slot"].integer }
         #expect(slots.sorted() == [983, 984])
@@ -304,28 +318,45 @@ struct AndroidIdentityTests {
     }
 
     @Test func deferredScene() throws {
-        // T14 原本已在库的 3D 歌排到容量外，不能再用它的曲号拼场景。
-        let f = try DeviceFixture(), library = try smallLibrary(f)
+        // R08、T14。自制底提供一个可用舞台，从原歌表和场景字段实际转换，再验证退号。
+        let f = try DeviceFixture()
+        try f.addSceneFacts()
+        let facts = f.library.base.files.appendingPathComponent("scenes.json")
+        try JSON.read(facts.path).merging(["stages": .strings(["STG_DEMO"])]).save(facts.path)
+        let library = try smallLibrary(f)
+        try installDemoResource(f, library)
         let later = try source(f, name: "Song", author: "", originals: [33])
+        try Data("pv_033.field.0.stage=STG_DEMO\n".utf8).writeFile(later.appendingPathComponent("rom/mod_pv_field.txt"))
         let prior = try receive(f, later, in: library)
-        let owner = try prior["id"].text, id = try prior["songs"].items[0]["id"].text
-        // 复用场景选取测试的最小自制部件。先证实入选时确实能被选为 3D。
-        let scene: JSON = ["refused": .null, "notes": .array([]), "must": .array([]), "may": .array([]),
-                           "assets": .array([]), "files": .strings(["stage_param/wind.txt"])]
-        let part: JSON = ["songs": .object([(id, scene)]), "assets": [:]]
-        let path = f.mods.appendingPathComponent("ready/scenes/\(owner)/part.json")
-        try part.save(path.path)
-        let saved = f.mods.appendingPathComponent("Packs/\(owner)/pack.json")
-        try JSON.read(saved.path).merging(["parts": ["scenes": .string(digest(path.path))]]).save(saved.path)
+        let id = try prior["songs"].items[0]["id"].text
+        #expect(id == "mods-song-5176eb41-33")
+        #expect(try roster(library) == "983\t\(id)/pv-33\t\(ordinary.4)\t0\n")
         try #require(library.list()["pv"][id]["shown"].text == "3d")
+        let active = try JSON.read(f.mods.appendingPathComponent("current").path)
+        let scene = try active["scenes"]["layer"].text
+        let patch = f.mods.appendingPathComponent("Layers/\(scene)/romfs/rom_switch_dlc/dlc_patch/rom")
+        let field = try String(contentsOf: patch.appendingPathComponent("dlc_patch_pv_field.txt"), encoding: .utf8)
+        #expect(field.contains("pv_983.field.0.stage=STG_DEMO"))
+        // U01、U02。先到的资源包更新后排在 Song 之前，原有 3D 歌让出 983。
         let first = try source(f, name: "Demo", author: "Alice", originals: [10, 2])
-        _ = try receive(f, first, in: library)
+        let report = try library.importSource(first, available: .max, media: f.media, imported: "fixture")
+        #expect(try report["packs"].items.first?["result"].text == "updated")
         #expect(try library.list()["deferred"].strings == [id])
         let table = try roster(library)
         #expect(table.split(separator: "\n").count == 2)
         #expect(!table.contains(id))
         let current = try JSON.read(f.mods.appendingPathComponent("current").path)
         #expect(current.get("scenes") == nil)
+    }
+
+    private func installDemoResource(_ f: DeviceFixture, _ library: DeviceLibrary) throws {
+        let folder = try f.folder("Demo")
+        try Data("name='Demo'\nauthor='Alice'\ninclude=['.']\n".utf8).write(to: folder.appendingPathComponent("config.toml"))
+        try f.addFiles(["light_param/a.txt"], to: folder)
+        let prior = try receive(f, folder, in: library)
+        try #require(prior["id"].text == ordinary.0)
+        try #require(prior["songs"].items.isEmpty)
+        try #require(prior["resources"].items.count == 1)
     }
 
     private func smallLibrary(_ f: DeviceFixture) throws -> DeviceLibrary {

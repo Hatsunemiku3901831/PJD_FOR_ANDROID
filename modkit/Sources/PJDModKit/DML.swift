@@ -77,9 +77,6 @@ func dllNames(_ folder: URL, _ config: JSON) throws -> [String] {
 package func sources(_ folder: URL, config parsed: JSON? = nil, device: Bool = false) throws -> (JSON, [URL]) {
     try checkPlain(folder.path)
     let config = try parsed ?? toml(Data(contentsOf: URL(fileURLWithPath: checkedFile(folder.path, "config.toml"))))
-    guard case .bool(true) = config.get("enabled") ?? .bool(true) else {
-        throw ModKitError("\(folder.lastPathComponent) 在 config.toml 中已停用，请移出 MODS 或启用")
-    }
     if !device {
         let names = try dllNames(folder, config)
         if !names.isEmpty {
@@ -93,21 +90,11 @@ package func sources(_ folder: URL, config parsed: JSON? = nil, device: Bool = f
             for name in values { try dependency(name, enabled: enabledMods) }
         }
     }
-    guard case .array(let includes) = config.get("include") ?? .strings(["."]), !includes.isEmpty else {
-        throw ModKitError("\(folder.path): invalid include")
-    }
-    var roots = [URL]()
-    for value in includes {
-        guard case .string(let item) = value else { throw ModKitError("\(folder.path): invalid include") }
-        let path = item == "." ? folder.path : try checkedFile(folder.path, item)
-        try require(checkPlain(path) && !roots.contains { $0.path.utf8.elementsEqual(path.utf8) },
-                    "\(folder.path): invalid or duplicate include \(item)")
-        roots.append(URL(fileURLWithPath: path, isDirectory: true))
-    }
+    let roots = try AndroidRoots(folder, config: config).includes
     return (config, roots)
 }
 
-func existingFile(_ roots: [URL], _ name: String) throws -> [URL] {
+func existingFile(_ roots: [URL], _ name: String, directory expected: Bool? = false) throws -> [URL] {
     let parts = try safeRelative(name).components(separatedBy: "/")
     return try roots.compactMap { root in
         var path = root.path, directory: ObjCBool = true
@@ -121,17 +108,14 @@ func existingFile(_ roots: [URL], _ name: String) throws -> [URL] {
             path = try checkedFile(path, match)
             guard FileManager.default.fileExists(atPath: path, isDirectory: &directory) else { return nil }
         }
-        return directory.boolValue ? nil : URL(fileURLWithPath: path)
+        if let expected, expected != directory.boolValue { return nil }
+        return URL(fileURLWithPath: path, isDirectory: directory.boolValue)
     }
 }
 
 func resolve(_ roots: [URL], _ name: String) throws -> URL {
     let found = try existingFile(roots, name)
     guard let first = found.first else { throw ModKitError("missing dependency: \(name)") }
-    for file in found { try checkPlain(file.path) }
-    if found.count > 1 {
-        try require(Set(found.map { try digest($0.path) }).count == 1, "conflicting include resource: \(name)")
-    }
     return first
 }
 
@@ -160,8 +144,14 @@ func androidSongID(pack: String, author: JSON?, original: Int) -> String {
 }
 
 package func discoverSongs(_ folder: URL, metadata: (JSON,String)? = nil, device: Bool = false,
-                           invalidID: ((String) -> Void)? = nil) throws -> [DMLSong] {
-    let (config, roots) = try sources(folder, config: metadata?.0, device: device)
+                           included known: [URL]? = nil, invalidID: ((String) -> Void)? = nil) throws -> [DMLSong] {
+    let config: JSON, included: [URL]
+    if let metadata, let known {
+        (config, included) = (metadata.0, known)
+    } else {
+        (config, included) = try sources(folder, config: metadata?.0, device: device)
+    }
+    let roots = try AndroidRoots.content(included).map { $0.deletingLastPathComponent() }
     let prefix = metadata?.1 ?? packagePrefix(folder, config: config)
     let files = try existingFile(roots, "rom/mod_pv_db.txt")
     try require(!files.isEmpty, "missing rom/mod_pv_db.txt")
@@ -170,11 +160,9 @@ package func discoverSongs(_ folder: URL, metadata: (JSON,String)? = nil, device
         try checkPlain(file.path)
         let data = try Data(contentsOf: file)
         let parsed = try parsePV(data, file.path, invalidID: invalidID)
-        try require(seen.isDisjoint(with: parsed.songs.keys), "\(file.path): overlapping PV records in include paths")
-        seen.formUnion(parsed.songs.keys)
         let hash = sha256(data)
         let rows = Dictionary(grouping: parsed.rows, by: \.number)
-        for pv in parsed.songs.keys.sorted() {
+        for pv in parsed.songs.keys.sorted() where seen.insert(pv).inserted {
             let pvRows = rows[pv]!, pvName = try pvName(pv)
             var fragment = Data()
             for row in pvRows {

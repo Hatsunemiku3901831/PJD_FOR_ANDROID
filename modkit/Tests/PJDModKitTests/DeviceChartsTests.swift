@@ -69,7 +69,12 @@ struct DeviceChartsTests {
         let report = try fixture.library.importSource(source, available: .max,
                                                       media: fixture.media, imported: "2026-12-24T00:00:00Z")
         let song = try report["packs"].items[0]["songs"].items[0], id = try song["id"].text
-        let folder = fixture.mods.appendingPathComponent("ready/songs/" + id)
+        // R08。只对正式应用生成的成品篡改能力声明，原件留在库里。
+        #expect(!exists(fixture.mods.appendingPathComponent("cache")))
+        try fixture.library.apply(mounted: [])
+        let preview = try AndroidPreview(fixture.library)
+        let cache = fixture.mods.appendingPathComponent("cache/" + preview.key)
+        let folder = cache.appendingPathComponent("ready/songs/" + id)
         func load(_ requires: [String]) throws -> JSON {
             let packPath = folder.appendingPathComponent("pack.json").path
             let songsPath = folder.appendingPathComponent("songs.json").path
@@ -84,7 +89,7 @@ struct DeviceChartsTests {
             let docs: JSON = try ["pack.json": pack, "songs.json": songs,
                                   "files.json": JSON.read(folder.appendingPathComponent("files.json").path)]
             let choice: JSON = try ["id": .string(id), "slot": song["slot"], "lock": .string(fingerprint(docs))]
-            return try loadPack(fixture.mods, choice: choice, checkMedia: false).catalog
+            return try loadPack(cache, choice: choice, checkMedia: false).catalog
         }
         let row = try load(["relaxed-dsc", "source-movie"])
         #expect(try row["charts"].pairs[0].1["source"].text == "original")

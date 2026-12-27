@@ -64,10 +64,11 @@ struct DeviceSong {
     }
 }
 
-private struct PickedCharts {
+struct PickedCharts {
+    var records = [(String, JSON)]()
     var charts = [(source: String, name: String)](), sources = [String: String](), notes = [String]()
 
-    init(_ kept: inout SongFields, files: DevicePackFiles, movie: Bool, out: URL) throws {
+    init(_ kept: inout SongFields, files: DevicePackFiles, movie: Bool, out: URL?) throws {
         for level in ["easy", "normal", "hard", "extreme"] {
             let stem = "difficulty.\(level)."
             var rows = [SongFields](), editions = Set<String>()
@@ -87,10 +88,15 @@ private struct PickedCharts {
                 }
                 editions.insert(row["edition"]!)
                 row["script_format"] = String(format: "0x%08x", try chart.word(0))
-                let background = try backgroundChart(chart, movie: movie)
-                try background.writeFile(out.appendingPathComponent(path))
+                if let out {
+                    let background = try backgroundChart(chart, movie: movie)
+                    try background.writeFile(out.appendingPathComponent(path))
+                    if background != chart { sources[path] = sha256(chart) }
+                } else {
+                    records.append((path, ["difficulty": .string(level), "edition": .int(Int(row["edition"]!.trimmingCharacters(in: .whitespacesAndNewlines))!),
+                                           "revision": .string(sourceRevision(chart))]))
+                }
                 charts.append((source, path))
-                if background != chart { sources[path] = sha256(chart) }
                 rows.append(row)
             }
             for (i, row) in rows.enumerated() {
@@ -131,8 +137,7 @@ private func copyAudio(_ song: SongFields, files: DevicePackFiles, out: URL) thr
     }
 }
 
-func deviceBackground(_ item: DMLSong, files: DevicePackFiles, out: URL) throws
-    -> (movie: (file: URL, info: JSON)?, notes: [String]) {
+func movieCandidates(_ item: DMLSong) throws -> [String] {
     var candidates = [String]()
     let given = (item.song["movie_file_name"] ?? "").lowercased().trimmingPrefix("rom/")
     if !given.isEmpty {
@@ -141,9 +146,20 @@ func deviceBackground(_ item: DMLSong, files: DevicePackFiles, out: URL) throws
     }
     let name = try "movie/" + pvName(item.pv)
     candidates += [name + ".usm", name + ".mp4"]
+    return candidates
+}
+
+func deviceBackground(_ item: DMLSong, files: DevicePackFiles, out: URL) throws
+    -> (movie: (file: URL, info: JSON)?, notes: [String]) {
+    let candidates = try movieCandidates(item)
     var seen = Set<String>(), notes = [String]()
     for key in candidates where seen.insert(key).inserted {
         guard let source = files.files[key]?.url else { continue }
+        if let record = files.movieRecords[key] {
+            if let info = record.get("movie") { return ((source, info), []) }
+            if let reason = record.get("movieError") { notes.append(try "影片放不了：" + reason.text) }
+            continue
+        }
         let movie = out.appendingPathComponent("movie.mp4")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         do {

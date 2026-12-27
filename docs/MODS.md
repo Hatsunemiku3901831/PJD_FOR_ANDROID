@@ -356,29 +356,15 @@ DML 新版提案里的 include 条件表、单独的翻唱表还没发布，不�
 
 | 规则 | 现在的代码怎么做 | 文件 | 卡 |
 | --- | --- | --- | --- |
-| P02 | 【实】已内置 932、936 两张表。半角片假名或私用区字符时改选简中的规则待补 | `ZIPNames` | K5 |
-| P03 | 只要求剩余空间有压缩包的 3 倍，不看解开后的真实大小 | `DeviceImport` | K5 |
-| P04 | 另外还收私有的 `pack.json` 包 | `DeviceImport`、`SongPlan` | K5 |
-| P05 | 不认占位包，一律报“找不到 config.toml 或 pack.json” | `DeviceImport` | K5 |
-| P06 | 找到最外层的配置就停，里面的包永远找不到 | `SongPlan` | K5 |
-| P07 | 整包拒收，不留说明 | `DeviceImport` | K5 |
 | P08、A06 | 包里有歌，就不转同名资源。转了公共场景，就跳过衣装和资源 | `DeviceImport` | K10 |
 | P09、F04 | 衣装表或文字表坏一处，整包拒收，歌也没了 | `DeviceCostumes` | K10 |
 | P09、S01 | `mod_pv_field.txt` 有一个字节不是 UTF-8，整包拒收 | `DeviceImport` | K6 |
-| P11 | 不读 `mod.json` 和预览图，只记压缩包名、大小、摘要 | `DeviceImport` | K5 |
 | P13 | 不读没有前缀的 `pv_field.txt`，也不提示。F 2nd 因此缺舞台 | `DeviceImport` | K9 |
 | P15 | 不提示包里有 New Classics 文件，只在单张谱上提示 | `DeviceSongFields` | K6 |
 | P28 | 不处理 `mod_sp_skp_db.txt` | `DeviceCostumes` | K10 |
 | P30、F01 | 文字表只读找到的第一份，会先读语言目录里的。只有衣装包才读，没有衣装的文字包被当成空包 | `DeviceCostumes`、`DevicePackFiles` | K10 |
-| R01 | 没写 `include` 时自动当成 `["."]`；写成字符串或空数组，整包拒收 | `DML` | K5 |
-| R02 | 数组里有一项坏的或重复的，整包拒收 | `DML` | K5 |
-| R03 | 歌表只在每个根的 `rom/` 下找，不看简中目录。别的文件会多读两个英文目录 | `DML`、`DevicePackFiles` | K5 |
 | R05 | 两个根里的封面内容不同，就报冲突，拒收 | `DML` | K7 |
-| R06 | 两个根有同号的歌，整包拒收。其他登记表只读第一个根 | `DML`、`DevicePackFiles` | K5 |
-| R07 | `enabled=false` 的包直接拒收 | `DeviceImport` | K5 |
-| R08、G07 | **库里不留原件**，只有转换后的成品。增量更新、补 DLC 后重算、换次序后重判都做不了。K5 要先改这一处 | `DeviceImport`、`DeviceLibrary` | K5 |
 | U01 | 只有资源包有次序，新包排在最上面。歌和衣装没有次序 | `DeviceLibrary` | K5 |
-| U02 | 更新会把停用的包重新打开 | `DeviceLibrary` | K5 |
 | U04、U05 | 没有增量更新，总是整份换 | `DeviceLibrary` | K12 |
 | U06、U07 | 不列出少了哪些歌 | `DeviceLibrary` | K12 |
 | U08、U09、A04 | 别的歌用到这个包的衣装时，不让停用、不让删除 | `DeviceLibrary` | K5 |

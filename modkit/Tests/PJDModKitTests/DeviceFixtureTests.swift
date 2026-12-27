@@ -35,11 +35,13 @@ final class DeviceFixture {
 
     deinit { try? FileManager.default.removeItem(at: root) }
 
-    func pack(_ name: String, charts: [Int], badAudio: Int? = nil, fields: [String] = []) throws -> URL {
+    func pack(_ name: String, charts: [Int], badAudio: Int? = nil, fields: [String] = [],
+              first: Int = 101) throws -> URL {
         let folder = root.appendingPathComponent(name)
         if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
-        try Data("id = \"\(name)\"\nname = \"\(name)\"\n".utf8).writeFile(folder.appendingPathComponent("config.toml"))
-        let rom = folder.appendingPathComponent("rom"), ids = charts.indices.map { 101 + $0 }
+        // R01。自制包必须显式选择自己的内容根。
+        try Data("id = \"\(name)\"\nname = \"\(name)\"\ninclude = [\".\"]\n".utf8).writeFile(folder.appendingPathComponent("config.toml"))
+        let rom = folder.appendingPathComponent("rom"), ids = charts.indices.map { String(format: "%03d", first + $0) }
         var db = ""
         for (id, variant) in zip(ids, charts) {
             db += """
@@ -57,7 +59,7 @@ final class DeviceFixture {
             for field in fields { db += "pv_\(id).\(field)\n" }
             let chart = Data.words([0x14050921,1,0,25,67,1,68,1,58,1200,6,1,120000+variant,86000,0,220000,500,0,1,100000,32,0])
             try chart.writeFile(rom.appendingPathComponent("script/pv_\(id)_easy.dsc"))
-            try (id == badAudio ? Data("bad".utf8) : sine).writeFile(rom.appendingPathComponent("sound/song/pv_\(id).ogg"))
+            try (Int(id) == badAudio ? Data("bad".utf8) : sine).writeFile(rom.appendingPathComponent("sound/song/pv_\(id).ogg"))
             try Self.cover(id).writeFile(rom.appendingPathComponent("2d/spr_sel_pv\(id).farc"))
         }
         try Data(db.utf8).writeFile(rom.appendingPathComponent("mod_pv_db.txt"))
@@ -68,7 +70,7 @@ final class DeviceFixture {
     func folder(_ name: String) throws -> URL {
         let folder = root.appendingPathComponent(name)
         if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
-        try Data("id = \"\(name)\"\n".utf8).writeFile(folder.appendingPathComponent("config.toml"))
+        try Data("id = \"\(name)\"\ninclude = [\".\"]\n".utf8).writeFile(folder.appendingPathComponent("config.toml"))
         return folder
     }
 
@@ -119,7 +121,7 @@ final class DeviceFixture {
         return try ChineseFont(raw)
     }
 
-    private static func cover(_ id: Int) throws -> Data {
+    private static func cover(_ id: String) throws -> Data {
         let tex = texture(4,4,2,Data.words(Array(repeating: 0xff0000ff, count: 16)))
         let rect = rectangle(0,0,0,4,4,4,4)
         let raw = spriteData([("MERGE_D5COMP_0",tex), ("MERGE_D5COMP_1",tex)],
@@ -127,9 +129,9 @@ final class DeviceFixture {
         return try farcPack("spr_sel_pv\(id).bin", raw)
     }
 
-    private static func thumbnails(_ ids: [Int]) throws -> Data {
+    private static func thumbnails(_ ids: [String]) throws -> Data {
         let rect = rectangle(0,2,2,128,64,132,68)
-        let raw = spriteData([("TEX",texture(132,68,9,Data(count: 132*68)))], ids.map { (String($0),rect) })
+        let raw = spriteData([("TEX",texture(132,68,9,Data(count: 132*68)))], ids.map { ($0,rect) })
         return try farcPack("spr_sel_pvtmb.bin", raw)
     }
 

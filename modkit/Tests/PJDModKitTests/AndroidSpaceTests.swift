@@ -17,7 +17,8 @@ struct AndroidSpaceTests {
         try movie.writeFile(folder.appendingPathComponent("rom/movie/pv_101.mp4"))
         let temp = fixture.mods.appendingPathComponent("tmp")
         // 压缩包的第一个文件解压后是 24 字节。影片写满要上报，不能按坏片退回封面。
-        for (source, file, size) in [(archive, "config.toml", 24), (folder, "movie.mp4", movie.count)] {
+        // R08 导入时只在库中的原相对路径写一次影片成品。
+        for (source, file, size) in [(archive, "config.toml", 24), (folder, "pv_101.mp4", movie.count)] {
             let request: JSON = [
                 "source": .string(source.path), "base": .string(fixture.root.appendingPathComponent("DeviceBase").path),
                 "mods": .string(fixture.mods.path), "media": .string(fixture.media.path), "imported": .string("now"),

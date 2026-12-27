@@ -47,7 +47,12 @@ final class ArchiveTests {
     @Test func rootConfig() throws {
         let mods = root.appendingPathComponent("mods")
         try seven.writeFile(mods.appendingPathComponent("Sample.7Z"))
-        let entries = try discoverInbox(mods, scratch: root)
+        // R01。旧 7z 的根配置没有 include。找到它也不能默认读取根下的 rom。
+        #expect(throws: ModKitError.self) { try discoverInbox(mods, scratch: root) }
+        let folder = root.appendingPathComponent("archives/Sample")
+        #expect(try sources(folder).1.isEmpty)
+        try Data("name = 'Sample'\ninclude = ['.']\n".utf8).write(to: folder.appendingPathComponent("config.toml"))
+        let entries = try discoverPackages([("Sample.7Z", folder)])
         #expect(try entries.map { try $0["label"].text } == ["Sample.7Z"])
         #expect(try entries.first?["pv"].integer == 12345)
     }

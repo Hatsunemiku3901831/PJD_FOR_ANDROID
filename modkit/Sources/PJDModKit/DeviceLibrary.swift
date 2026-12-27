@@ -7,6 +7,7 @@ public struct DeviceLibrary {
     let root: URL
     let base: DeviceBase
     let catalog: DeviceCatalog
+    package var kernelVersion: String?
 }
 
 extension DeviceLibrary {
@@ -42,16 +43,17 @@ extension DeviceLibrary {
     }
 
     package func list() throws -> JSON {
-        let plan = try AndroidSongPlan(base: base, previous: ledger(), packs: orderedPackages())
-        let packs = plan.packs
-        let selected = try selections(packs)
-        let previous = try Self.layerRecords(root)
-        let empty = try fingerprint(.array([]))
-        let pending = try zip(selected.choices, previous).contains { rows, record in
-            try fingerprint(.array(rows)) != (record?.get("selection")?.text ?? empty)
-        }
+        let preview = try AndroidPreview(self)
+        let plan = preview.plan, packs = try preview.reported()
+        let selected = preview.prior?.get("pv")
+        let pv = try JSON.object(enabledSongs(packs).compactMap { row -> (String, JSON)? in
+            guard try row["status"].text == "ok", let background = row.get("pv") else { return nil }
+            let id = try row["id"].text
+            if !preview.pending, let item = selected?.get(id) { return (id, item) }
+            return try (id, ["shown": background["base"], "notes": .strings(background["charts"].strings + background["movie"].strings)])
+        })
         let error = root.appendingPathComponent("boot-error.txt")
-        return try ["packs": .array(packs), "pending": .bool(pending), "pv": backgrounds(packs, selected.scenes),
+        return try ["packs": .array(packs), "pending": .bool(preview.pending), "pv": pv,
                     "deferred": .strings(plan.numbers.deferred), "shortage": .int(plan.numbers.shortage),
                     "bootError": exists(error) ? .string(String(contentsOf: error, encoding: .utf8)) : .null]
     }
@@ -69,45 +71,39 @@ extension DeviceLibrary {
     }
 
     public func setEnabled(_ id: String, enabled: Bool) throws {
-        let packs = try orderedPackages()
+        let ids = try orderedPackages().map { try $0["id"].text }
+        try require(ids.contains(id), "库里没有这个包")
         var disabled = try disabledIDs()
-        if enabled {
-            try requireCostumes(packs, enabling: id)
-            disabled.remove(id)
-        } else {
-            try requireUnused(id, in: packs)
-            disabled.insert(id)
-        }
-        try edit { try $0.saveMods(disabled: disabled, order: order()) }
+        if enabled { disabled.remove(id) } else { disabled.insert(id) }
+        try edit { try $0.saveMods(disabled: disabled, order: ids) }
     }
 
     public func delete(_ id: String) throws {
-        try requireUnused(id, in: orderedPackages())
-        let pack = try JSON.read(root.appendingPathComponent("Packs/\(id)/pack.json").path)
+        let ids = try packages().map { try $0["id"].text }
+        try require(ids.contains(id), "库里没有这个包")
         try edit { update in
-            try update.removePack(pack)
+            try update.remove("Packs/" + id)
             let remaining = try order().filter { !$0.utf8.elementsEqual(id.utf8) }
             try update.saveMods(disabled: disabledIDs().subtracting([id]), order: remaining)
         }
     }
 
     public func setOrder(_ ids: [String]) throws {
-        let resources = try packages().filter { try packKind($0) == .resources }.map { Data(try $0["id"].text.utf8) }
-        try require(ids.count == resources.count && Set(ids.map { Data($0.utf8) }) == Set(resources),
-                    "排序要正好包含全部资源包")
+        let all = try packages().map { Data(try $0["id"].text.utf8) }
+        try require(ids.count == all.count && Set(ids.map { Data($0.utf8) }) == Set(all),
+                    "排序要正好包含全部包")
         try edit { try $0.saveMods(disabled: disabledIDs(), order: ids) }
     }
 
     public func apply(mounted: [String]) throws {
-        let requested = try orderedPackages()
-        try requireCostumes(requested)
-        let plan = try AndroidSongPlan(base: base, previous: ledger(), packs: requested)
-        let packs = plan.packs
-        let selected = try selections(packs)
+        let preview = try AndroidPreview(self)
         let previous = try Self.layerRecords(root)
         let layers = root.appendingPathComponent("Layers")
         let names = try exists(layers) ? FileManager.default.contentsOfDirectory(atPath: layers.path) : []
         try edit { update in
+            let cache = try preview.materialize(&update)
+            let packs = try preview.rows(in: cache)
+            let selected = try cache.selections(packs)
             var keep = mounted, next = names.compactMap(Int.init).max() ?? 0
             var current: JSON = [:]
             let total = selected.choices.filter { !$0.isEmpty }.count
@@ -116,7 +112,8 @@ extension DeviceLibrary {
                 let choices = selected.choices[index]
                 if choices.isEmpty { continue }
                 try AndroidWork.step("应用", done, total, written)
-                let selection = try fingerprint(.array(choices))
+                let selection = try fingerprint(["choices": .array(choices), "base": .string(catalog.manifest),
+                                                 "bindings": key == "songs" ? selected.songs.bindings : .null])
                 let record: JSON
                 if let old = previous[index], try old.get("selection")?.text == selection {
                     record = old
@@ -126,18 +123,18 @@ extension DeviceLibrary {
                     let output = update.work.appendingPathComponent(key)
                     let hash: String
                     if key == "songs" {
-                        hash = try catalog.compose(root, out: output, choices: choices,
+                        hash = try catalog.compose(cache.root, out: output, choices: choices,
                                                    bindings: selected.songs.bindings, labels: selected.songs.labels)
                     } else if key == "scenes" {
                         let layer = try layers.appendingPathComponent(current["layer"].text)
                         let database = layer.appendingPathComponent("romfs/" + databasePath)
                         let facts = try JSON.read(base.files.appendingPathComponent("scenes.json").path)
-                        hash = try sceneLayer(selected.scenes, ready: root.appendingPathComponent("ready"),
+                        hash = try sceneLayer(selected.scenes, ready: cache.root.appendingPathComponent("ready"),
                                               songs: sceneSongs(packs), database: database,
                                               bones: facts["bones"].strings, out: output, base: catalog.manifest)
                     } else {
                         let folders = try choices.map {
-                            try root.appendingPathComponent("ready/\(key)/\($0["id"].text)")
+                            try cache.root.appendingPathComponent("ready/\(key)/\($0["id"].text)")
                         }
                         let compose = key == "costumes" ? costumeLayer : resourceLayer
                         hash = try compose(folders, output, catalog.manifest)
@@ -152,14 +149,20 @@ extension DeviceLibrary {
                 done += 1
             }
             try AndroidWork.step("应用", done, total, written)
-            try plan.ledger.save(to: &update)
-            if current.truth { try update.save(current, as: "current") } else { try update.remove("current") }
+            try preview.plan.ledger.save(to: &update)
+            let messages = try JSON.object(packs.compactMap { pack -> (String, JSON)? in
+                guard let notes = pack.get("notes") else { return nil }
+                return (try pack["id"].text, notes)
+            })
+            current = try current.merging(["cache": .string(preview.key), "messages": messages,
+                                           "pv": backgrounds(packs, selected.scenes)])
+            try update.save(current, as: "current")
             for name in names where !keep.contains(name) { try update.remove("Layers/" + name) }
             try update.remove("boot-error.txt")
         }
     }
 
-    private func orderedPackages() throws -> [JSON] {
+    func orderedPackages() throws -> [JSON] {
         let packs = try packages()
         let ids = try order().map { Data($0.utf8) }
         let byID = try Dictionary(packs.map { (Data(try $0["id"].text.utf8), $0) }, uniquingKeysWith: { a, _ in a })
@@ -177,9 +180,7 @@ extension DeviceLibrary {
             }
         }
         let (plan, scenes) = try sceneSelection(packs, songs: songs.choices)
-        let costumes = try parts("costumes").sorted {
-            try $0["id"].text.utf8.lexicographicallyPrecedes($1["id"].text.utf8)
-        }
+        let costumes = try parts("costumes")
         return try (songs, plan, [songs.choices, scenes, costumes, parts("resources")])
     }
 
@@ -220,45 +221,6 @@ extension DeviceLibrary {
             }
         }
         return songs
-    }
-
-    private func requireUnused(_ id: String, in packs: [JSON]) throws {
-        for pack in packs where try pack["enabled"].boolean && !pack["id"].text.utf8.elementsEqual(id.utf8) {
-            for song in try pack["songs"].items where try song["status"].text == "ok" {
-                if try song["bindings"].pairs.contains(where: {
-                    try $0.1.get("package")?.text.utf8.elementsEqual(id.utf8) == true
-                }) {
-                    throw try ModKitError("歌曲《\(song["title"].text)》正在用这里的衣装，先停用《\(displayName(pack))》这个包")
-                }
-            }
-        }
-    }
-
-    private func requireCostumes(_ packs: [JSON], enabling id: String? = nil) throws {
-        for pack in packs {
-            let own = try pack["id"].text
-            let included = try id.map { $0.utf8.elementsEqual(own.utf8) } ?? pack["enabled"].boolean
-            if !included { continue }
-            for song in try pack["songs"].items where try song["status"].text == "ok" {
-                for (_, binding) in try song["bindings"].pairs {
-                    guard let source = try binding.get("package")?.text,
-                          !source.utf8.elementsEqual(own.utf8) else { continue }
-                    let owner = try packs.first { try $0["id"].text.utf8.elementsEqual(source.utf8) }
-                    let costumes = try owner?.get("costumes")?.items ?? []
-                    guard let owner, try costumes.contains(where: { row in
-                        try row["status"].text == "ok"
-                            && row["character"].text.utf8.prefix(3).elementsEqual(binding["character"].text.utf8)
-                            && row["sourceCos"].integer == binding["source"].integer
-                            && row["cos"].integer == binding["costume"].integer
-                    }) else {
-                        throw try ModKitError("《\(song["title"].text)》要的衣装不在了，重新导入带这套衣装的包，或者停用《\(displayName(pack))》")
-                    }
-                    if try id != nil && !owner["enabled"].boolean {
-                        throw try ModKitError("《\(song["title"].text)》要用《\(displayName(owner))》里的衣装，先启用它")
-                    }
-                }
-            }
-        }
     }
 
     func packages() throws -> [JSON] {

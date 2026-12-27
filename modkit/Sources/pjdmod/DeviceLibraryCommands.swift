@@ -3,13 +3,17 @@ import PJDModKit
 
 private extension JSON {
     var library: DeviceLibrary {
-        get throws { try DeviceLibrary(mods: url("mods"), base: url("base")) }
+        get throws {
+            var library = try DeviceLibrary(mods: url("mods"), base: url("base"))
+            library.kernelVersion = androidVersion().map { String(cString: $0) }
+            return library
+        }
     }
 
     func runImport(_ progress: DeviceProgress) throws -> JSON {
         try library.importSource(url("source"), available: self["available"].integer,
                                  media: url("media"), imported: self["imported"].text,
-                                 progress: progress, cancelled: AndroidWork.cancelled)
+                                 supplied: get("origin"), progress: progress, cancelled: AndroidWork.cancelled)
     }
 }
 

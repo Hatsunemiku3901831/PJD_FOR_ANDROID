@@ -12,10 +12,11 @@ struct DevicePackFilesTests {
         for path in paths { try Data(path.utf8).writeFile(folder.appendingPathComponent(path)) }
         let (config, roots) = try sources(folder, config: ["include": .strings(["a", "b"])])
         let pack = try DevicePackFiles(folder, config: config, roots: roots)
-        #expect(pack.keys == ["2d/x.farc", "2d/y.farc"])
+        // R03 日版不加载英语专属目录。
+        #expect(pack.keys == ["2d/x.farc"])
         #expect(pack.files["2d/x.farc"]?.path == "2d/X.farc")
         #expect(try pack.read("2d/x.farc") == Data("a/ROM_STEAM_CN/rom/2d/X.farc".utf8))
-        #expect(try pack.read("2d/y.farc") == Data("a/rom_steam_en/rom/2d/y.farc".utf8))
+        #expect(try pack.read("2d/y.farc").isEmpty)
     }
 
     @Test func packTitle() throws {

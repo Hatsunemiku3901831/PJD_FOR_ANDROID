@@ -27,11 +27,16 @@ struct AndroidEdenImportTests {
             guard status == "ok" else { continue }
             #expect(try row["slot"].integer == slot)
             #expect(try row["revision"].text == revision)
-            #expect(try pack["notes"].strings.contains { $0.contains(id) && $0.contains("lock") })
             roster.append("\(slot)\t\(id)/pv-\(number)\t\(revision)\t0")
         }
         try #require(roster.count == fixed.count)
         try f.library.apply(mounted: [])
+        // R08。转换移至应用阶段，内容锁提示也在应用后按原包装入列表。
+        let listed = try f.library.list()["packs"].items
+        let applied = try #require(listed.first { try $0["id"].text == pack["id"].text })
+        for (_, id, _) in fixed {
+            #expect(try applied["notes"].strings.contains { $0.contains(id) && $0.contains("lock") })
+        }
         let layer = try JSON.read(f.mods.appendingPathComponent("current").path)["layer"].text
         let file = f.mods.appendingPathComponent("Layers/\(layer)/tables/roster.tsv")
         let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
@@ -74,7 +79,8 @@ struct AndroidEdenImportTests {
 
     private func source(_ f: DeviceFixture, originals: [Int]) throws -> URL {
         let folder = try f.pack("Demo", charts: [1])
-        let config = "name=\"Demo\"\nauthor=\"Eden Project Team\"\n"
+        // R01。作者和原号判定依赖根下的歌表，显式列出根目录。
+        let config = "name=\"Demo\"\nauthor=\"Eden Project Team\"\ninclude=[\".\"]\n"
         try Data(config.utf8).write(to: folder.appendingPathComponent("config.toml"))
         let table = folder.appendingPathComponent("rom/mod_pv_db.txt")
         let sample = try String(contentsOf: table, encoding: .utf8)

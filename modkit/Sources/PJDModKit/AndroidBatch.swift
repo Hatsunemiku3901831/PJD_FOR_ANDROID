@@ -1,75 +1,55 @@
 import Foundation
 
-// 同一来源里的包要按原顺序分号、试合并。后面的包读前面暂存的结果，正式库在最后一次 edit 之前不动。
-struct AndroidBatch {
-    let root: URL, work: URL
-    var packs: [JSON]
-    var ledger: AndroidLedger
-    var costumes: JSON?
-    private(set) var sources = [String:URL]()
-    private var parts = [String:URL]()
-    private var numbered = [JSON]()
-    private var prepared = [(doc: JSON, old: JSON?, costumes: JSON?, work: URL)]()
+// 有效包按方案次序打开。读取前按原件清单核对，缓存命中也不能掩盖丢失或截短的输入。
+struct AndroidPack {
+    let doc: JSON, data: URL, files: JSON
 
-    init(_ library: DeviceLibrary, work: URL) throws {
-        root = library.root
-        self.work = work
-        packs = try library.packages()
-        ledger = try library.ledger()
+    init(_ doc: JSON, library: DeviceLibrary) throws {
+        self.doc = doc
+        let name = try displayName(doc)
+        let hash = try doc["input"].text
+        let directory = library.root.appendingPathComponent("files/" + hash)
+        data = directory.appendingPathComponent("data")
+        var checking = "index.json"
+        do {
+            files = try JSON.read(directory.appendingPathComponent(checking).path)
+            try require(fingerprint(files) == hash, "清单摘要不符")
+            for (path, row) in try files.pairs {
+                checking = path
+                let url = data.appendingPathComponent(path)
+                try require(!checkPlain(url.path) && deviceSize(url, directory: false) == row["bytes"].integer, "大小不符")
+            }
+        } catch {
+            try AndroidWork.propagate(error)
+            throw ModKitError("《\(name)》的 \(checking) 不完整，请重新导入")
+        }
     }
+
+    func read() throws -> AndroidInput {
+        try AndroidInput(folder: data, name: doc["name"].text, records: files)
+    }
+}
+
+// 先给所有衣装和资源分号，再按同一次序转换歌。后装的衣装也能被前面的歌引用。
+struct AndroidBatch {
+    let work: URL
+    var packs = [JSON]()
+    var costumes: JSON?
 
     func part(_ key: String, id: String) -> URL {
-        let folder = parts[id]?.appendingPathComponent(key) ?? root.appendingPathComponent("ready/\(key)/\(id)")
-        return folder.appendingPathComponent("part.json")
+        work.appendingPathComponent("\(id)/\(key)/part.json")
     }
 
-    mutating func stage(_ doc: JSON, old: JSON?, plan: AndroidSongPlan, costumes: JSON?, work: URL,
-                        sources: [String:URL]) throws {
-        let id = try doc["id"].text
-        let row = try doc.merging(["enabled": .bool(true)])
-        ledger = plan.ledger
-        numbered = plan.packs
-        if let costumes { self.costumes = costumes }
-        if let i = try packs.firstIndex(where: { try $0["id"].text == id }) {
-            packs[i] = row
-        } else {
-            packs.append(row)
-            try packs.sort { try $0["id"].text.utf8.lexicographicallyPrecedes($1["id"].text.utf8) }
-        }
-        self.sources.merge(sources) { _, new in new }
-        parts[id] = work
-        prepared.append((doc, old, costumes, work))
-    }
-
-    // 后进的包可能排在前面，收回本批已经发出的号。保留未换号的歌在本次导入得到的提示。
-    func finalReports(_ reports: [JSON]) throws -> [JSON] {
-        guard prepared.count > 1 else { return reports }
-        let latest = try Dictionary(uniqueKeysWithValues: numbered.map { (try $0["id"].text, try $0["songs"].items) })
-        return try reports.map { report in
-            guard try report["result"].text != "rejected", let songs = latest[try report["id"].text] else {
-                return report
-            }
-            var notices = [String: (slot: Int, message: JSON)]()
-            for row in try report["songs"].items {
-                if let notice = row.get("notice") { notices[try row["id"].text] = (try row["slot"].integer, notice) }
-            }
-            let final = try songs.map { row -> JSON in
-                guard try row["status"].text == "ok", let prior = notices[try row["id"].text],
-                      try row["slot"].integer == prior.slot else { return row }
-                return try row.merging(["notice": prior.message])
-            }
-            return try report.merging(["songs": .array(final)])
-        }
-    }
-
-    func publish(_ library: DeviceLibrary) throws {
-        if prepared.isEmpty { return }
-        try library.edit { update in
-            try ledger.save(to: &update)
-            for pack in prepared {
-                try library.store(pack.doc, replacing: pack.old, costumes: pack.costumes,
-                                  work: pack.work, update: &update)
+    func binding(_ role: String, _ number: Int, japanese: [String:Set<Int>]) throws -> JSON? {
+        if number <= 499 && japanese[role]?.contains(number) == true { return nil }
+        let source: JSON = ["character": .string(role), "source": .int(number)]
+        for pack in packs {
+            for row in try pack.get("costumes")?.items ?? [] where try row["status"].text == "ok" {
+                if try row["character"].text.utf8.prefix(3).elementsEqual(role.utf8) && row["sourceCos"].integer == number {
+                    return try source.merging(["costume": row["cos"], "module": row["id"], "package": pack["id"]])
+                }
             }
         }
+        return try source.merging(["costume": .int(1)])
     }
 }

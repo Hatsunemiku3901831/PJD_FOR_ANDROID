@@ -1,16 +1,41 @@
 import Foundation
 
+// 清单只记录原号。运行号、转换成品和登记都留给应用阶段。
+func previewParts(_ files: DevicePackFiles, facts: DeviceFacts, resources: Bool,
+                  assigned: Set<String> = [], step: DeviceStep = { _, _, _, _ in }) throws -> JSON {
+    var units = [CostumeUnit](), notes = [String](), paths = assigned
+    if files.costumes {
+        var job = CostumeConversion(pack: files, facts: facts, others: [:])
+        units = try job.checked(step: step)
+        notes = job.notes
+        paths.formUnion(job.files(for: units))
+    }
+    let other: JSON
+    if resources {
+        other = try convertResources(files, facts: facts, out: nil, taken: .array([]),
+                                     costumes: files.costumes, assigned: paths, step: step).answer
+    } else {
+        other = ["resources": .array([]), "skipped": .array([]), "notes": .array([])]
+    }
+    notes += try other["notes"].strings
+    return try costumeRows(units, numbered: false).merging(other).merging(["notes": .strings(notes)])
+}
+
+private func costumeRows(_ units: [CostumeUnit], numbered: Bool) -> JSON {
+    ["costumes": .array(units.filter { $0.kind == 1 }.map { $0.line(numbered) }),
+     "items": .array(units.filter { $0.kind == 2 }.map { $0.line(numbered) })]
+}
+
 func convertCostumes(_ pack: DevicePackFiles, facts: DeviceFacts, glyphs: Glyphs, out: URL, ledger: JSON,
                      live: Set<String>, taken: JSON, others: JSON,
-                     step: DeviceStep = { _, _, _, _ in }) throws -> (answer: JSON, part: JSON?) {
+                     onFiles: (Set<String>) -> Void = { _ in }, step: DeviceStep = { _, _, _, _ in }) throws -> (answer: JSON, part: JSON?) {
     let owners = try Dictionary(others.pairs.map { (Data($0.utf8), try $1.text) }, uniquingKeysWith: { a, _ in a })
     let book = try CostumeLedger(ledger, live: live.union([pack.id]))
-    var job = CostumeConversion(pack: pack, facts: facts, others: owners, ledger: book, output: DeviceOutput(root: out))
-    var units = try job.read()
-    try job.check(&units, step: step)
-    let part = try job.write(&units, glyphs: glyphs, taken: taken, step: step)
-    return (["costumes": .array(units.filter { $0.kind == 1 }.map(\.line)),
-             "items": .array(units.filter { $0.kind == 2 }.map(\.line)), "ledger": job.ledger.doc], part)
+    var job = CostumeConversion(pack: pack, facts: facts, others: owners, ledger: book)
+    var units = try job.checked(step: step)
+    onFiles(job.files(for: units))
+    let part = try job.write(&units, out: out, glyphs: glyphs, taken: taken, step: step)
+    return (try costumeRows(units, numbered: true).merging(["ledger": job.ledger!.doc]), part)
 }
 
 package func convertCostumes(base: URL, folder: URL, out: URL, ledger: JSON, live: [String],
@@ -63,20 +88,26 @@ private struct CostumeLedger {
 }
 
 private struct CostumeUnit {
-    let kind: Int, source: Int, row: SongFields
+    let kind: Int, source: Int, row: SongFields, table: Int
     var names = [String](), notes = [String]()
     var reason: String?
     var id = 0, cos = 0, sourceCos = 0, bind = -1
     var role = "", numbers = [Int]()
     var items = [String: [Int: Int]](), groups = Set<Data>()
 
-    var line: JSON {
+    func line(_ numbered: Bool) -> JSON {
         var fields: [(String, JSON)] = [("source", .int(source)), ("title", .string(names[0])),
                                         ("character", .string(row["chara"] ?? ""))]
         if kind == 2 { fields.append(("parts", .string(row["parts"] ?? ""))) }
         if let reason { return .object(fields + [("status", .string("rejected")), ("reason", .string(reason))]) }
-        if kind == 1 { fields += [("cos", .int(cos)), ("sourceCos", .int(sourceCos))] }
-        return .object(fields + [("status", .string("ok")), ("id", .int(id)), ("notes", .strings(notes))])
+        if kind == 1 {
+            if numbered { fields.append(("cos", .int(cos))) }
+            fields.append(("sourceCos", .int(sourceCos)))
+        }
+        fields.append(("status", .string("ok")))
+        if numbered { fields.append(("id", .int(id))) }
+        fields.append(("notes", .strings(notes)))
+        return .object(fields)
     }
 }
 
@@ -105,67 +136,122 @@ private func costumeRole(_ chara: String) throws -> String {
 
 private let defaultFace = #/^F_DIVA_[A-Z]{3}000_/#
 
+// 名称表以语言、分组和原号组成键。前表提供了该组的某个名字时，后表仍可补其他原号。
+private func firstNames(_ first: JSON, _ next: JSON) -> JSON {
+    guard case .object(var entries) = first, case .object(let later) = next else { return first }
+    var positions = [String: Int]()
+    for i in entries.indices { positions[entries[i].0] = i }
+    for (key, value) in later {
+        if let i = positions[key] { entries[i].1 = firstNames(entries[i].1, value) }
+        else { entries.append((key, value)) }
+    }
+    return .object(entries)
+}
+
+// R06 的同键候选按根次序验证。只有第一份有效记录参与后续引用和写出。
+private func firstValid<T>(_ candidates: [T], _ validate: (T) throws -> Void) throws -> T {
+    var first: Error?
+    for candidate in candidates {
+        do {
+            try validate(candidate)
+            return candidate
+        } catch {
+            try AndroidWork.propagate(error)
+            if first == nil { first = error }
+        }
+    }
+    throw first!
+}
+
 private struct CostumeConversion {
     let pack: DevicePackFiles, facts: DeviceFacts, others: [Data: String]
-    var ledger: CostumeLedger, output: DeviceOutput
-    var cos = [String: [Int: SongFields]](), items = [String: [Int: SongFields]]()
-    var sets = [Data: ObjectSet](), order = [Data](), meshes = [ObjectMesh](), labels = [TextureRow]()
+    var ledger: CostumeLedger?
+    var notes = [String](), tables = Set<String>()
+    var cos = [String: [Int: [SongFields]]](), items = [String: [Int: [SongFields]]]()
+    var models = [Data: [(set: ObjectSet, meshes: [ObjectMesh])]]()
+    var sets = [Data: ObjectSet](), order = [Data](), meshes = [Data: [ObjectMesh]](), labels = [TextureRow]()
     var categories = [Data: SongFields](), osage = [SongFields]()
     var heads = [Data: (ids: [Int], outlines: [TextureOutline])](), failures = [Data: String]()
 
     mutating func read() throws -> [CostumeUnit] {
+        var tableIndex = 0
         func table(_ path: String, _ parse: (Data) throws -> Void) throws {
-            guard pack.files[path] != nil else { return }
-            do { try autoreleasepool { try parse(pack.read(path)) } }
-            catch { throw ModKitError("\(path)：\(importReason(error))") }
+            var problem: Error?, parsed = false
+            for (i, file) in (pack.registrations[path] ?? []).enumerated() {
+                tableIndex = i
+                let data = try Data(contentsOf: file, options: .alwaysMapped)
+                do {
+                    try autoreleasepool { try parse(data) }
+                    tables.insert(path)
+                    parsed = true
+                } catch {
+                    try AndroidWork.propagate(error)
+                    notes.append("\(path) 第 \(i + 1) 份：\(importReason(error))")
+                    if problem == nil { problem = error }
+                }
+            }
+            if !parsed, let problem { throw ModKitError("\(path)：\(importReason(problem))") }
         }
-        func keyed(_ fields: SongFields, _ group: String, _ key: String) throws -> [Int: SongFields] {
-            let pairs = try ordered(fields, group).filter { $0[key] != nil }.map { (try number($0, key), $0) }
-            return Dictionary(pairs, uniquingKeysWith: { a, _ in a })
+        func keyed(_ path: String, _ fields: SongFields, _ group: String, _ key: String) -> [Int: [SongFields]] {
+            var records = [Int: [SongFields]]()
+            for row in ordered(fields, group) where row[key] != nil {
+                do { records[try number(row, key), default: []].append(row) }
+                catch { notes.append("\(path) 第 \(tableIndex + 1) 份：\(importReason(error))") }
+            }
+            return records
         }
 
         var units = [CostumeUnit](), names: JSON = [:]
         for (kind, file, group) in [(1, "module", "module"), (2, "customize_item", "cstm_item")] {
-            try table("mod_gm_\(file)_tbl.farc") { data in
+            let path = "mod_gm_\(file)_tbl.farc"
+            try table(path) { data in
                 let archive = try DeviceArchive(data)
                 let member = "gm_\(file)_id.bin".utf8
                 guard let index = archive.names.lastIndex(where: { $0.utf8.elementsEqual(member) }) else { return }
-                let rows = try ordered(looseProperties(archive.data(index)), group)
-                units += try rows.filter { $0["id"] != nil }.map {
-                    CostumeUnit(kind: kind, source: try number($0, "id"), row: $0)
-                }.sorted { $0.source < $1.source }
+                let fields = try looseProperties(archive.data(index))
+                for (id, rows) in keyed(path, fields, group, "id") {
+                    units += rows.map { CostumeUnit(kind: kind, source: id, row: $0, table: tableIndex) }
+                }
             }
         }
-        try table("mod_chritm_prop.farc") { data in
+        let roles = "mod_chritm_prop.farc"
+        try table(roles) { data in
             let archive = try DeviceArchive(data)
             for (i, name) in archive.names.enumerated() {
                 let role = name.hasSuffix("_tbl.txt") ? String(name.dropLast(8)) : name
                 let fields = try looseProperties(archive.data(i))
-                cos[role] = try keyed(fields, "cos", "id")
-                items[role] = try keyed(fields, "item", "no")
+                cos[role, default: [:]].merge(keyed(roles, fields, "cos", "id"), uniquingKeysWith: +)
+                items[role, default: [:]].merge(keyed(roles, fields, "item", "no"), uniquingKeysWith: +)
             }
         }
         try table("objset/mod_obj_db.bin") { data in
             let db = try ObjectDB(data)
-            meshes = db.meshes
+            let byID = Dictionary(grouping: db.meshes, by: \.set)
             for set in db.sets {
                 let key = Data(set.name.uppercased().utf8)
-                if sets[key] != nil { continue }
-                sets[key] = set
-                order.append(key)
+                if models[key] == nil { order.append(key) }
+                models[key, default: []].append((set, byID[set.id] ?? []))
             }
         }
-        try table("objset/mod_tex_db.bin") { labels = try textureRows($0) }
+        var textureNames = Set<Data>(), physicsNames = Set<Data>()
+        try table("objset/mod_tex_db.bin") { data in
+            for row in try textureRows(data) where textureNames.insert(Data(row.name.uppercased().utf8)).inserted {
+                labels.append(row)
+            }
+        }
         try table("skin_param/mod_osage_setting.txt") { data in
             let fields = try looseProperties(data)
-            for row in ordered(fields, "cat") { categories[Data(try field(row, "name").utf8)] = row }
-            osage = ordered(fields, "obj")
-            for row in osage {
-                _ = try field(row, "name")
+            for row in ordered(fields, "cat") {
+                let key = Data(try field(row, "name").utf8)
+                if categories[key] == nil { categories[key] = row }
+            }
+            for row in ordered(fields, "obj") {
+                let key = Data(try field(row, "name").lowercased().utf8)
                 _ = try field(row, "cat")
+                if physicsNames.insert(key).inserted { osage.append(row) }
             }
         }
-        try table("lang2/mod_str_array.toml") { names = try toml($0) }
+        try table("lang2/mod_str_array.toml") { names = try firstNames(names, toml($0)) }
         for i in units.indices {
             let sections = units[i].kind == 1 ? ["module"] : ["customize", "cstm_item"]
             let choices = packNames(names, sections, units[i].source, units[i].row["name"] ?? "")
@@ -174,39 +260,71 @@ private struct CostumeConversion {
         return units
     }
 
-    mutating func check(_ units: inout [CostumeUnit], step: DeviceStep) throws {
-        var seen = [Int: Set<Int>](), passed = [Int: Int]()
-        for i in units.indices {
-            let kind = units[i].kind, source = units[i].source
-            do {
-                guard seen[kind, default: []].insert(source).inserted else {
-                    throw ModKitError("\(kind == 1 ? "衣装" : "配饰")号 \(source) 重复")
-                }
-                if kind == 1 {
-                    passed[source] = 0
-                    try module(&units[i])
-                    passed[source] = units[i].id
-                } else {
-                    try custom(&units[i], passed)
-                }
-            } catch { units[i].reason = importReason(error) }
-            try step("检查", i + 1, units.count, 0)
+    // 只标记登记表和通过检查的衣装实际引用的文件，包中其他资源仍按各自规则判断。
+    func files(for units: [CostumeUnit]) -> Set<String> {
+        var result = tables
+        let used = Set(units.filter { $0.reason == nil }.flatMap(\.groups))
+        for key in used {
+            let set = sets[key]!
+            result.insert("objset/" + set.archive.lowercased())
+            let prefix = "material_adjust_param/" + set.name.lowercased() + "/"
+            result.formUnion(pack.keys.filter { $0.hasPrefix(prefix) })
+            for mesh in meshes[key] ?? [] {
+                result.insert("skin_param/ext_skp_\(mesh.name.lowercased()).txt")
+            }
         }
+        return result
+    }
+
+    mutating func checked(step: DeviceStep) throws -> [CostumeUnit] {
+        // 先验衣装，配饰才知道所属衣装能否使用。稳定排序保留同号候选的根次序。
+        let candidates = try read().sorted { ($0.kind, $0.source) < ($1.kind, $1.source) }
+        var units = [CostumeUnit](), passed = [Int: (ok: Bool, id: Int)]()
+        var winner: Int?
+        for (i, var unit) in candidates.enumerated() {
+            if let w = winner, units[w].kind != unit.kind || units[w].source != unit.source { winner = nil }
+            if let w = winner, units[w].reason == nil {
+                if units[w].table == unit.table {
+                    unit.reason = "\(unit.kind == 1 ? "衣装" : "配饰")号 \(unit.source) 重复"
+                    units.append(unit)
+                }
+            } else {
+                do {
+                    if unit.kind == 1 { try module(&unit) }
+                    else { try custom(&unit, passed) }
+                } catch { unit.reason = importReason(error) }
+                if unit.kind == 1 { passed[unit.source] = (unit.reason == nil, unit.id) }
+                if let w = winner {
+                    if unit.reason == nil { units[w] = unit }
+                } else {
+                    winner = units.count
+                    units.append(unit)
+                }
+            }
+            try step("检查", i + 1, candidates.count, 0)
+        }
+        return units
     }
 
     mutating func module(_ unit: inout CostumeUnit) throws {
         let chara = try field(unit.row, "chara"), role = try costumeRole(chara)
         unit.role = role
         unit.sourceCos = try number(unit.row, "cos")
-        guard let data = cos[role]?[unit.sourceCos - 1] else {
+        let code = unit.sourceCos - 1
+        guard let rows = cos[role]?[code] else {
             throw ModKitError("缺少衣装数据 COS_\(unit.sourceCos)")
         }
-        for k in stride(from: 0, to: try number(data, "item.length"), by: 1) {
-            let n = try number(data, "item.\(k)")
-            try item(&unit, role, n)
-            unit.numbers.append(n)
+        let selected = try firstValid(rows) { data in
+            var trial = unit
+            for k in stride(from: 0, to: try number(data, "item.length"), by: 1) {
+                let n = try number(data, "item.\(k)")
+                try item(&trial, role, n)
+                trial.numbers.append(n)
+            }
+            unit = trial
         }
-        var trial = ledger
+        if rows.count > 1 { cos[role]?[code] = [selected] }
+        guard var trial = ledger else { return }
         let modules = (1...1023).filter { !facts.modules.contains($0) }
         let codes = (1...499).filter { !facts.cos[role]!.contains($0 - 1) }
         unit.id = try trial.take("modules", "\(pack.id)/\(unit.source)", modules, "衣装号已用完")
@@ -215,7 +333,7 @@ private struct CostumeConversion {
         ledger = trial
     }
 
-    mutating func custom(_ unit: inout CostumeUnit, _ passed: [Int: Int]) throws {
+    mutating func custom(_ unit: inout CostumeUnit, _ passed: [Int: (ok: Bool, id: Int)]) throws {
         let parts = try field(unit.row, "parts")
         let allowed = ["KAMI", "ZUJO", "FACE", "NECK", "BACK"]
         try require(allowed.contains { $0.utf8.elementsEqual(parts.utf8) }, "部位 \(parts) 不认识")
@@ -223,8 +341,8 @@ private struct CostumeConversion {
         unit.role = role
         let bind = try number(unit.row, "bind_module", default: "-1")
         if let target = passed[bind] {
-            try require(target != 0, "所属的衣装没有通过")
-            unit.bind = target
+            try require(target.ok, "所属的衣装没有通过")
+            unit.bind = target.id
         } else if facts.modules.contains(bind) { unit.bind = bind }
         let n = try number(unit.row, "obj_id")
         unit.numbers = [n]
@@ -235,20 +353,31 @@ private struct CostumeConversion {
                 try item(&unit, table, n)
             }
         } else { try item(&unit, role, n) }
+        guard ledger != nil else { return }
         let free = (0...1535).filter { !facts.customs.contains($0) }
-        unit.id = try ledger.take("customs", "\(pack.id)/\(unit.source)", free, "配饰号已用完")
+        unit.id = try ledger!.take("customs", "\(pack.id)/\(unit.source)", free, "配饰号已用完")
     }
 
     mutating func item(_ unit: inout CostumeUnit, _ role: String, _ n: Int) throws {
-        guard let row = items[role]?[n] else {
+        guard let rows = items[role]?[n] else {
             try require(facts.items[role]!.contains(n), "缺少物品 \(n)")
             return
         }
         if unit.items[role]?[n] != nil { return }
+        if rows.count == 1 { return try applyItem(rows[0], to: &unit, role, n) }
+        let selected = try firstValid(rows) { row in
+            var trial = unit
+            try applyItem(row, to: &trial, role, n)
+            unit = trial
+        }
+        items[role]?[n] = [selected]
+    }
+
+    mutating func applyItem(_ row: SongFields, to unit: inout CostumeUnit, _ role: String, _ n: Int) throws {
         for k in stride(from: 0, to: try number(row, "objset.length", default: "0"), by: 1) {
             let name = try field(row, "objset.\(k)"), upper = name.uppercased(), key = Data(upper.utf8)
-            if let set = sets[key] {
-                try head(key, set)
+            if models[key] != nil {
+                try head(key)
                 unit.groups.insert(key)
             } else if facts.groups[upper] == nil { throw ModKitError("缺少模型 \(name)") }
         }
@@ -257,29 +386,35 @@ private struct CostumeConversion {
         if origin != 0 { try item(&unit, role, origin) }
     }
 
-    mutating func head(_ key: Data, _ set: ObjectSet) throws {
+    mutating func head(_ key: Data) throws {
         if heads[key] != nil { return }
         if let reason = failures[key] { throw ModKitError(reason) }
         do {
-            let path = "objset/" + set.archive.lowercased()
-            if facts.groups[set.name.uppercased()] != nil || facts.paths[path] != nil {
-                throw ModKitError("模型 \(set.name) 与日版同名")
-            }
-            if let owner = others[key] ?? others[Data(path.utf8)] {
-                throw ModKitError("模型 \(set.name) 与《\(owner)》重名")
-            }
-            try require(pack.files[path] != nil, "缺少文件 objset/\(set.archive)")
-            do {
-                heads[key] = try autoreleasepool {
-                    let (obj, tex) = try members(set)
-                    let ids = try DeviceModel(obj).textures
-                    return try (ids, DeviceTextures(tex).outlines)
-                }
-            } catch { throw ModKitError("模型 \(set.name)：\(importReason(error))") }
+            let chosen = try firstValid(models[key]!) { try readModel(key, $0.set) }
+            sets[key] = chosen.set
+            meshes[key] = chosen.meshes
         } catch {
             failures[key] = importReason(error)
             throw error
         }
+    }
+
+    mutating func readModel(_ key: Data, _ set: ObjectSet) throws {
+        let path = "objset/" + set.archive.lowercased()
+        if facts.groups[set.name.uppercased()] != nil || facts.paths[path] != nil {
+            throw ModKitError("模型 \(set.name) 与日版同名")
+        }
+        if let owner = others[key] ?? others[Data(path.utf8)] {
+            throw ModKitError("模型 \(set.name) 与《\(owner)》重名")
+        }
+        try require(pack.files[path] != nil, "缺少文件 objset/\(set.archive)")
+        do {
+            heads[key] = try autoreleasepool {
+                let (obj, tex) = try members(set)
+                let ids = try DeviceModel(obj).textures
+                return try (ids, DeviceTextures(tex).outlines)
+            }
+        } catch { throw ModKitError("模型 \(set.name)：\(importReason(error))") }
     }
 
     func members(_ set: ObjectSet) throws -> (Data, Data) {
@@ -287,7 +422,8 @@ private struct CostumeConversion {
         return try (archive.member(set.object), archive.member(set.texture))
     }
 
-    mutating func write(_ units: inout [CostumeUnit], glyphs: Glyphs, taken: JSON, step: DeviceStep) throws -> JSON? {
+    mutating func write(_ units: inout [CostumeUnit], out: URL, glyphs: Glyphs, taken: JSON, step: DeviceStep) throws -> JSON? {
+        var output = DeviceOutput(root: out, files: [])
         let good = units.indices.filter { units[$0].reason == nil }
         if good.isEmpty { return nil }
         var used = [String: [Int: Int]](), groups = Set<Data>()
@@ -317,7 +453,7 @@ private struct CostumeConversion {
 
         var previews = [JSON](), cuts = [Data: [Int]]()
         for i in good {
-            if let entry = try autoreleasepool(invoking: { try preview(&units[i]) }) { previews.append(entry) }
+            if let entry = try autoreleasepool(invoking: { try preview(&units[i], output: &output) }) { previews.append(entry) }
         }
         for key in keys { cuts[key] = heads[key]!.outlines.map { _ in 0 } }
         func pick(_ unit: CostumeUnit) -> ([Data], [[TextureOutline]], [[Int]]) {
@@ -352,12 +488,12 @@ private struct CostumeConversion {
             try step("衣装", (i + 1) * units.count / keys.count, units.count, bytes)
             setRows.append(.array([.int(id), .string(set.name), .string(set.object),
                                    .string(set.texture), .string(archive)]))
-            for mesh in meshes where mesh.set == set.id {
+            for mesh in meshes[key] ?? [] {
                 meshRows.append(.array([.int(mesh.id), .int(id), .string(mesh.name)]))
                 mine.insert(Data(mesh.name.lowercased().utf8))
             }
         }
-        let (physics, extra) = try physics(mine, setIDs.lowerBound)
+        let (physics, extra) = try physics(mine, setIDs.lowerBound, output: &output)
         for key in keys {
             let prefix = "material_adjust_param/" + sets[key]!.name.lowercased() + "/"
             for path in pack.keys where path.utf8.starts(with: prefix.utf8) {
@@ -377,7 +513,7 @@ private struct CostumeConversion {
             if unit.kind == 1 {
                 row["cos"] = String(format: "COS_%03d", unit.cos)
                 modules.append(.fields(row))
-                var data = cos[role]![unit.sourceCos - 1]!
+                var data = cos[role]![unit.sourceCos - 1]![0]
                 data["id"] = String(unit.cos - 1)
                 for (k, n) in unit.numbers.enumerated() { data["item.\(k)"] = movedItem(role, n) }
                 codes[role, default: [:]][unit.cos] = .fields(data)
@@ -391,7 +527,7 @@ private struct CostumeConversion {
         }
         let itemRows = used.map { role, values in
             let rows = values.sorted { $0.key < $1.key }.map { n, origin -> JSON in
-                var row = items[role]![n]!
+                var row = items[role]![n]![0]
                 row["no"] = movedItem(role, n)
                 if origin != 0 { row["org_itm"] = movedItem(role, origin) }
                 for (k, value) in row where k.hasPrefix("data.tex.") {
@@ -416,7 +552,7 @@ private struct CostumeConversion {
         ]
     }
 
-    mutating func physics(_ mine: Set<Data>, _ start: Int) throws -> ([JSON], [JSON]) {
+    func physics(_ mine: Set<Data>, _ start: Int, output: inout DeviceOutput) throws -> ([JSON], [JSON]) {
         for name in mine.sorted(by: { $0.lexicographicallyPrecedes($1) }) {
             let path = "skin_param/ext_skp_\(String(decoding: name, as: UTF8.self)).txt"
             if let file = pack.files[path] { try output.copy(path, from: file.url) }
@@ -437,7 +573,7 @@ private struct CostumeConversion {
         return (rows, extra)
     }
 
-    mutating func preview(_ unit: inout CostumeUnit) throws -> JSON? {
+    func preview(_ unit: inout CostumeUnit, output: inout DeviceOutput) throws -> JSON? {
         let pattern = unit.kind == 1 ? "spr_sel_md%03dcmn" : "spr_cmnitm_thmb%03d"
         let path = "2d/" + String(format: pattern, unit.source) + ".farc"
         guard pack.files[path] != nil else {

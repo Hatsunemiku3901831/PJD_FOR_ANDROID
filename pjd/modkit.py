@@ -31,8 +31,38 @@ IDENTITIES = {
     "AndroidNumberTests/legacySingleIDs",
     "AndroidEdenImportTests/fixedIDsReachRoster", "AndroidEdenImportTests/presetStillNeedsProof",
 }
+
+# K5 新增的检查。按先行期望表分片，完整 modkit 门也逐项核对。
+LIBRARY = {
+    "intake": {
+        "AndroidInboxTests/formatParity", "AndroidInboxTests/filenamePages",
+        "AndroidInboxTests/omittedFiles", "AndroidInboxTests/nestedConfigs",
+        "AndroidInboxTests/emptyReports", "AndroidInboxTests/rootNames",
+        "AndroidInboxTests/cliRoots", "AndroidInboxTests/cliRejectsOldPack",
+        "AndroidInboxTests/noticeOrMissingConfig", "AndroidInboxTests/originAndPreview",
+        "AndroidInboxTests/rejectsBadHeaders", "AndroidInboxTests/outsideSentinel",
+        "AndroidIntakeTests/packedCapacity", "AndroidIntakeTests/abortKeepsPrevious",
+        "AndroidIntakeTests/nestedReports", "AndroidOriginalTests/keepsUnknownAndSkipsNested",
+        "AndroidOriginalTests/streamingAndCancellation", "AndroidOriginalTests/moviesAndSpace",
+        "AndroidRootTests/includeItems", "AndroidRootTests/languageViews",
+        "AndroidPartTests/r06OtherMergesTablesInRootOrder", "AndroidPartTests/firstValidCostumeAndAccessoryWin",
+        "AndroidPartTests/invalidPartRowsYieldToLaterRegistrations",
+        "AndroidPartTests/independentModelTablesKeepTheirOwnMeshAndTextureRows",
+        "AndroidPartTests/badKeysDoNotDiscardOtherRowsOfTheSameTable",
+        "DeviceScenesTests/emptyHandTableAloneIsInactive", "DeviceScenesTests/handItemTablesKeepEachIndependentName",
+    },
+    "plans": {"AndroidIntakeTests/disabledUpdate", "AndroidIntakeTests/fullReplacement"},
+    "order": {"AndroidRootTests/rootPriority"},
+    "songs": {"AndroidRootTests/songRegistrations", "AndroidIntakeTests/twoVersionsInOneSource"},
+    "apply": {
+        "AndroidCacheTests/kernelAndInput", "AndroidCacheTests/shortOriginal",
+        "AndroidIntakeTests/deferredConversion", "AndroidPartTests/previewOnlyReadsRowsAndLeavesFilesAndNumbersUntouched",
+        "AndroidPartTests/disabledResourceScanProducesAnEmptyListAndCanCancel",
+        "DeviceScenesTests/recognizedFilesAndUnknownFilesAreReportedSeparately",
+    },
+}
 EXTRA = {
-    *IDENTITIES, "AndroidEdenTests/sourceIdentity",
+    *set.union(*LIBRARY.values()), *IDENTITIES, "AndroidEdenTests/sourceIdentity",
     "DigestTests/nistSHA256", "DigestTests/fragmentedSHA256",
     "AndroidCodePageTests/cp932", "AndroidCodePageTests/gbk",
     "AndroidArchiveTests/unicodePaths", "AndroidArchiveTests/utf8Flag", "AndroidArchiveTests/bzip2",
@@ -116,7 +146,7 @@ def build(cfg, android, release, product="pjdmod"):
     return out
 
 
-def swift(cfg, action, *args, android=False, capture=False, fixture=None, eden=None, ids=False):
+def swift(cfg, action, *args, android=False, capture=False, fixture=None, eden=None, ids=False, library=False):
     # 每份副本独占一套 Linux 文件系统中的构建缓存。路径作为独立参数传入。
     workspace = hashlib.sha256(str(cfg.root).encode()).hexdigest()[:16]
     ndk = cfg.tools["ndkSwift"]
@@ -147,6 +177,8 @@ def swift(cfg, action, *args, android=False, capture=False, fixture=None, eden=N
         name += "-eden"
     if ids:
         name += "-ids"
+    if library:
+        name += "-library"
     if "PJDKit" in args:
         name += "-kit" + ("-release" if android and "release" in args else "")
     sdk = ("--swift-sdk", ANDROID, "-Xlinker", "-z", "-Xlinker", "common-page-size=16384") if android else ()

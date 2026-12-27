@@ -211,7 +211,8 @@ extension CatalogTests {
         let chart: [Int32] = [0x14050921,1,0,25,67,1,68,1,58,1200,6,1,120000,86000,-360,220000,500,-2,1,100000,32,0]
         for pv in ids {
             let dir = mods.appendingPathComponent("pack\(pv)")
-            try bytes("name = \"Sample\(pv)\"\n").writeFile(dir.appendingPathComponent("config.toml"))
+            // R01。用例要读根下的 rom，必须显式列出根目录。
+            try bytes("name = \"Sample\(pv)\"\ninclude = [\".\"]\n").writeFile(dir.appendingPathComponent("config.toml"))
             let fields = song.replacingOccurrences(of: "pv_111", with: "pv_\(pv)")
             try bytes(fields).writeFile(dir.appendingPathComponent("rom/mod_pv_db.txt"))
             try chart.withUnsafeBytes { try Data($0).writeFile(dir.appendingPathComponent("rom/script/pv_\(pv)_easy.dsc")) }
