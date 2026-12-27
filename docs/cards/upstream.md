@@ -2,7 +2,7 @@
 
 **范围** 怎样接 NX2Android 和 PJDIOS 的新版本，怎样换成方案一。
 
-**现状** 工具写好了，两个上游都还没导入，A1 做第一次，B10 真的接一次。
+**现状** A1 已导入 NX2Android。B10 再接一次更新。
 
 ## 原理
 
@@ -10,7 +10,7 @@
 
 | 上游 | 放到哪里 | 起点 |
 | --- | --- | --- |
-| `nx2android` | `native/runtime` | `edb8b502185b` |
+| `nx2android` | `native/runtime`，共 1530 个文件 | `edb8b502185b` |
 | `pjdios` | `modkit`、`native/eden`、`native/devmods`、`features`、`profiles`，共 396 个文件 | `ba4bea40bd6b` |
 
 `native/devmods` 只有三个头文件，来自 PJDIOS 的 `native/apple/devmods/`：`host/PJDRoster.h`、`host/PJDNames.h`、`nvn/PJDFontTable.h`。各归哪张卡，看成绩、衣装、歌词三张卡。
@@ -61,7 +61,7 @@
 
 | 日期 | 上游 | 提交 | 接了什么 |
 | --- | --- | --- | --- |
-| | | | |
+| 2026-12-27 | NX2Android | `edb8b502185b` | 【实】首次导入运行层和工具，排除美版配置、iOS、GUI 和打包目录 |
 
 ## 换成方案一
 

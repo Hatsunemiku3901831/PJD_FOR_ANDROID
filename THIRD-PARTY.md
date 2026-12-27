@@ -4,7 +4,7 @@
 
 | 来源 | 用在哪里 | 许可 | 状态 |
 | --- | --- | --- | --- |
-| [NX2Android](https://github.com/shirai91/nx2android) `edb8b502185b`，含它带的 NXNative 和第三方库 | `native/runtime` | MIT，许可文件在它的 `nxnative/LICENSE`；第三方各自许可 | A1 导入 |
+| [NX2Android](https://github.com/shirai91/nx2android) `edb8b502185bb4a67af652296adb93d1d669654f` | `native/runtime` | [MIT](native/runtime/nxnative/LICENSE)，另见[随附组件](native/runtime/nxnative/dm/third_party/README.md)、[libadrenotools](native/runtime/nxnative/dm/third_party/libadrenotools/LICENSE)、[linkernsbypass](native/runtime/nxnative/dm/third_party/libadrenotools/lib/linkernsbypass/LICENSE)、[SGSR](native/runtime/nxnative/dm/android/shaders/sgsr1.LICENSE) | 【实】A1 已导入 |
 | [PJDIOS](https://github.com/Hatsunemiku3901831/PJDIOS-C2Research) `ba4bea40bd6b` | `modkit`、`features`、`profiles`、`native/eden`、`native/devmods` | MIT，© 2026 PJDIOS contributors | A1 导入 |
 | libarchive、liblzma、stb_vorbis、TOMLDecoder | `modkit/Vendor`，随 PJDIOS 一起来 | 见它带的 `THIRD-PARTY.md` | A1 导入 |
 
