@@ -41,16 +41,21 @@ package struct DeviceBase {
     }
 
     package func allocate(ledger: [JSON], songs: [JSON]) throws -> JSON {
-        var pending = [String:JSON]()
-        for song in songs {
+        var book = try AndroidLedger(songs: ledger)
+        let candidates = try songs.map { song -> AndroidNumber in
             let id = try song["id"].text
-            pending[id] = try ["id": .string(id), "original": song["original"]]
+            return try AndroidNumber(id: id, pack: song.get("pack")?.text ?? id, original: song["original"].integer)
         }
-        let absent = try ledger.filter { try pending[$0["id"].text] == nil }
-        var occupied = Set(try doc["occupied"].items.map { try $0.integer })
-        occupied.formUnion(try absent.map { try $0["slot"].integer })
-        let (rows, _, _) = try PJDModKit.allocate(pending, previous: ledger, occupied: occupied, artSpace: doc["artSpace"].integer)
-        return try ["songs": .array(rows), "ledger": ledgerRows(absent + rows)]
+        let occupied = Set(try doc["occupied"].items.map { try $0.integer })
+        let result = try book.numberSongs(candidates, installed: Set(candidates.map(\.pack)),
+                                          occupied: occupied, artSpace: doc["artSpace"].integer)
+        let rows = try songs.compactMap { song -> JSON? in
+            guard let slot = result.assigned[try song["id"].text] else { return nil }
+            return try song.merging(["slot": .int(slot)])
+        }.sorted { try $0["slot"].integer < $1["slot"].integer }
+        return ["songs": .array(rows), "ledger": .array(book.songRows),
+                "invalid": .fields(result.invalid), "notices": .fields(result.notices),
+                "deferred": .strings(result.deferred), "shortage": .int(result.shortage)]
     }
 }
 

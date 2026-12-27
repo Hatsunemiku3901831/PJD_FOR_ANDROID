@@ -94,11 +94,7 @@ extension MergeInputs {
 
     func collect(_ root: URL, product: inout Product, choices: [JSON], bindings: JSON, labels: [String:String],
                  sources: [String:URL] = [:]) throws -> Additions {
-        var known = [String:String](), additions = Additions()
-        for row in product.songs {
-            let identity = try SongIdentity(row)
-            known[identity.revision] = identity.key
-        }
+        var additions = Additions()
         var available = try costumes(product.rom, assets: product.assets)
         for choice in choices {
             let pid = try choice["id"].text, refs = bindings.get(pid)
@@ -122,8 +118,6 @@ extension MergeInputs {
                 try require(refs != nil, "\(pid) 缺少绑定的衣装")
             }
             let identity = try SongIdentity(row)
-            if let other = known[identity.revision] { throw ModKitError("\(pid) 与 \(other) 的谱面完全重复") }
-            known[identity.revision] = identity.key
             try require(Set(additions.media.keys).isDisjoint(with: loaded.resources.keys), "\(pid) 资源重名")
             let parsed = try parsePV(loaded.part, pid)
             let song = parsed.songs[identity.slot]!

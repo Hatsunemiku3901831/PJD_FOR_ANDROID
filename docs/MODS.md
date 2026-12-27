@@ -389,7 +389,7 @@ DML 新版提案里的 include 条件表、单独的翻唱表还没发布，不�
 | S03 | 只要求 `song_name` 和 `song_file_name`，另外三个键不查 | `Catalog` | K6 |
 | S04 | 日期不是整数时照收，等到写 3D 才报错，**整次应用都失败** | `DeviceSceneLayer` | K6 |
 | S05 | 不看声明的谱面版本，直接按文件头改写 | `DeviceSongFields` | K6 |
-| S06 | 没有同号覆盖：两个包的同号歌都发号、都列出。谱面完全相同的反而拒收“谱面完全重复” | `DeviceImport`、`SongMerge` | K4、K5 |
+| S06 | 同谱可以分别导入。同号歌按包次序选出哪一首仍待接入 | `DeviceImport`、`DeviceLibrary` | K5 |
 | S07 | 少了或名字不合规矩的谱悄悄丢掉，不写原因 | `DeviceSongFields` | K6 |
 | S09–S12 | 没有翻唱这回事，一律报“没有谱面文件” | `DeviceSongFields` | K14 |
 | S15 | 只在自己的包里找。音轨归 K14，封面归 K7，影片归 K8 | `DeviceSongFields`、`DeviceCovers` | K14、K7、K8 |
@@ -401,9 +401,6 @@ DML 新版提案里的 include 条件表、单独的翻唱表还没发布，不�
 | T08、T09 | 时间一倒退就拒收，只对 Eden 预设里核过的谱放行 | `DSC` | K6 |
 | T10 | 不收 `0x12020220` | `DSC` | K6 |
 | T11 | 歌词颜色的透明度不是 ff，或歌词号小于 −1，整首拒收 | `DSC` | K6 |
-| T13 | 导入时就发号，停用的歌也占着号。从 983 往上到 999，再从 982 往下。144 个 Eden 号另算 | `SongPlan`、`DeviceBase` | K4 |
-| T14 | 号不够时整批拒收 | `SongPlan` | K4 |
-| T15、T16 | 不在库里的歌，号永远不回收 | `SongPlan`、`DeviceBase` | K4 |
 | L02、L08、L09 | 超过 255 字节，或歌词号到 150，整首拒收。不合并重复句子 | `PackChecks`、`Catalog` | K14 |
 | L06、L07、E02 | 缺一句就整首拒收 | `PackChecks` | K14 |
 | D01 | `dll=[""]` 会多出一条没有名字的提示 | `DML`、`DeviceSongFields` | K6 |
@@ -427,7 +424,6 @@ DML 新版提案里的 include 条件表、单独的翻唱表还没发布，不�
 | A12 | 192 MB 写死在代码里 | `DeviceResources` | K10 |
 | F02 | 不认旧的全局号写法 | `DeviceCostumes` | K10 |
 | F03 | 次序是简中、通用、登记表名、英文，还要求字形齐全才选 | `DeviceCostumes` | K10 |
-| E01 | Eden 包得到 `mods-…` 的身份和普通号，和固定表对不上 | `DeviceImport`、`EdenPreset` | K4 |
 | E03、E07 | 不认 Core，当歌曲包处理，会列出一大串拒收，素材也不共享 | `DeviceImport` | K15 |
 | E04、E05 | 没有代码，本机也没有样本 | 无 | 首版不做 |
 | E06 | 只在 Mac 做预设时加，手机这条路没有 | `CoreAudio`、`VoiceRows` | K15 |

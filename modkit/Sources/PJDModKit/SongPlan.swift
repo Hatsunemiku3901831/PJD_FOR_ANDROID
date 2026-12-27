@@ -1,7 +1,6 @@
 import Foundation
 
 let maxSourcePV = try! featureMods["SongIDPatch"]["maxSourcePV"].integer
-private let reservedSlots = Set(try! featureConfig["reservedSlots"].items.map { try $0.integer })
 let edenPacks = try! baseTables["EDEN"].items
 
 func folders(_ root: URL) throws -> [URL] {
@@ -24,7 +23,10 @@ func folders(_ root: URL) throws -> [URL] {
 func inspectFolder(_ folder: URL, declaration: JSON? = nil) throws -> [JSON] {
     let names = Set(try inventory(folder.path))
     if !names.contains("pack.json") {
-        return try discoverSongs(folder).map { ["pid": .string($0.pid), "pv": .int($0.pv), "song": .fields($0.song)] }
+        return try discoverSongs(folder).map {
+            ["pid": .string($0.pid), "pack": .string(packagePrefix(folder, config: $0.config)),
+             "pv": .int($0.pv), "song": .fields($0.song)]
+        }
     }
     try require(!names.contains("config.toml"), "同一目录混放了 DML 和 A1 包")
     let docs = try JSON.object(["pack.json", "songs.json", "files.json"].map {
@@ -102,61 +104,38 @@ package func convertReady(_ folder: URL, pid: String, root: URL, slot: Int, lock
 package func songPlan(_ pending: [(String,JSON)], previous: [JSON], preset: String, occupied: Set<Int>, artSpace: Int)
     throws -> (plan: JSON, notices: [String]) {
     let fromJP = preset == "jp"
-    var used = occupied, space = artSpace
-    if !fromJP {
-        let taken = Set(try edenPacks.map { try $0["id"].text })
-        let conflicts = pending.map(\.0).filter(taken.contains).sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
-        try require(conflicts.isEmpty, "与 Eden 预设曲包身份冲突：\(JSON.strings(conflicts).pythonString)")
-        used.formUnion(try edenPacks.map { try $0["slot"].integer })
-        space = wideCapacity - edenSets
-    }
+    let space = fromJP ? artSpace : wideCapacity - edenSets
     var bindings = [(String,JSON)](), songs = [String:JSON]()
+    var candidates = [AndroidNumber]()
     for (id, item) in pending {
         let label = try item["label"].text, pv = try item["pv"].integer
         let fields = try item["song"].pairs.map { ($0.0, try $0.1.text) }
         let refs = try costumeBindings(fields, source: "\(label) PV\(pv)")
         if refs.truth { bindings.append((id, refs)) }
         songs[id] = ["id": .string(id), "original": .int(pv), "source": .string(label)]
+        candidates.append(try AndroidNumber(id: id, pack: item.get("pack")?.text ?? id, original: pv))
     }
     let previews = fromJP && !bindings.isEmpty ? previewGroups.count : 0
-    let bits = wideSprites(songs.count + previews, fromJP: fromJP) ? 13 : 12
-    let (rows, capacity, notices) = try allocate(songs, previous: previous, occupied: used, artSpace: space - previews)
+    var book = try AndroidLedger(songs: previous)
+    let result = try book.numberSongs(candidates, installed: Set(candidates.map(\.pack)),
+                                      occupied: occupied, artSpace: space - previews)
+    let rows = try result.assigned.sorted { $0.value < $1.value }.map {
+        try songs[$0.key]!.merging(["slot": .int($0.value)])
+    }
+    let capacity = result.remaining + rows.count
+    let bits = wideSprites(rows.count + previews, fromJP: fromJP) ? 13 : 12
+    let notices = candidates.compactMap { song -> String? in
+        guard let reason = result.notices[song.id] ?? result.invalid[song.id] else { return nil }
+        return "\(song.id)：\(reason)"
+    }
     var plan: JSON = [
         "format": .string("pjdios-mods-plan/3"), "preset": .string(preset),
         "parent": .string(fromJP ? baseHash : edenManifest), "capacity": .int(capacity), "spriteSetBits": .int(bits),
-        "songs": .array(rows), "moduleBindings": .object(bindings), "functionMods": featureMods,
+        "songs": .array(rows), "moduleBindings": .object(bindings.filter { result.assigned[$0.0] != nil }),
+        "deferred": .strings(result.deferred), "shortage": .int(result.shortage), "functionMods": featureMods,
     ]
     if songs.isEmpty && fromJP {
         plan = try plan.merging(["customSongs": .int(0), "previousSongs": .array(previous)])
     }
     return (plan, notices)
-}
-
-func allocate(_ songs: [String:JSON], previous: [JSON], occupied: Set<Int>, artSpace: Int)
-    throws -> ([JSON], Int, [String]) {
-    var used = occupied.union(reservedSlots), prior = [String:JSON]()
-    for row in previous { prior[try row["id"].text] = try row["slot"] }
-    let capacity = min(artSpace, Set(1...999).subtracting(used).count)
-    try require(songs.count <= capacity, "本批有 \(songs.count) 首，仅余 \(capacity) 个可分配的位置，已停止整批导入")
-    let ids = songs.keys.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
-    var slots = [String:Int](), notices = [String]()
-    for id in ids {
-        guard let value = prior[id] else { continue }
-        if case .int(let n) = value, reservedSlots.contains(n) {
-            notices.append("\(id) 的旧编号 PV\(n) 被原版过滤，将重新分配编号，保留成绩身份。")
-            continue
-        }
-        guard case .int(let n) = value, (1...999).contains(n), used.insert(n).inserted else {
-            throw ModKitError("已分配的 PV 号冲突：\(id) → \(value.pythonString)")
-        }
-        slots[id] = n
-    }
-    let order = Array(983...999) + (1...982).reversed()
-    var available = order.filter { !used.contains($0) }.makeIterator()
-    for id in ids where slots[id] == nil {
-        guard let slot = available.next() else { throw ModKitError("没有可用的 JP 曲号分配给 \(id)") }
-        slots[id] = slot
-    }
-    let rows = try slots.sorted { $0.value < $1.value }.map { try songs[$0.key]!.merging(["slot": .int($0.value)]) }
-    return (rows, capacity, notices)
 }

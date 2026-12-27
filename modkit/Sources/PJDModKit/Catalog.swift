@@ -46,15 +46,26 @@ extension Data {
     var newLine: Data { range(of: Data([13,10])) != nil ? Data([13,10]) : Data([10]) }
 }
 
-package func parsePV(_ data: Data, _ source: String, only: Int? = nil) throws
+package func parsePV(_ data: Data, _ source: String, only: Int? = nil, invalidID: ((String) -> Void)? = nil) throws
     -> (songs: [Int: SongFields], rows: [PVRow]) {
     var songs = [Int: SongFields](), rows = [PVRow]()
+    var invalid = Set<String>()
     for (i, row) in data.withoutBOM.lines(keepingEnds: true).enumerated() where !row.isCommentOrBlank {
         let location = "\(source):\(i + 1)"
         let malformed = ModKitError("\(location): malformed PV record")
         guard row.starts(with: "pv_".utf8), let dot = row.firstIndex(of: 46) else { throw malformed }
         let digits = row[(row.startIndex + 3)..<dot]
-        guard let number = digits.decimal else { throw malformed }
+        // 导入时逐首报告越界原号。正式表和合成后的回读仍要求每行都合法。
+        let parsed = digits.decimal
+        if let invalidID, !(1...maxSourcePV).contains(parsed ?? 0) {
+            let magnitude = digits.first == 45 ? digits.dropFirst() : digits
+            guard !magnitude.isEmpty, magnitude.allSatisfy({ (48...57).contains($0) }) else { throw malformed }
+            let value = String(decoding: digits, as: UTF8.self)
+            let id = Int(value).map(String.init) ?? value
+            if invalid.insert(id).inserted { invalidID(id) }
+            continue
+        }
+        guard let number = parsed else { throw malformed }
         if let only, number != only { continue }
         let stop = row.endIndex - (row.last == 10 ? (row.dropLast().last == 13 ? 2 : 1) : 0)
         let field = row[(dot + 1)..<stop]
@@ -76,7 +87,7 @@ package func parsePV(_ data: Data, _ source: String, only: Int? = nil) throws
         songs[number, default: [:]][key] = value
         rows.append(PVRow(number: number, key: key, value: value, eol: row[stop...], line: i + 1))
     }
-    guard !songs.isEmpty else {
+    guard !songs.isEmpty || !invalid.isEmpty else {
         throw ModKitError("\(source): empty PV fragment or missing PV \(only.map(String.init) ?? "None")")
     }
     return (songs, rows)

@@ -67,15 +67,16 @@ struct DeviceBaseTests {
         let songs: [JSON] = [["id": .string("old"), "original": .int(1)], ["id": .string("b"), "original": .int(2)],
                              ["id": .string("a"), "original": .int(3)]]
         let result = try base.allocate(ledger: ledger, songs: songs)
-        let a: JSON = ["id": .string("a"), "slot": .int(983)]
-        let b: JSON = ["id": .string("b"), "slot": .int(985)]
-        #expect(try result["songs"].matches(.array([a.merging(songs[2]), b.merging(songs[1]), old.merging(songs[0])])))
-        #expect(try result["ledger"].matches(.array([a, absent, b, old])))
-        do {
-            _ = try base.allocate(ledger: ledger, songs: songs + [["id": .string("c"), "original": .int(4)]])
-            Issue.record("accepted excess songs")
-        } catch let error as ModKitError {
-            #expect(error.message == "本批有 4 首，仅余 3 个可分配的位置，已停止整批导入")
-        }
+        // T13 先按原曲号分配，T15 保留旧号。输出列表仍按运行号排。
+        let a: JSON = ["id": .string("a"), "slot": .int(985)]
+        let b: JSON = ["id": .string("b"), "slot": .int(983)]
+        #expect(try result["songs"].matches(.array([b.merging(songs[1]), a.merging(songs[2]), old.merging(songs[0])])))
+        #expect(try result["ledger"].matches(.array([absent, old, b, a])))
+        // T14、T15 第四首可收回已离库的号，超额的第五首留在库里。
+        let extra: [JSON] = [["id": .string("c"), "original": .int(4)], ["id": .string("d"), "original": .int(5)]]
+        let more = try base.allocate(ledger: ledger, songs: songs + extra)
+        #expect(try more["songs"].items.map { try $0["id"].text } == ["b", "c", "a", "old"])
+        #expect(try more["deferred"].strings == ["d"])
+        #expect(try more["shortage"].integer == 1)
     }
 }

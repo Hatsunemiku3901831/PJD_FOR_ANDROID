@@ -20,8 +20,23 @@ struct DeviceLibraryTests {
         #expect(try !songs[1]["reason"].text.isEmpty)
         let id = try pack["id"].text
         let stored = try JSON.read(f.mods.appendingPathComponent("Packs/\(id)/pack.json").path)
-        for key in ["id", "name", "author", "version", "songs"] {
+        for key in ["id", "name", "author", "version"] {
             #expect(try stored[key].matches(pack[key]))
+        }
+        // T15 运行号只保存在单独登记里。其余歌曲字段须与导入报告全部一致。
+        let rows = try stored["songs"].items
+        try #require(rows.count == songs.count)
+        let ledger = try JSON.read(f.mods.appendingPathComponent("ledger.json").path)["songs"].items
+        #expect(ledger.count == 2)
+        for (row, report) in zip(rows, songs) {
+            #expect(row.get("slot") == nil)
+            let registration = try ledger.first { try $0["id"].text == row["id"].text }
+            if try row["status"].text == "ok" {
+                #expect(try registration?["slot"].integer == report["slot"].integer)
+            } else {
+                #expect(registration == nil)
+            }
+            #expect(try row.merging(["slot": report["slot"]]).matches(report))
         }
         let base = try JSON.read(f.root.appendingPathComponent("DeviceBase/base.json").path)
         #expect(try stored["kit"].matches(base["kit"]))
@@ -65,9 +80,11 @@ struct DeviceLibraryTests {
         let first = try importSong("first", chart: 1)
         let songs = try importPack("second", charts: [1, 2])["songs"].items
         try #require(songs.count == 2)
-        #expect(try songs.map { try $0["status"].text } == ["rejected", "ok"])
-        let reason = try "\(songs[0]["id"].text) 与 \(first["id"].text)/pv-101 的谱面完全重复"
-        #expect(try songs[0]["reason"].text == reason)
+        // S06 两首同谱的歌有各自的身份和运行号。
+        #expect(try songs.map { try $0["status"].text } == ["ok", "ok"])
+        #expect(try songs[0]["id"].text != first["id"].text)
+        #expect(try songs[0]["slot"].integer != first["slot"].integer)
+        #expect(try songs[0]["revision"].text == first["revision"].text)
     }
 
     @Test func insufficientSpace() throws {
@@ -258,7 +275,8 @@ struct DeviceLibraryTests {
     @Test func storeOrder() throws {
         let (old, doc, work) = try storeFixture()
         try f.library.edit { update in
-            try f.library.store(doc, replacing: old, ledger: [:], costumes: [:], work: work, update: &update)
+            try AndroidLedger().save(to: &update)
+            try f.library.store(doc, replacing: old, costumes: [:], work: work, update: &update)
             let paths = update.changes.map { source, target in
                 let file = source.path.hasPrefix(update.work.path) ? target : source
                 return String(file.path.dropFirst(f.mods.path.count + 1))
@@ -276,7 +294,8 @@ struct DeviceLibraryTests {
         let before = try payloadFiles(f.mods.path)
         #expect(throws: (any Error).self) {
             try f.library.edit { update in
-                try f.library.store(doc, replacing: old, ledger: [:], costumes: [:], work: work, update: &update)
+                try AndroidLedger().save(to: &update)
+                try f.library.store(doc, replacing: old, costumes: [:], work: work, update: &update)
             }
         }
         #expect(try payloadFiles(f.mods.path).matches(before))

@@ -151,7 +151,16 @@ func packagePrefix(_ folder: URL, config: JSON) -> String {
     return identityPrefix(identity)
 }
 
-package func discoverSongs(_ folder: URL, metadata: (JSON,String)? = nil, device: Bool = false) throws -> [DMLSong] {
+// E01 只按配置中的作者和原曲号认出固定歌。包身份仍由 packagePrefix 决定。
+func androidSongID(pack: String, author: JSON?, original: Int) -> String {
+    if case .string("Eden Project Team") = author, let row = AndroidNumbers.eden[original] {
+        return row.id
+    }
+    return "\(pack)-\(original)"
+}
+
+package func discoverSongs(_ folder: URL, metadata: (JSON,String)? = nil, device: Bool = false,
+                           invalidID: ((String) -> Void)? = nil) throws -> [DMLSong] {
     let (config, roots) = try sources(folder, config: metadata?.0, device: device)
     let prefix = metadata?.1 ?? packagePrefix(folder, config: config)
     let files = try existingFile(roots, "rom/mod_pv_db.txt")
@@ -160,7 +169,7 @@ package func discoverSongs(_ folder: URL, metadata: (JSON,String)? = nil, device
     for file in files {
         try checkPlain(file.path)
         let data = try Data(contentsOf: file)
-        let parsed = try parsePV(data, file.path)
+        let parsed = try parsePV(data, file.path, invalidID: invalidID)
         try require(seen.isDisjoint(with: parsed.songs.keys), "\(file.path): overlapping PV records in include paths")
         seen.formUnion(parsed.songs.keys)
         let hash = sha256(data)
@@ -172,7 +181,8 @@ package func discoverSongs(_ folder: URL, metadata: (JSON,String)? = nil, device
                 fragment.append(contentsOf: "\(pvName).\(row.key)=\(row.value)".utf8)
                 fragment.append(row.eol)
             }
-            result.append(DMLSong(pid: "\(prefix)-\(pv)", pv: pv, song: parsed.songs[pv]!,
+            let id = androidSongID(pack: prefix, author: config.get("author"), original: pv)
+            result.append(DMLSong(pid: id, pv: pv, song: parsed.songs[pv]!,
                                   config: config, roots: roots, sourceHash: hash, fragment: fragment, keys: uniqueKeys(pvRows)))
         }
     }

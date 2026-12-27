@@ -30,6 +30,8 @@ python -B tools/gate.py check index delta diff py doctor
 | `modkit` | 在 WSL2 编译并运行内核用例，逐项核对上游 239 条和新增用例，见[安装说明](docs/SETUP.md) |
 | `modkit-phone` | 交叉编译并在已授权测试机运行上游 238 条和新增用例，核验 1 GiB 文件摘要 |
 | `base` | 用四组真实镜像分别做两次原版底，核对资源数、号池、挂载表和精灵登记表 |
+| `ids` | 核对[身份](docs/formats/identity.md)固定向量、三步发号枚举、保留和回收、重导、超额和回滚 |
+| `eden` | 逐项比对本机 14 个 Eden 曲包的身份与号，独立复算 Doatz 七首歌的整曲修订 |
 | `kit` | 编译两端内核动态库，核对[三个导出函数](docs/formats/kernel.md)，用独立 C 程序对照命令行应答 |
 | `work` | 在已装调试包的测试机上，用自制库验 Binder、进程隔离、内存、取消、异常和锁屏 |
 | `native-build` | 用运行层 NDK 编译宿主库和独立的 arm64 测试程序 |

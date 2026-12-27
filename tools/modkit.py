@@ -13,6 +13,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     commands = cli.add_subparsers(dest="command", required=True)
     commands.add_parser("test", help="运行内核用例")
+    commands.add_parser("ids", help="核对身份固定向量、登记、回收和超额歌曲")
     commands.add_parser("base", help="从本体和已核对的全部 DLC 镜像生成原版底")
     build = commands.add_parser("build", help="编译命令行或动态库")
     build.add_argument("--library", action="store_true", help="编译内核 C 接口动态库")
@@ -22,8 +23,8 @@ def main():
     cfg = config.load()
     if args.command == "base":
         base.run(args)
-    elif args.command == "test":
-        modkit.test(cfg)
+    elif args.command in ("test", "ids"):
+        modkit.test(cfg, ids=args.command == "ids")
     else:
         print(modkit.build(cfg, args.android, args.release, "PJDKit" if args.library else "pjdmod"))
 

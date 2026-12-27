@@ -42,7 +42,8 @@ extension DeviceLibrary {
     }
 
     package func list() throws -> JSON {
-        let packs = try orderedPackages()
+        let plan = try AndroidSongPlan(base: base, previous: ledger(), packs: orderedPackages())
+        let packs = plan.packs
         let selected = try selections(packs)
         let previous = try Self.layerRecords(root)
         let empty = try fingerprint(.array([]))
@@ -51,6 +52,7 @@ extension DeviceLibrary {
         }
         let error = root.appendingPathComponent("boot-error.txt")
         return try ["packs": .array(packs), "pending": .bool(pending), "pv": backgrounds(packs, selected.scenes),
+                    "deferred": .strings(plan.numbers.deferred), "shortage": .int(plan.numbers.shortage),
                     "bootError": exists(error) ? .string(String(contentsOf: error, encoding: .utf8)) : .null]
     }
 
@@ -97,8 +99,10 @@ extension DeviceLibrary {
     }
 
     public func apply(mounted: [String]) throws {
-        let packs = try orderedPackages()
-        try requireCostumes(packs)
+        let requested = try orderedPackages()
+        try requireCostumes(requested)
+        let plan = try AndroidSongPlan(base: base, previous: ledger(), packs: requested)
+        let packs = plan.packs
         let selected = try selections(packs)
         let previous = try Self.layerRecords(root)
         let layers = root.appendingPathComponent("Layers")
@@ -148,6 +152,7 @@ extension DeviceLibrary {
                 done += 1
             }
             try AndroidWork.step("应用", done, total, written)
+            try plan.ledger.save(to: &update)
             if current.truth { try update.save(current, as: "current") } else { try update.remove("current") }
             for name in names where !keep.contains(name) { try update.remove("Layers/" + name) }
             try update.remove("boot-error.txt")
@@ -181,13 +186,21 @@ extension DeviceLibrary {
     private func sceneSelection(_ packs: [JSON], songs: [JSON]) throws -> (SceneLayerPlan, [JSON]) {
         typealias Pack = (id: String, title: String, part: JSON)
         var shared = [Pack](), tracks = [Pack](), parts = [String: JSON]()
+        let selected = Set(try songs.map { try $0["id"].text })
         for pack in packs where try pack["enabled"].boolean {
             guard let part = pack.get("parts")?.get("scenes") else { continue }
             let id = try pack["id"].text
             let file = root.appendingPathComponent("ready/scenes/\(id)/part.json")
             guard exists(file) else { continue }
             let entry: Pack = try (id, displayName(pack), JSON.read(file.path))
-            if try entry.part["songs"].truth { tracks.append(entry) } else { shared.append(entry) }
+            let rows = try entry.part["songs"].pairs
+            if rows.isEmpty {
+                shared.append(entry)
+            } else {
+                let active = rows.filter { selected.contains($0.0) }
+                if active.isEmpty { continue }
+                tracks.append(try (id, entry.title, entry.part.merging(["songs": .object(active)])))
+            }
             parts[id] = ["id": .string(id), "part": part]
         }
         let ordered = shared + tracks.sorted { $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }
@@ -273,9 +286,8 @@ extension DeviceLibrary {
         return try exists(path) ? JSON.read(path.path).get("order")?.strings ?? [] : []
     }
 
-    func ledger() throws -> [JSON] {
-        let path = root.appendingPathComponent("ledger.json")
-        return try exists(path) ? JSON.read(path.path)["songs"].items : base.doc["ledger"].items
+    func ledger() throws -> AndroidLedger {
+        try AndroidLedger.load(root, initial: base.doc["ledger"].items)
     }
 
     func temporary() throws -> URL {

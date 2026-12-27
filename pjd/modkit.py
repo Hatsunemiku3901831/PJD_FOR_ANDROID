@@ -15,7 +15,20 @@ ANDROID = "aarch64-unknown-linux-android31"
 # 取自 PJDIOS 的 248 条 @Test，去掉收件箱 5 条、苹果编解码 3 条、外部 Python 探针 1 条。
 PORTABLE = Path(__file__).resolve().parents[1] / "tests/modkit-portable.txt"
 REPO_TEST = "MergeTests/shortLyricsDoNotDisableHostFeatures"
+IDENTITIES = {
+    "AndroidIdentityTests/rawNames", "AndroidIdentityTests/unnamedFolders", "AndroidIdentityTests/configBoundaries",
+    "AndroidIdentityTests/endToEnd", "AndroidIdentityTests/exactAuthorAndOriginal",
+    "AndroidIdentityTests/mixedNumbers", "AndroidIdentityTests/ledgerAlone",
+    "AndroidIdentityTests/reassignedScore", "AndroidIdentityTests/overflowWaits",
+    "AndroidIdentityTests/assignmentRoutes", "AndroidIdentityTests/deferredScene",
+    "AndroidNumberTests/reclaimPriority", "AndroidNumberTests/invalidOriginals",
+    "AndroidNumberTests/reservedAndOverflow", "AndroidNumberTests/ageAfterReassignment",
+    "AndroidNumberTests/costumePools", "AndroidNumberLedgerTests/invalidRecords",
+    "AndroidNumberLedgerTests/damagedFileSurvives", "AndroidNumberLedgerTests/legacyAndRollback",
+    "AndroidNumberModelTests/threeSteps",
+}
 EXTRA = {
+    *IDENTITIES, "AndroidEdenTests/sourceIdentity",
     "DigestTests/nistSHA256", "DigestTests/fragmentedSHA256",
     "AndroidCodePageTests/cp932", "AndroidCodePageTests/gbk",
     "AndroidArchiveTests/unicodePaths", "AndroidArchiveTests/utf8Flag", "AndroidArchiveTests/bzip2",
@@ -34,14 +47,21 @@ EXTRA = {
 }
 
 
-def test(cfg):
+def test(cfg, *, ids=False):
     subprocess.run([sys.executable, "-B", "tools/make_codepages.py", "--check"], cwd=cfg.root, timeout=8, check=True)
     out = cfg.build / "modkit"
     out.mkdir(parents=True, exist_ok=True)
     directory = subprocess.check_output(wsl_command(cfg.tools, "wslpath", "-a", out.as_posix()),
                                         timeout=5).decode().strip()
-    swift(cfg, "test", "--parallel", "--xunit-output", f"{directory}/results.xml")
-    check_portable(out / "results-swift-testing.xml", android=False)
+    label = "ids" if ids else "results"
+    options = ("--filter", "Android(Identity|Number.*)Tests") if ids else ()
+    swift(cfg, "test", "--parallel", *options, "--xunit-output", f"{directory}/{label}.xml", ids=ids)
+    report = out / f"{label}-swift-testing.xml"
+    if ids:
+        check_report(report, len(IDENTITIES), required=IDENTITIES)
+        print(f"通过身份、发号和登记用例 {len(IDENTITIES)} 条，含 664 组三步操作")
+    else:
+        check_portable(report, android=False)
 
 
 def check_portable(path, *, android):
@@ -90,7 +110,7 @@ def build(cfg, android, release, product="pjdmod"):
     return out
 
 
-def swift(cfg, action, *args, android=False, capture=False, fixture=None):
+def swift(cfg, action, *args, android=False, capture=False, fixture=None, eden=None, ids=False):
     # 每份副本独占一套 Linux 文件系统中的构建缓存。路径作为独立参数传入。
     workspace = hashlib.sha256(str(cfg.root).encode()).hexdigest()[:16]
     ndk = cfg.tools["ndkSwift"]
@@ -103,7 +123,8 @@ def swift(cfg, action, *args, android=False, capture=False, fixture=None):
         action=$4
         cxx=$5
         if [ -n "$6" ]; then export PJD_WORK_FIXTURE_OUT="$6"; fi
-        shift 6
+        if [ -n "$7" ]; then export PJD_EDEN_CASE="$7"; fi
+        shift 7
         if [ -n "$cxx" ]; then
             mkdir -p "$scratch/link"
             cp "$cxx/libc++.a" "$scratch/link/libc++.so"
@@ -116,11 +137,15 @@ def swift(cfg, action, *args, android=False, capture=False, fixture=None):
     # 真实镜像门编译优化版，电脑单测编译调试版。分开目录，两个门可同时工作。
     linux = "/linux-release" if "release" in args else "/linux"
     name = workspace + ("/android-tests" if tests else "/android" if android else linux)
+    if eden:
+        name += "-eden"
+    if ids:
+        name += "-ids"
     if "PJDKit" in args:
         name += "-kit" + ("-release" if android and "release" in args else "")
     sdk = ("--swift-sdk", ANDROID, "-Xlinker", "-z", "-Xlinker", "common-page-size=16384") if android else ()
     command = wsl_command(cfg.tools, "sh", "-c", script, "swift", cfg.executable("swift").parent,
-                          ndk.parent.parent, name, action, cxx if android and not tests else "", fixture or "",
+                          ndk.parent.parent, name, action, cxx if android and not tests else "", fixture or "", eden or "",
                           *sdk, *args)
     result = subprocess.run(command, cwd=cfg.root, check=True, timeout=290,
                             stdout=subprocess.PIPE if capture else None)

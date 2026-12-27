@@ -68,16 +68,10 @@ extension DeviceLibrary {
         let previous = batch.ledger, all = batch.packs
         let old = try all.first { try $0["id"].text == pack.id }
         let others = try all.filter { try $0["id"].text != pack.id }
-        let request: [JSON] = songs.map { ["id": .string($0.id), "original": .int($0.original)] }
         if !songs.isEmpty { progress("检查", 0, songs.count, written) }
-        let plan = try base.allocate(ledger: previous, songs: request)
-        let slots = try Dictionary(uniqueKeysWithValues: plan["songs"].items.map { (try $0["id"].text, try $0["slot"]) })
-        var revisions = [String:String]()
-        for other in others {
-            for song in try other["songs"].items where try song["status"].text == "ok" {
-                revisions[try song["revision"].text] = try "\(song["id"].text)/pv-\(song["original"].integer)"
-            }
-        }
+        let occupied = Set(try base.doc["occupied"].items.map { try $0.integer })
+        // 单曲试合并只需要一个本体没用的号。排除坏歌后才在整库中发号。
+        let trialSlot = AndroidNumbers.songOrder(occupied: occupied).first
         if !songs.isEmpty { progress("检查", songs.count, songs.count, written) }
         var parts = [(String, JSON)](), costumes: JSON?
         if let files = pack.files, files.costumes || songs.isEmpty {
@@ -97,7 +91,8 @@ extension DeviceLibrary {
         for (index, song) in songs.enumerated() {
             progress("转制", index, songs.count, written)
             try require(!cancelled(), "已取消")
-            let row: JSON = ["id": .string(song.id), "original": .int(song.original), "slot": slots[song.id]!,
+            guard let number = AndroidNumbers.fixed[song.id] ?? trialSlot else { throw ModKitError(AndroidNumbers.song.full) }
+            let row: JSON = ["id": .string(song.id), "original": .int(song.original), "slot": .int(number),
                              "title": .string(song.fields["song_name"] ?? "")]
             do {
                 let entry: JSON
@@ -114,20 +109,30 @@ extension DeviceLibrary {
                     throw error
                 }
                 written += try conversionBytes(song.id, work: work)
-                let revision = try entry["revision"].text
-                if let other = revisions[revision] { throw ModKitError("\(song.id) 与 \(other) 的谱面完全重复") }
+                if let fixed = AndroidNumbers.eden[song.original], fixed.id == song.id,
+                   try entry["lock"].text != fixed.lock {
+                    pack.notes.append(.string("\(song.id) 内容与固定表的 lock 不同，沿用固定曲号和成绩身份"))
+                }
                 progress("试合并", index, songs.count, written)
                 try require(!cancelled(), "已取消")
                 try trial([entry], work: work, sources: [song.id:work], written: &written)
-                revisions[revision] = "\(song.id)/pv-\(song.original)"
                 sources[song.id] = work
                 pack.rows.append(entry)
             } catch {
                 try AndroidWork.propagate(error)
-                pack.rows.append(try row.merging(["status": .string("rejected"), "reason": .string(importReason(error))]))
+                pack.rows.append(try row.merging(["status": .string("rejected"), "slot": .null,
+                                                  "reason": .string(importReason(error))]))
             }
         }
         try require(!cancelled(), "已取消")
+        // 库里只存转制结果。临时试合并号不写入包，之后列表与应用都用登记重新计算。
+        let stored = try pack.rows.map { row in try JSON.object(row.pairs.filter { $0.0 != "slot" }) }
+        let incoming = try pack.report.merging(["enabled": .bool(true)])
+        var candidates = others + [incoming]
+        try candidates.sort { try $0["id"].text.utf8.lexicographicallyPrecedes($1["id"].text.utf8) }
+        let plan = try AndroidSongPlan(base: base, previous: previous, packs: candidates)
+        let selected = try plan.packs.first { try $0["id"].text == pack.id }!
+        pack.rows = try selected["songs"].items
         if let files = pack.files, !pack.prepared.isEmpty {
             let scenes = try pack.sceneSongs(files)
             if scenes.contains(where: \.isScene) {
@@ -144,16 +149,13 @@ extension DeviceLibrary {
             progress("试合并", songs.count, songs.count, written)
             try require(!cancelled(), "已取消")
             let prepared = batch.sources.merging(sources) { _, new in new }
-            try trial(enabledSongs(others) + pack.rows, work: work, sources: prepared, written: &written)
+            try trial(enabledSongs(plan.packs), work: work, sources: prepared, written: &written)
         }
         try require(!cancelled(), "已取消")
-        let accepted = try pack.rows.filter { try $0["status"].text == "ok" }
-        let retained = try previous.filter { try sources[$0["id"].text] == nil }
-        let ledger: JSON = try ["format": .string("pjdios-device-ledger/1"), "songs": ledgerRows(retained + accepted)]
         var doc = try pack.report.merging(["format": .string("pjdios-device-pack/1"), "source": origin,
-                                           "kit": base.doc["kit"], "imported": .string(imported)])
+                                           "songs": .array(stored), "kit": base.doc["kit"], "imported": .string(imported)])
         if !parts.isEmpty { doc = try doc.merging(["parts": .object(parts)]) }
-        try batch.stage(doc, old: old, ledger: ledger, costumes: costumes, work: work, sources: sources)
+        try batch.stage(doc, old: old, ledger: plan.ledger, costumes: costumes, work: work, sources: sources)
         let count = pack.rows.count + pack.costumes.count + pack.items.count + pack.resources.count
             + pack.scenes.reduce(0) { $0 + $1.1 }
         progress("入库", count, count, written)
@@ -275,10 +277,9 @@ extension DeviceLibrary {
         return (parts, costumes)
     }
 
-    func store(_ doc: JSON, replacing old: JSON?, ledger: JSON, costumes: JSON?, work: URL,
+    func store(_ doc: JSON, replacing old: JSON?, costumes: JSON?, work: URL,
                update: inout DeviceUpdate) throws {
         let id = try doc["id"].text
-        try update.save(ledger, as: "ledger.json")
         if let costumes { try update.save(costumes, as: "costumes.json") }
         if let old { try update.removePack(old) }
         let directory = work.appendingPathComponent("pack")
@@ -420,7 +421,13 @@ private struct DevicePackage {
             if try existingFile(roots, "rom/mod_pv_db.txt").isEmpty {
                 songs = []
             } else {
-                let tracks = try discoverSongs(folder, metadata: (fields,id), device: true)
+                var bad = [JSON]()
+                let tracks = try discoverSongs(folder, metadata: (fields,id), device: true) { value in
+                    bad.append(["original": Int(value).map(JSON.int) ?? .string(value),
+                                "status": .string("rejected"), "reason": .string("曲号 \(value) 用不了")])
+                }
+                rows += bad
+                inspected = true
                 try require(!tracks.isEmpty, "歌曲包没有可导入的歌曲")
                 songs = tracks.map { DeviceTrack(id: $0.pid, original: $0.pv, fields: $0.song, source: .dml($0)) }
             }

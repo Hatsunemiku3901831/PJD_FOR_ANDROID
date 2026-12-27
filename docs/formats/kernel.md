@@ -34,8 +34,8 @@
 
 | 操作 | 另传什么 | 成功结果 |
 | --- | --- | --- |
-| `device-list` | 无 | `packs` 按当前次序列出包，含 `id` 和 `enabled`。`pending` 表示有变更待应用。`pv` 是歌曲身份到背景状态的表，`bootError` 是启动错误文字或 null |
-| `device-import` | `source` 文件夹或包路径，`available` 可用字节数，`media` 媒体目录，`imported` 导入时间字符串 | `source` 是来源名，整份拒收时 `rejected` 为原因，其余为 null。`packs` 逐包列出 `result` 及各项报告 |
+| `device-list` | 无 | `packs` 按当前次序列出包，含 `id` 和 `enabled`。`pending` 表示有变更待应用。`pv` 是歌曲身份到背景状态的表，`bootError` 是启动错误文字或 null。`shortage` 为差的普通曲号数，`deferred` 列出待用歌曲身份 |
+| `device-import` | `source` 文件夹或包路径，`available` 可用字节数，`media` 媒体目录，`imported` 导入时间字符串 | `source` 是来源名，整份拒收时 `rejected` 为原因，其余为 null。`packs` 逐包列出 `result` 及各项报告。待分号的歌 `status` 为 `deferred`，`slot` 为空，原因见 `reason`。重新分配曲号时有 `notice` |
 | `device-enable` | `id` 包身份 | 空对象 |
 | `device-disable` | `id` 包身份 | 空对象 |
 | `device-delete` | `id` 包身份 | 空对象 |
@@ -53,7 +53,7 @@
 | `device-inspect` | `files` 文件路径数组 | `files` 同次序列出每份的 `kind`、表行或归档成员和校验记录 |
 | `device-chart` | `source` 谱面路径，`movie` 是否影片，`out` 输出文件 | 空对象 |
 | `device-base` | `images` 镜像目录，`profile` 版本目录，`selected` DLC 编号字符串数组，`kit` 内核版本，`out` 根目录 | `key` 成品子目录名 |
-| `device-allocate` | `base`、`ledger` 已发号数组，`songs` 含 `id`、`original` 的歌曲数组 | `songs` 含分配的 `slot`，`ledger` 返回新账本 |
+| `device-allocate` | `base`、`ledger` 已发号数组，`songs` 含已识别的 `id`、`original`、可选的包身份 `pack` | `songs` 含分配的 `slot`，`ledger` 按发号先后返回两列，`shortage`、`deferred` 同列表，`invalid`、`notices` 按歌曲身份给原因和提示 |
 | `device-convert` | `pending` 待转制条目，`songs` 已发号条目，`scratch`、`media`、`movies` 目录 | `choices`、`bindings`、`labels`，交给合并 |
 | `device-compose` | `base`、`scratch`、`out` 和上行三个结果字段 | `sha256` 合并结果摘要 |
 | `device-movie` | `source`、`out` 影片文件 | `codec`、`width`、`height`、`frames`、`milliseconds` |

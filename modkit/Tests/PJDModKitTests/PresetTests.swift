@@ -100,9 +100,12 @@ struct PresetTests {
         }
         let plan = try songPlan([], previous: [], preset: "eden144", occupied: [], artSpace: 500).plan
         #expect(try plan["parent"].text == edenManifest)
-        try expectRejection("身份冲突") {
-            _ = try songPlan([(edenPacks[0]["id"].text, .null)], previous: [], preset: "eden144", occupied: [], artSpace: 500)
-        }
+        // E01 在普通曲包中认出固定身份时沿用固定号。
+        let fixed = edenPacks[0], id = try fixed["id"].text
+        let original = try #require(Int(id.split(separator: "-").last!))
+        let input: JSON = ["label": .string("fixture"), "pv": .int(original), "song": [:]]
+        let songs = try songPlan([(id, input)], previous: [], preset: "eden144", occupied: [], artSpace: 500).plan["songs"].items
+        #expect(try songs.first?["slot"].integer == fixed["slot"].integer)
     }
 
     @Test func unchosenSourcesIrrelevantAndUnselectedFilesRejected() throws {

@@ -20,7 +20,7 @@ package struct AndroidFacts {
     }
 }
 
-private func officialIDs(_ pool: JSON) throws -> Set<Int> {
+func officialIDs(_ pool: JSON) throws -> Set<Int> {
     var result = Set(try pool["reserved"].items.map { try $0.integer })
     for range in try pool["occupied"].items {
         let ends = try range.items.map { try $0.integer }
