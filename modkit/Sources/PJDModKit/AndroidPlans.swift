@@ -15,6 +15,7 @@ package struct AndroidPlans {
 
     private var rows: [Plan]
     private var active: Int
+    let source: JSON?
 
     var current: String { rows[active].name }
     var order: [String] { rows[active].order }
@@ -23,6 +24,7 @@ package struct AndroidPlans {
     var doc: JSON { ["format": .string("pjdfa-plans/1"), "current": .string(current), "plans": plans] }
 
     init(_ input: JSON?, ids: [String]) throws {
+        source = input
         let doc: JSON = input ?? ["disabled": .strings([])]
         let all = Set(ids)
         switch try doc.get("format")?.text {

@@ -12,6 +12,8 @@ public struct DeviceLibrary {
 
 extension DeviceLibrary {
     public init(mods: URL, base: URL) throws {
+        try AndroidDisk.ready(mods)
+        _ = try AndroidDisk.library(mods)
         let tables = try DeviceBase(base)
         #if DEBUG
         if let fixture = try androidWorkFixture(tables) {
@@ -23,6 +25,8 @@ extension DeviceLibrary {
     }
 
     public static func removeUnusedLayers(mods: URL, mounted: [String]) throws {
+        try AndroidDisk.ready(mods)
+        _ = try AndroidDisk.library(mods)
         let applied = mods.appendingPathComponent("applied")
         guard !exists(mods.appendingPathComponent("boot-error.txt")), exists(applied) else { return }
         let file = mods.appendingPathComponent("current")
@@ -66,15 +70,17 @@ extension DeviceLibrary {
     func plans() throws -> AndroidPlans {
         let path = root.appendingPathComponent("mods.json")
         let folder = root.appendingPathComponent("Packs")
-        let ids = try exists(folder) ? FileManager.default.contentsOfDirectory(atPath: folder.path) : []
+        try AndroidDisk.ready(root)
+        let ids = try AndroidDisk.library(root) ?? (exists(folder) ? FileManager.default.contentsOfDirectory(atPath: folder.path) : [])
         return try AndroidPlans(exists(path) ? JSON.read(path.path) : nil,
                                 ids: ids.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) })
     }
 
     package func editPlans(_ change: (inout AndroidPlans) throws -> Void) throws {
+        _ = try ledger()
         var state = try plans()
         try change(&state)
-        try edit { try $0.save(state.doc, as: "mods.json") }
+        try edit { try $0.save(state) }
     }
 
     public func setEnabled(_ id: String, enabled: Bool) throws {
@@ -87,12 +93,13 @@ extension DeviceLibrary {
     }
 
     public func delete(_ id: String) throws {
+        _ = try ledger()
         var state = try plans()
         try require(state.order.contains(id), "库里没有这个包")
         state.remove(id)
         try edit { update in
             try update.remove("Packs/" + id)
-            try update.save(state.doc, as: "mods.json")
+            try update.save(state)
         }
     }
 
@@ -102,20 +109,22 @@ extension DeviceLibrary {
 
     @discardableResult
     public func apply(mounted: [String]) throws -> String {
-        let preview = try AndroidPreview(self)
+        try apply(mounted: mounted, preview: AndroidPreview(self))
+    }
+
+    func apply(mounted: [String], preview: AndroidPreview) throws -> String {
         let sources = try preview.sources()
         let applied = root.appendingPathComponent("applied")
         let names = try exists(applied) ? FileManager.default.contentsOfDirectory(atPath: applied.path) : []
         let next = String((names.compactMap(Int.init).max() ?? 0) + 1)
         let result = "applied/\(next)/result.json"
         try edit { update in
-            let cache = try preview.materialize(sources, update: &update)
+            let cache = try preview.materialize(sources, mounted: mounted, update: &update)
             let packs = try preview.rows(in: cache)
             let out = update.work.appendingPathComponent("result")
             let pv = try cache.assemble(packs, sources: sources, preview: preview, out: out)
             try AndroidWork.check()
             try update.move(out, to: "applied/" + next)
-            try preview.plan.ledger.save(to: &update)
             let messages = try JSON.object(packs.compactMap { pack -> (String, JSON)? in
                 guard let notes = pack.get("notes") else { return nil }
                 return (try pack["id"].text, notes)
@@ -124,6 +133,7 @@ extension DeviceLibrary {
                                  "messages": messages, "pv": pv]
             try AndroidWork.check()
             try update.save(current, as: "current")
+            try preview.plan.ledger.save(to: &update)
             for name in names where !mounted.contains(name) { try update.remove("applied/" + name) }
             try update.remove("boot-error.txt")
         }
@@ -202,9 +212,14 @@ extension DeviceLibrary {
         var update = try DeviceUpdate(root: root, work: temporary())
         defer { try? FileManager.default.removeItem(at: update.work) }
         do {
-            try body(&update)
+            try DeviceUpdate.$draft.withValue(update.folder) {
+                try body(&update)
+            }
+            try update.publish()
         } catch {
-            try update.undo()
+            if !update.committed {
+                for item in update.unpublished { try FileManager.default.removeItem(at: item) }
+            }
             throw error
         }
     }
@@ -232,39 +247,41 @@ func exists(_ file: URL) -> Bool {
     FileManager.default.fileExists(atPath: file.path)
 }
 
-// Keep replaced entries in the operation's temporary directory until all renames succeed.
+// 只在暂存区准备文件。生效点和重开后的落位共用 AndroidDisk。
 struct DeviceUpdate {
     let root: URL, work: URL
     var changes = [(URL,URL)]()
+    var unpublished = [URL]()
+    var committed = false
+    var plans: AndroidPlans?
 
     mutating func save(_ doc: JSON, as name: String) throws {
-        let staged = work.appendingPathComponent("new/" + name)
+        let staged = folder.appendingPathComponent("data/" + name)
         try doc.save(staged.path)
-        let destination = root.appendingPathComponent(name)
-        if exists(destination) {
-            let previous = work.appendingPathComponent(UUID().uuidString)
-            // 安卓测试目录不能给旧的 JSON 建硬链接。先复制清单，替换和回滚次序不变。
-            try FileManager.default.copyItem(at: destination, to: previous)
-            try replace(staged, destination)
-            changes.append((previous, destination))
-        } else {
-            try move(staged, to: name)
-        }
+        changes.append((root.appendingPathComponent(name), staged))
     }
 
-    mutating func move(_ item: URL, to name: String) throws {
-        let target = root.appendingPathComponent(name)
+    @discardableResult
+    mutating func move(_ item: URL, to name: String) throws -> URL {
+        // 新结果只用未占用的编号。改名前落盘，current 提交以前仍可取消。
+        if name.hasPrefix("applied/") {
+            let target = root.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try AndroidDisk.flush(item)
+            try AndroidDisk.replace(item, target)
+            unpublished.append(target)
+            return target
+        }
+        let target = folder.appendingPathComponent("data/" + name)
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: item, to: target)
-        changes.append((target, item))
+        changes.append((root.appendingPathComponent(name), target))
+        return target
     }
 
     mutating func remove(_ name: String) throws {
         let item = root.appendingPathComponent(name)
-        if !exists(item) { return }
-        let previous = work.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.moveItem(at: item, to: previous)
-        changes.append((previous, item))
+        if exists(item) { changes.append((item, work)) }
     }
 
     mutating func removePack(_ pack: JSON) throws {
@@ -276,15 +293,5 @@ struct DeviceUpdate {
         try remove("ready/resources/" + id)
         try remove("ready/scenes/" + id)
         try remove("Packs/" + id)
-    }
-
-    func undo() throws {
-        for (source, target) in changes.reversed() { try replace(source, target) }
-    }
-
-    private func replace(_ source: URL, _ target: URL) throws {
-        if rename(source.path, target.path) != 0 {
-            throw AndroidWork.fileError(target.path, errno)
-        }
     }
 }

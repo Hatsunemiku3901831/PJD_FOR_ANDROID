@@ -3,13 +3,15 @@ import Foundation
 // U11。写入本次事务的暂存区，所有相对路径均按发布后的 applied/<序号>/ 计算。
 struct AndroidResult {
     private static let tables = ["tables/roster.tsv", "tables/names.tsv", "tables/font.tsv"]
+    private let cache: URL?
     private let root: URL, out: URL, base: String, packs: [String]
     // 运行层按 UTF-8 字节区分路径，不能用 Swift 字符串的等价归一化合并两个名字。
     private var rows = [Data: (owner: String, line: String)]()
     private var directories = [Data: String]()
     private var sizes = [Data: (String, Int)]()
 
-    init(root: URL, out: URL, base: String, packs: [String]) throws {
+    init(root: URL, out: URL, base: String, packs: [String], cache: URL? = nil) throws {
+        self.cache = cache
         self.root = root.standardizedFileURL
         self.out = out
         self.base = base
@@ -89,11 +91,17 @@ struct AndroidResult {
     private func stored(_ file: URL) throws -> String? {
         let path = file.standardizedFileURL.path, prefix = root.path + "/"
         guard path.utf8.starts(with: prefix.utf8) else { return nil }
-        let relative = String(path.dropFirst(prefix.count))
-        guard relative.hasPrefix("files/") || relative.hasPrefix("cache/") else { return nil }
-        try require(path.utf8.count <= 1023, "库文件路径太长 \(relative)")
+        let actual = String(path.dropFirst(prefix.count))
+        let relative: String
+        if let cache, path.utf8.starts(with: (cache.path + "/").utf8) {
+            relative = "cache/" + cache.lastPathComponent + String(path.dropFirst(cache.path.count))
+        } else {
+            guard actual.hasPrefix("files/") || actual.hasPrefix("cache/") else { return nil }
+            relative = actual
+        }
+        try require(prefix.utf8.count + relative.utf8.count <= 1023, "库文件路径太长 \(relative)")
         try Self.checkPath(relative)
-        _ = try checkedFile(root.path, relative)
+        _ = try checkedFile(root.path, actual)
         return "../../" + relative
     }
 

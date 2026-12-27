@@ -35,6 +35,7 @@ python -B tools/gate.py check index delta diff py doctor
 | `ids` | 核对[身份](docs/formats/identity.md)固定向量、三步发号枚举、保留和回收、重导、超额和回滚 |
 | `library` | 按[库的固定期望](tests/LibraryCases.tsv)分片核对收包、次序、同号和应用等行为。可用 `python -B -m pjd.library intake` 单跑收包 |
 | `update` | 按[更新期望](tests/UpdateCases.tsv)核对三类文件连续更新的 819 组、重导和旧成绩登记。可用 `python -B -m pjd.update tables` 单跑歌曲表 |
+| `cuts` | 用自制库逐次中断写盘，重开核对库、登记和应用结果，检查损坏提示与清理 |
 | `eden` | 逐项比对本机 14 个 Eden 曲包的身份与号，独立复算 Doatz 七首歌的整曲修订 |
 | `kit` | 编译两端内核动态库，核对[三个导出函数](docs/formats/kernel.md)，用独立 C 程序对照命令行应答 |
 | `work` | 在已装调试包的测试机上，用自制库验 Binder、进程隔离、内存、取消、异常和锁屏 |

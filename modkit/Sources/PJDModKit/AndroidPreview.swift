@@ -7,13 +7,17 @@ struct AndroidPreview {
     let plans: AndroidPlans
     let selection: AndroidSelection
 
-    init(_ library: DeviceLibrary) throws {
+    init(_ library: DeviceLibrary, unavailable: Set<String> = []) throws {
         self.library = library
         let current = library.root.appendingPathComponent("current")
         let failed = library.root.appendingPathComponent("boot-error.txt")
-        prior = try !exists(failed) && exists(current) ? JSON.read(current.path) : nil
+        prior = !exists(failed) && exists(current) ? try? JSON.read(current.path) : nil
         let base = library.base
-        plans = try library.plans()
+        var state = try library.plans()
+        if !unavailable.isEmpty {
+            try state.set(disabled: state.disabled.union(unavailable), order: state.order)
+        }
+        plans = state
         plan = try AndroidSongPlan(base: base, previous: library.ledger(), packs: library.orderedPackages(plans))
         selection = try AndroidSelection(plan, library: library)
         active = try selection.packs.filter { try $0["enabled"].boolean && $0.get("reason") == nil }
@@ -39,17 +43,32 @@ struct AndroidPreview {
         try AndroidSources(active, library: library)
     }
 
-    func materialize(_ sources: AndroidSources, update: inout DeviceUpdate) throws -> DeviceLibrary {
-        let store = library.root.appendingPathComponent("cache/" + key)
-        if !exists(store) {
+    func materialize(_ sources: AndroidSources, mounted: [String], update: inout DeviceUpdate) throws -> DeviceLibrary {
+        var store = library.root.appendingPathComponent("cache/" + key)
+        let damaged = try cacheDamaged()
+        if damaged { try require(mounted.isEmpty, "转换文件不完整，请退出游戏再重新应用") }
+        if !exists(store) || damaged {
             let work = update.work.appendingPathComponent("assembled")
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
             let generated = DeviceLibrary(root: work, base: library.base, catalog: library.catalog)
             try generated.convert(sources.packs, ledger: plan.ledger)
             try AndroidWork.check()
-            try update.move(work, to: "cache/" + key)
+            store = try update.move(work, to: "cache/" + key)
         }
         return DeviceLibrary(root: store, base: library.base, catalog: library.catalog)
+    }
+
+    // 上次结果直接引用转换缓存。缺件时在暂存重新生成，不在原目录边读边修。
+    private func cacheDamaged() throws -> Bool {
+        guard prior?.get("cache")?.pythonString == key,
+              let path = try? prior?["result"].text,
+              let doc = try? JSON.read(checkedFile(library.root.path, path)),
+              let files = try? doc["files"].pairs else { return false }
+        for (name, size) in files where name.hasPrefix("../../cache/\(key)/") {
+            let stored = try checkedFile(library.root.path, String(name.dropFirst(6)))
+            if try !validResultFile(stored, expected: size.integer) { return true }
+        }
+        return false
     }
 
     func rows(in cache: DeviceLibrary) throws -> [JSON] {

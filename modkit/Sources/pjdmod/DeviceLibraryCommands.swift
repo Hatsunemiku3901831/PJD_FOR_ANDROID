@@ -42,10 +42,19 @@ private func debugImport(_ request: JSON, trap: Bool) throws -> JSON {
     }
 }
 
-let debugCommands: [String: Operation] = [
-    "debug-wait": { try debugImport($0, trap: false) },
-    "debug-trap": { try debugImport($0, trap: true) },
-]
+let debugCommands: [String: Operation] = {
+    var commands: [String: Operation] = [
+        "debug-wait": { try debugImport($0, trap: false) },
+        "debug-trap": { try debugImport($0, trap: true) },
+    ]
+    #if PJD_CUTS
+    commands["debug-cut"] = { request in
+        try request.library.cutFixture(request.output, makeBase: request["makeBase"].boolean)
+        return [:]
+    }
+    #endif
+    return commands
+}()
 #else
 let debugCommands: [String: Operation] = [:]
 #endif
@@ -79,6 +88,11 @@ let libraryCommands: [String: Operation] = [
     "device-plan-switch": { request in
         try request.library.editPlans { try $0.select(request["name"].text) }
         return [:]
+    },
+    "device-open": { request in
+        try DeviceLibrary.open(mods: request.url("mods"), base: request.url("base"),
+                               mounted: request["mounted"].strings, busy: request["busy"].boolean,
+                               kit: androidVersion().map { String(cString: $0) })
     },
     "device-list": { try $0.library.list() },
     "device-order": { request in

@@ -28,7 +28,11 @@ package struct AndroidLedger {
     }
 
     package static func load(_ root: URL, initial: [JSON] = []) throws -> Self {
-        let path = root.appendingPathComponent("ledger.json")
+        var path = root.appendingPathComponent("ledger.json")
+        if let draft = DeviceUpdate.draft, draft.path.hasPrefix(root.path + "/tmp/"),
+           exists(draft.appendingPathComponent("data/ledger.json")) {
+            path = draft.appendingPathComponent("data/ledger.json")
+        }
         let doc: JSON
         do {
             doc = try JSON.read(path.path)

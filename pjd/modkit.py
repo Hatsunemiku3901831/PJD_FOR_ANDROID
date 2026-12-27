@@ -197,7 +197,7 @@ def build(cfg, android, release, product="pjdmod"):
     return out
 
 
-def swift(cfg, action, *args, android=False, capture=False, fixture=None, eden=None, ids=False, library=False):
+def swift(cfg, action, *args, android=False, capture=False, fixture=None, eden=None, ids=False, library=False, cuts=False):
     # 每份副本独占一套 Linux 文件系统中的构建缓存。路径作为独立参数传入。
     workspace = hashlib.sha256(str(cfg.root).encode()).hexdigest()[:16]
     ndk = cfg.tools["ndkSwift"]
@@ -230,6 +230,8 @@ def swift(cfg, action, *args, android=False, capture=False, fixture=None, eden=N
         name += "-ids"
     if library:
         name += "-library"
+    if cuts:
+        name += "-cuts"
     if "PJDKit" in args:
         name += "-kit" + ("-release" if android and "release" in args else "")
     sdk = ("--swift-sdk", ANDROID, "-Xlinker", "-z", "-Xlinker", "common-page-size=16384") if android else ()

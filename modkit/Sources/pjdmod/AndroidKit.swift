@@ -25,7 +25,7 @@ package func androidResponse(_ name: String, _ input: Data, work: AndroidWork = 
             }
         }
     } catch AndroidFailure.busy {
-        return failure("busy", "回调期间不能再次调用内核")
+        return failure("busy", "内核正在处理另一项请求")
     } catch AndroidFailure.space(let message) {
         return failure("space", message)
     } catch {

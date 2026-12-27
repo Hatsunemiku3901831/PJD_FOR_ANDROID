@@ -10,6 +10,7 @@ package func buildAndroidBase(images: URL, profile: URL, selected: [String], kit
     let mounts = try AndroidImages(images, manifest: profile.appendingPathComponent("images.tsv"), selected: selected)
     let key = try androidBaseKey(images: mounts.digest, kit: kit)
     let result: JSON = ["key": .string(key)]
+    try cleanStagedBases(out)
     let destination = out.appendingPathComponent(key)
     if exists(destination) {
         let current = try DeviceBase(destination)
@@ -22,15 +23,30 @@ package func buildAndroidBase(images: URL, profile: URL, selected: [String], kit
         return result
     }
     let rules = try JSON.read(profile.appendingPathComponent("modkit.json").path)
-    let staged = out.appendingPathComponent(".building-" + UUID().uuidString)
+    try publishBase(destination) { staged in try writeBase(staged, mounts, rules, profile, kit) }
+    return result
+}
+
+func cleanStagedBases(_ out: URL) throws {
+    let prefix = ".building-pjdfa-"
+    guard exists(out) else { return }
+    for name in try FileManager.default.contentsOfDirectory(atPath: out.path)
+        where name.hasPrefix(prefix) && UUID(uuidString: String(name.dropFirst(prefix.count))) != nil {
+        try FileManager.default.removeItem(at: out.appendingPathComponent(name))
+    }
+}
+
+func publishBase(_ destination: URL, write: (URL) throws -> Void) throws {
+    let out = destination.deletingLastPathComponent()
+    let staged = out.appendingPathComponent(".building-pjdfa-" + UUID().uuidString)
     let manager = FileManager.default
     try manager.createDirectory(at: staged, withIntermediateDirectories: true)
     defer { try? manager.removeItem(at: staged) }
-    try writeBase(staged, mounts, rules, profile, kit)
+    try write(staged)
     _ = try DeviceBase(staged)
     if AndroidWork.active { try AndroidWork.step("做底", 1, 1, deviceSize(staged, directory: true)) }
-    try manager.moveItem(at: staged, to: destination)
-    return result
+    try AndroidDisk.flush(staged)
+    try AndroidDisk.replace(staged, destination)
 }
 
 private func writeBase(_ folder: URL, _ mounts: AndroidImages, _ rules: JSON, _ profile: URL, _ kit: String) throws {

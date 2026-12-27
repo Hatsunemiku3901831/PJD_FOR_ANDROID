@@ -27,6 +27,14 @@ struct AndroidWorkFixtureTests {
             try FileManager.default.copyItem(at: fixture.root.appendingPathComponent("DeviceBase"),
                                              to: out.appendingPathComponent("base"))
             try FileManager.default.copyItem(at: folder, to: out.appendingPathComponent("Sample"))
+            #if PJD_CUTS
+            try DeviceMovieTests().vp9().write(to: out.appendingPathComponent("sample.usm"))
+            // GROUP-ENABLE。停用种子、单份完整版、整批两份。由 Python 设置同一身份并控制重开时机。
+            for (name, number, charts) in [("off", 42, [1]), ("only", 12, [1]), ("01", 40, [1, 2]), ("02", 41, [2])] {
+                let sample = try fixture.pack(name, charts: charts, first: number)
+                try FileManager.default.copyItem(at: sample, to: out.appendingPathComponent(name))
+            }
+            #endif
         }
     }
 }

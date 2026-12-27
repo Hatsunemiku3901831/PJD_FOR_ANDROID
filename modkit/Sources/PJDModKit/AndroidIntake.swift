@@ -106,7 +106,7 @@ struct AndroidIntake {
                 try update.save(doc, as: "Packs/\(id)/pack.json")
             }
             try plan.ledger.save(to: &update)
-            try update.save(plans.doc, as: "mods.json")
+            try update.save(plans)
         }
     }
 
@@ -114,8 +114,7 @@ struct AndroidIntake {
         for hash in Set(changes.values.flatMap(\.sources)).sorted() {
             guard let payload = storage.staged[hash] else { continue }
             let contents = "files/" + hash
-            try update.remove(contents)
-            try update.move(payload, to: contents)
+            try update.originals(payload, to: contents)
         }
     }
 
