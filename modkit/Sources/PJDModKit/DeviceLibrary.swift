@@ -119,8 +119,7 @@ extension DeviceLibrary {
         let next = String((names.compactMap(Int.init).max() ?? 0) + 1)
         let result = "applied/\(next)/result.json"
         try edit { update in
-            let cache = try preview.materialize(sources, mounted: mounted, update: &update)
-            let packs = try preview.rows(in: cache)
+            let (cache, packs) = try preview.materialize(sources, mounted: mounted, update: &update)
             let out = update.work.appendingPathComponent("result")
             let pv = try cache.assemble(packs, sources: sources, preview: preview, out: out)
             try AndroidWork.check()
@@ -143,9 +142,10 @@ extension DeviceLibrary {
     func orderedPackages(_ state: AndroidPlans? = nil) throws -> [JSON] {
         let state = try state ?? plans()
         var facts: DeviceFacts?
+        let installed = exists(root.appendingPathComponent("library.json"))
         return try state.order.map { id in
             let path = root.appendingPathComponent("Packs/\(id)/pack.json")
-            var pack = try JSON.read(path.path)
+            var pack = try installed ? installedRecord(id) : JSON.read(path.path)
             if !state.disabled.contains(id), let key = pack.get("base"), try key.text != catalog.manifest {
                 // 补删 DLC 后重新查询有效资源。旧包清单和原件保持不动。
                 let input = try AndroidPack(pack, library: self).input
@@ -211,17 +211,10 @@ extension DeviceLibrary {
         try AndroidWork.check()
         var update = try DeviceUpdate(root: root, work: temporary())
         defer { try? FileManager.default.removeItem(at: update.work) }
-        do {
-            try DeviceUpdate.$draft.withValue(update.folder) {
-                try body(&update)
-            }
-            try update.publish()
-        } catch {
-            if !update.committed {
-                for item in update.unpublished { try FileManager.default.removeItem(at: item) }
-            }
-            throw error
+        try DeviceUpdate.$draft.withValue(update.folder) {
+            try body(&update)
         }
+        try update.publish()
     }
 }
 
@@ -251,9 +244,8 @@ func exists(_ file: URL) -> Bool {
 struct DeviceUpdate {
     let root: URL, work: URL
     var changes = [(URL,URL)]()
-    var unpublished = [URL]()
-    var committed = false
     var plans: AndroidPlans?
+    var titles = [String: String]()
 
     mutating func save(_ doc: JSON, as name: String) throws {
         let staged = folder.appendingPathComponent("data/" + name)
@@ -263,15 +255,6 @@ struct DeviceUpdate {
 
     @discardableResult
     mutating func move(_ item: URL, to name: String) throws -> URL {
-        // 新结果只用未占用的编号。改名前落盘，current 提交以前仍可取消。
-        if name.hasPrefix("applied/") {
-            let target = root.appendingPathComponent(name)
-            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try AndroidDisk.flush(item)
-            try AndroidDisk.replace(item, target)
-            unpublished.append(target)
-            return target
-        }
         let target = folder.appendingPathComponent("data/" + name)
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: item, to: target)

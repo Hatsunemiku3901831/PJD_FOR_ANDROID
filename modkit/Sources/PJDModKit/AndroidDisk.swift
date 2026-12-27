@@ -56,6 +56,13 @@ enum AndroidDisk {
         return ids
     }
 
+    // 包记录丢失时还要点名。开关和排序只读原有名称表，不重读每个包。
+    static func titles(_ root: URL) throws -> [String: String] {
+        let path = root.appendingPathComponent("library.json")
+        guard exists(path), let names = try JSON.read(path.path).get("names") else { return [:] }
+        return try Dictionary(uniqueKeysWithValues: names.pairs.map { ($0.0, try $0.1.text) })
+    }
+
     static func ready(_ root: URL) throws {
         if exists(root.appendingPathComponent("publishing")) { throw AndroidFailure.busy }
     }
@@ -149,8 +156,10 @@ extension DeviceUpdate {
         if let plans {
             let ids = plans.order.sorted()
             let registered = writes.contains("ledger.json") || exists(root.appendingPathComponent("ledger.json"))
+            let known = try AndroidDisk.titles(root).merging(titles) { _, new in new }
+            let names = JSON.object(ids.compactMap { id in known[id].map { (id, .string($0)) } })
             let index: JSON = ["format": .string(AndroidDisk.format), "packs": .strings(ids),
-                               "registered": .bool(registered)]
+                               "registered": .bool(registered), "names": names]
             try index.save(data.appendingPathComponent("library.json").path)
             writes.append("library.json")
         }
@@ -169,7 +178,6 @@ extension DeviceUpdate {
         try AndroidDisk.ready(root)
         let marker = root.appendingPathComponent("publishing")
         if rename(folder.path, marker.path) != 0 { throw AndroidWork.fileError(marker.path, errno) }
-        committed = true
         try AndroidDisk.sync(root)
         try require(AndroidDisk.finish(root), "方案已经改变，本次操作未生效")
     }

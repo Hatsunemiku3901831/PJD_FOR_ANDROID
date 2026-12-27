@@ -2,7 +2,7 @@ import Foundation
 
 // U11。写入本次事务的暂存区，所有相对路径均按发布后的 applied/<序号>/ 计算。
 struct AndroidResult {
-    private static let tables = ["tables/roster.tsv", "tables/names.tsv", "tables/font.tsv"]
+    static let tables = ["tables/roster.tsv", "tables/names.tsv", "tables/font.tsv"]
     private let cache: URL?
     private let root: URL, out: URL, base: String, packs: [String]
     // 运行层按 UTF-8 字节区分路径，不能用 Swift 字符串的等价归一化合并两个名字。
@@ -117,5 +117,38 @@ struct AndroidResult {
         let target = out.appendingPathComponent(relative)
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: file, to: target)
+    }
+}
+
+extension AndroidResult {
+    // 表是游戏实际打开的路径。清单和表缺任意一边、长度不同，都不能据此清理。
+    static func checkMap(_ folder: URL, files: [Data: Int]) throws {
+        let path = try checkedFile(folder.path, "files.map")
+        let bytes = try Data(contentsOf: URL(fileURLWithPath: path))
+        try require(bytes.isEmpty || bytes.last == 10, "files.map 缺行尾")
+        var games = Set<Data>(), used = Set(tables.map { Data($0.utf8) })
+        used.insert(Data("files.map".utf8))
+        var previous = Data()
+        let rows = bytes.isEmpty ? [] : bytes.dropLast().split(separator: 10, omittingEmptySubsequences: false)
+        for (i, row) in rows.enumerated() {
+            let line = "files.map 第 \(i + 1) 行"
+            let fields = row.split(separator: 9, omittingEmptySubsequences: false)
+            guard fields.count == 3, let game = String(data: fields[0], encoding: .utf8),
+                  game.hasPrefix("/"), game.utf8.count <= 768, previous.lexicographicallyPrecedes(fields[0]),
+                  let target = String(data: fields[1], encoding: .utf8),
+                  target.hasPrefix("out/") || target.hasPrefix("../../files/") || target.hasPrefix("../../cache/"),
+                  let size = files[fields[1]], size >= 0, String(size).utf8.elementsEqual(fields[2]) else {
+                throw ModKitError(line)
+            }
+            try checkPath(String(game.dropFirst()))
+            try checkPath(target.hasPrefix("../../") ? String(target.dropFirst(6)) : target)
+            for slash in fields[0].indices where fields[0][slash] == 47 {
+                try require(!games.contains(fields[0].prefix(upTo: slash)), line)
+            }
+            games.insert(fields[0])
+            previous = fields[0]
+            used.insert(fields[1])
+        }
+        try require(used == Set(files.keys), "files.map 与清单不符")
     }
 }

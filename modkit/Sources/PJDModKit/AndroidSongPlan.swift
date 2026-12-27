@@ -3,7 +3,7 @@ import Foundation
 // T13–T16。只给这次有效的歌发号。包内的原号按数值排，先后次序不取决于包名字典或登记文件。
 extension AndroidLedger {
     mutating func numberSongs(_ candidates: [AndroidNumber], installed: Set<String>,
-                              occupied: Set<Int>, artSpace: Int) throws -> AndroidNumberResult {
+                              occupied: Set<Int>, artSpace: Int, recycle: Bool = true) throws -> AndroidNumberResult {
         var owners = Set<String>()
         let priority = candidates.compactMap { owners.insert($0.pack).inserted ? $0.pack : nil }
         let groups = Dictionary(grouping: candidates, by: \.pack)
@@ -11,7 +11,7 @@ extension AndroidLedger {
         let fixed = sorted.filter { AndroidNumbers.eden[$0.original]?.id == $0.id }.count
         let order = AndroidNumbers.songOrder(occupied: occupied)
         return try assign(.song, order: order, candidates: sorted, installed: installed,
-                          limit: max(0, artSpace - fixed))
+                          limit: max(0, artSpace - fixed), recycle: recycle)
     }
 }
 
@@ -21,7 +21,7 @@ struct AndroidSongPlan {
     let numbers: AndroidNumberResult
     let packs: [JSON]
 
-    init(base: DeviceBase, previous: AndroidLedger, packs: [JSON]) throws {
+    init(base: DeviceBase, previous: AndroidLedger, packs: [JSON], recycle: Bool = true) throws {
         var ledger = previous
         var candidates = [AndroidNumber](), installed = Set<String>()
         // S06、S08。按原号选完整的一首，再给入选者发号。不同的包可能有同一个 Eden 歌曲身份。
@@ -39,7 +39,7 @@ struct AndroidSongPlan {
         }
         let occupied = Set(try base.doc["occupied"].items.map { try $0.integer })
         let result = try ledger.numberSongs(candidates, installed: installed, occupied: occupied,
-                                            artSpace: base.doc["artSpace"].integer)
+                                            artSpace: base.doc["artSpace"].integer, recycle: recycle)
         self.ledger = ledger
         numbers = result
         self.packs = try packs.map { pack in

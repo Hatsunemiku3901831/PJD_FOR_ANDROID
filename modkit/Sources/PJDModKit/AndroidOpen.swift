@@ -23,52 +23,150 @@ extension DeviceLibrary {
         }
         try cleanStagedBases(base.files.deletingLastPathComponent().deletingLastPathComponent())
         let state = try plans()
-        var references = AndroidReferences(root: root)
-        var unavailable = Set<String>(), messages = [String]()
-        for id in state.order {
-            let path = root.appendingPathComponent("Packs/\(id)/pack.json")
-            let doc = try JSON.read(path.path)
-            do {
-                try references.keep(AndroidPack(doc, library: self))
-            } catch {
-                try AndroidWork.propagate(error)
-                unavailable.insert(id)
-                messages.append(try "《\(displayName(doc))》的文件不完整，请重新导入（\(importReason(error))）")
+        var references = AndroidReferences(root: root, ids: Set(state.order))
+        var current: AndroidCurrent?
+        do {
+            if exists(root.appendingPathComponent("current")) { current = try AndroidCurrent(self) }
+            let healthy = try references.inspect(self, state: state, applied: current?.packs ?? [])
+            if let count = current?.packs.count, healthy.count < count {
+                // 重选、转换与登记按同一次正常应用发布。仅排除上次生效的坏包，不读取新方案的选择。
+                let preview = try AndroidPreview(self, restoring: healthy)
+                _ = try apply(mounted: [], preview: preview)
+                if preview.plan.numbers.shortage > 0 {
+                    references.messages.append("曲号用完了，\(preview.plan.numbers.shortage) 首歌待用")
+                }
+                current = try AndroidCurrent(self)
             }
+            if let current { try references.keepResult(current) }
+        } catch {
+            try AndroidWork.propagate(error)
+            references.messages.append("\(AndroidDisk.result)（\(importReason(error))）")
+            return ["state": .string("base"), "result": .null, "messages": .strings(references.messages)]
         }
+        // 无法读全库中引用时不猜哪些文件还能删。失效包的剩余原件仍可供玩家重新导入。
+        if references.unavailable.isEmpty { try references.clean() }
+        return ["state": .string("ready"), "result": current.map { .string($0.result) } ?? .null,
+                "messages": .strings(references.messages), "unavailable": .strings(references.unavailable.sorted())]
+    }
 
-        let current = root.appendingPathComponent("current")
-        if exists(current), !unavailable.isSubset(of: state.disabled) {
-            // 只重做已生效的同一选择。未应用的排序和开关仍由玩家决定。
-            if let preview = try? AndroidPreview(self), !preview.pending {
-                let healthy = try AndroidPreview(self, unavailable: unavailable)
-                _ = try apply(mounted: [], preview: healthy)
-            }
+    // 清单已经给出身份。单个记录读不出时仍保留它在各方案的位置和开关，完整重导可直接替换。
+    func installedRecord(_ id: String) throws -> JSON {
+        let path = "Packs/\(id)/pack.json"
+        do {
+            let doc = try JSON.read(root.appendingPathComponent(path).path)
+            try checkPackRecord(doc, id: id, file: path)
+            return doc
+        } catch {
+            try AndroidWork.propagate(error)
+            let name = try AndroidDisk.titles(root)[id] ?? id
+            return ["id": .string(id), "name": .string(name), "songs": .array([]),
+                    "reason": .string("\(path) 读不出来，请重新导入")]
         }
-        var result = JSON.null
-        if exists(current) {
-            do {
-                let key = try androidBaseKey(images: base.doc["images"].text, kit: base.doc["kit"].text)
-                result = try references.keepResult(key)
-            } catch {
-                try AndroidWork.propagate(error)
-                messages.append("\(AndroidDisk.result)（\(importReason(error))）")
-                return ["state": .string("base"), "result": .null, "messages": .strings(messages)]
-            }
+    }
+}
+
+// 先核实游戏会读的路径表、三张表和转换件。原件由下面的包检查区分版本。
+private struct AndroidCurrent {
+    let result: String, key: String, packs: [JSON]
+    let originals: [Data: Int]
+
+    init(_ library: DeviceLibrary) throws {
+        let root = library.root
+        let current = try JSON.read(root.appendingPathComponent("current").path)
+        let result = try current["result"].text
+        let key = try current["cache"].text
+        self.result = result
+        self.key = key
+        try require(result.wholeMatch(of: #/applied/[0-9]+/result\.json/#) != nil &&
+                    key.wholeMatch(of: #/[0-9a-f]{64}/#) != nil, "current")
+        let file = root.appendingPathComponent(result)
+        let folder = file.deletingLastPathComponent()
+        let doc = try JSON.read(file.path)
+        let base = try androidBaseKey(images: library.base.doc["images"].text, kit: library.base.doc["kit"].text)
+        try require(doc["format"].text == "pjdfa-result/1" && doc["base"].text == base, result)
+        let ids = try doc["packs"].strings
+        try require(Set(ids).count == ids.count && doc["tables"].strings == AndroidResult.tables, result)
+        let files = try Dictionary(uniqueKeysWithValues: doc["files"].pairs.map { (Data($0.0.utf8), try $0.1.integer) })
+        if ids.isEmpty {
+            try require(doc["map"].matches(.null) && files == Dictionary(uniqueKeysWithValues:
+                AndroidResult.tables.map { (Data($0.utf8), 0) }), result)
+        } else {
+            try require(doc["map"].text == "files.map", result)
+            try AndroidResult.checkMap(folder, files: files)
         }
-        // 无法读全引用时不猜哪些文件还能删。失效包的剩余原件仍可供用户重新导入。
-        if unavailable.isEmpty { try references.clean() }
-        return ["state": .string("ready"), "result": result, "messages": .strings(messages),
-                "unavailable": .strings(unavailable.sorted())]
+        var raw = [Data: Int]()
+        for (bytes, size) in files {
+            let name = String(decoding: bytes, as: UTF8.self)
+            let path: String
+            if name.hasPrefix("../../files/") {
+                raw[Data(name.utf8.dropFirst(6))] = size
+                continue
+            } else if name.hasPrefix("../../") {
+                try require(name.hasPrefix("../../cache/\(key)/"), name)
+                path = try checkedFile(root.path, String(name.dropFirst(6)))
+            } else {
+                path = try checkedFile(folder.path, name)
+            }
+            try require(validResultFile(path, expected: size), name)
+        }
+        originals = raw
+        packs = try AndroidCache(root.appendingPathComponent("cache/" + key), ids: ids).packs
     }
 }
 
 private struct AndroidReferences {
     let root: URL
+    let ids: Set<String>
     var kept = Set<Data>()
     var cache = Set<String>()
+    var unavailable = Set<String>()
+    var messages = [String]()
 
-    mutating func keep(_ pack: AndroidPack) throws {
+    mutating func inspect(_ library: DeviceLibrary, state: AndroidPlans, applied: [JSON]) throws -> [JSON] {
+        let selected = try Dictionary(uniqueKeysWithValues: applied.map { (try $0["id"].text, try $0["input"].text) })
+        var inspected = Set<String>(), removed = Set<String>()
+        for id in state.order {
+            let doc = try library.installedRecord(id)
+            let input = try doc.get("input")?.text
+            let old = selected[id]
+            if input == nil || input == old { inspected.insert(id) }
+            do {
+                if input == nil { throw ModKitError(try doc["reason"].text) }
+                try keep(AndroidPack(doc, library: library))
+            } catch {
+                try AndroidWork.propagate(error)
+                unavailable.insert(id)
+                if inspected.contains(id) { removed.insert(id) }
+                let version = old != nil && !inspected.contains(id) ? "未应用的新版" : ""
+                messages.append(try "《\(displayName(doc))》的\(version)文件不完整，请重新导入（\(importReason(error))）")
+            }
+        }
+        // 已删除或已更新时，旧版仍由现用选择引用。旧版损坏不要求重新导入已删包。
+        for doc in applied {
+            let id = try doc["id"].text
+            if inspected.contains(id) { continue }
+            do {
+                try keep(AndroidPack(doc, library: library))
+            } catch {
+                try AndroidWork.propagate(error)
+                removed.insert(id)
+                let reason = importReason(error).replacingOccurrences(of: "，请重新导入", with: "")
+                messages.append(try "《\(displayName(doc))》已应用的旧版文件不完整（\(reason)）")
+            }
+        }
+        return try applied.filter { try !removed.contains($0["id"].text) }
+    }
+
+    mutating func keepResult(_ current: AndroidCurrent) throws {
+        for (name, size) in current.originals {
+            let path = String(decoding: name, as: UTF8.self)
+            let checked = try checkedFile(root.path, path)
+            try require(kept.contains(name) && validResultFile(checked, expected: size), path)
+        }
+        cache.insert(current.key)
+    }
+
+    private mutating func keep(_ pack: AndroidPack) throws {
         let prefix = String(pack.data.path.dropFirst(root.path.count + 1))
         let key = try pack.doc["input"].text
         kept.insert(Data("files/\(key)/index.json".utf8))
@@ -76,48 +174,13 @@ private struct AndroidReferences {
         for (path, _) in try pack.files.pairs { kept.insert(Data((prefix + "/" + path).utf8)) }
     }
 
-    mutating func keepResult(_ key: String) throws -> JSON {
-        let current = try JSON.read(root.appendingPathComponent("current").path)
-        let result = try current["result"].text
-        try require(result.wholeMatch(of: #/applied/[0-9]+/result\.json/#) != nil, "current")
-        let file = root.appendingPathComponent(result)
-        let folder = file.deletingLastPathComponent()
-        let doc = try JSON.read(file.path)
-        try require(doc["format"].text == "pjdfa-result/1" && doc["base"].text == key, result)
-        let files = try doc["files"]
-        let empty = try doc["packs"].strings.isEmpty
-        let tables = try doc["tables"].strings
-        try require(tables == ["tables/roster.tsv", "tables/names.tsv", "tables/font.tsv"], result)
-        for table in tables { _ = try files[table].integer }
-        if empty {
-            try require(doc["map"].matches(.null), result)
-        } else {
-            try require(doc["map"].text == "files.map" && files["files.map"].integer >= 0, result)
-        }
-        cache.insert(try current["cache"].text)
-        for (name, size) in try files.pairs {
-            let path: String
-            if name.hasPrefix("../../") {
-                let relative = String(name.dropFirst(6))
-                try require(relative.hasPrefix("files/") || relative.hasPrefix("cache/"), name)
-                path = try checkedFile(root.path, relative)
-                kept.insert(Data(relative.utf8))
-                if relative.hasPrefix("cache/") { cache.insert(String(relative.split(separator: "/")[1])) }
-            } else {
-                path = try checkedFile(folder.path, name)
-            }
-            try require(validResultFile(path, expected: size.integer), name)
-        }
-        return .string(result)
-    }
-
     func clean() throws {
         let fm = FileManager.default
         try DeviceLibrary.removeUnusedLayers(mods: root, mounted: [])
-        for dir in ["tmp", "cache"] {
+        for (dir, keep) in [("tmp", Set<String>()), ("cache", cache), ("Packs", ids)] {
             let folder = root.appendingPathComponent(dir)
             guard exists(folder) else { continue }
-            for name in try fm.contentsOfDirectory(atPath: folder.path) where dir == "tmp" || !cache.contains(name) {
+            for name in try fm.contentsOfDirectory(atPath: folder.path) where !keep.contains(name) {
                 try fm.removeItem(at: folder.appendingPathComponent(name))
             }
         }

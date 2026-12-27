@@ -93,8 +93,8 @@ extension AndroidIntake {
         let fresh = try AndroidUpdate(folder: item.payload.appendingPathComponent("data"), config: item.config,
                                       index: original.files, depot: storage.directory)
         // U02。同一份完整输入可以直接修复缺失的旧目录，不必先打开损坏的清单。
-        if replay == nil, let old, try packs[old]["input"].text != original.hash {
-            let prior = try storage.load(packs[old]["input"].text)
+        if replay == nil, let old, let input = try packs[old].get("input")?.text, input != original.hash {
+            let prior = try storage.load(input)
             let (view, rule) = try fresh.choose(prior)
             if let rule {
                 let merged = try AndroidOriginals(merged: view, omitted: original.omitted)

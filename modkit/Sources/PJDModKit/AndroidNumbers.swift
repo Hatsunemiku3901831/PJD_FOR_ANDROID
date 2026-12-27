@@ -119,7 +119,8 @@ extension AndroidLedger {
     // 输入已按包的总次序、包内原号排好，停用、无效和被盖住的条目不传入。
     // 先决定入选者，再分号。排在后面的旧登记不能挤掉前面的新条目。
     package mutating func assign(_ pool: AndroidNumbers, order: [Int], candidates: [AndroidNumber],
-                                 installed: Set<String>, limit: Int = .max) throws -> AndroidNumberResult {
+                                 installed: Set<String>, limit: Int = .max,
+                                 recycle: Bool = true) throws -> AndroidNumberResult {
         let fixed = pool == .song ? AndroidNumbers.fixed : [:]
         let slots = pool == .song ? order.filter { !AndroidNumbers.unavailable.contains($0) } : order
         let available = Set(slots)
@@ -146,6 +147,11 @@ extension AndroidLedger {
             let slot: Int
             if let known = prior[id].map({ previous[$0].slot }) ?? fixed[id] ?? fresh.next() {
                 slot = known
+            } else if !recycle {
+                // 损坏恢复不能拿走旧登记。空号用尽时沿用 T14 的待用提示。
+                result.deferred.append(id)
+                result.notices[id] = pool.full
+                continue
             } else {
                 guard let old = recycled.next() else { throw ModKitError("ledger.json：\(id) 找不到可回收的号") }
                 removed.insert(old.id)
