@@ -78,6 +78,124 @@ def failures(check, root):
             assert check.read(mods / opened["result"])["packs"] == [check.SONG, light["id"]]
             assert (mods / opened["result"]).parent.joinpath("tables/roster.tsv").stat().st_size
     print(f"逐件破坏 {len(cases)} 项通过", flush=True)
+    for kind, change in RECORDS:
+        record_case(check, root / (kind + change), kind, change)
+    print(f"包记录与选择 {len(RECORDS)} 组通过", flush=True)
+
+
+CHANGES = ("缺状态", "换状态", "缺路径", "改标题", "缺摘要")
+RECORDS = [("对照", "不改"), ("选择", "再截短")] + [
+    (kind, change) for kind in ("库内", "选择") for change in CHANGES
+]
+
+
+def record_case(check, root, kind, change):
+    root.mkdir()
+    check.prepare(root, "disable")
+    mods = root / "mods"
+    check.command(root, "apply")
+    sample, light = check.command(root, "list")["packs"]
+    ids = [check.SONG, light["id"]]
+    assert sample["id"] == check.SONG and light["name"] == "Light"
+    if kind == "对照":
+        before = check.snapshot(mods)
+        for i in range(2):
+            opened = check.command(root, "open")
+            assert opened["state"] == "ready" and not opened["messages"]
+            assert check.command(root, "list")["packs"] == [sample, light]
+            if i == 0:
+                assert check.receive(root, root / "Sample")["result"] == "updated"
+            check.compare(check.snapshot(mods), before, "健康记录原样重导")
+        return
+
+    index = int(change == "缺路径")
+    owner = ids[index]
+    where = mods / "Packs" / owner / "pack.json"
+    if kind == "选择":
+        where = mods / "cache" / check.read(mods / "current")["cache"] / "selection.json"
+    else:
+        # 在健康副本里手动停用同一个包，另行生成映射、歌单和输出。
+        copy = root / "对照"
+        for name in ("mods", "base", "media"):
+            shutil.copytree(root / name, copy / name)
+        check.command(copy, "disable", id=owner)
+        control = copy / "mods" / check.command(copy, "apply")["result"]
+    doc = check.read(where)
+    row = doc["packs"][index] if kind == "选择" else doc
+    assert row["id"] == owner
+    if change == "缺摘要":
+        assert "sha256" in doc, "此版没有自身摘要，无法另造缺摘要样本"
+        del doc["sha256"]
+    elif change == "缺路径":
+        del row["resources"][0]["path"]
+    else:
+        song = row["songs"][0]
+        assert song["status"] == "ok" and song["title"] == "甲"
+        if change == "换状态":
+            song["status"] = "rejected"
+        elif change == "改标题":
+            song["title"] = "乙"
+        else:
+            del song["status"]
+    where.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    if change == "再截短":
+        (mods / "files" / light["input"] / "data" / cases.LIGHT).write_bytes(b"")
+    (mods / "tmp/不能清理").write_bytes(b"orphan")
+    before = check.snapshot(mods)
+    if kind == "库内":
+        isolate(check, root, owner, ids[1 - index], before, control)
+    else:
+        opened = check.command(root, "open")
+        assert opened["state"] == "base" and opened["result"] is None, (change, opened)
+        assert any("MOD 结果不完整，重新应用就好" in m for m in opened["messages"])
+        check.compare(check.snapshot(mods), before, change)
+        if change == "再截短":
+            assert check.receive(root, root / "Light")["result"] == "updated"
+
+    check.command(root, "apply")
+    opened = check.command(root, "open")
+    assert opened["state"] == "ready" and not opened["messages"] and not opened["unavailable"]
+    result = mods / opened["result"]
+    assert check.read(result)["packs"] == ids
+    assert cases.roster(result) == [["983", check.SONG + "-101/pv-101", check.REVISION, "0"]]
+    repaired = check.read(where)
+    expected = repaired.pop("sha256")
+    encoded = json.dumps(repaired, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    assert hashlib.sha256(encoded).hexdigest() == expected
+    fixed = repaired["packs"][index] if kind == "选择" else repaired
+    original = (sample, light)[index]
+    if index:
+        assert fixed["resources"][0]["path"] == original["resources"][0]["path"]
+    else:
+        assert fixed["songs"][0]["status"] == "ok" and fixed["songs"][0]["title"] == "甲"
+    for name in ("ledger.json", "mods.json", "library.json"):
+        assert check.digest(mods / name) == before[name], (change, name)
+
+
+def isolate(check, root, owner, healthy, before, control):
+    mods = root / "mods"
+    title = "Sample" if owner == check.SONG else "Light"
+    opened = check.command(root, "open")
+    assert opened["state"] == "ready" and opened["unavailable"] == [owner], opened
+    assert any(f"《{title}》" in m and "pack.json" in m for m in opened["messages"])
+    result = mods / opened["result"]
+    assert check.read(result)["packs"] == [healthy]
+    cases.comparison(check, result, control)
+    after = check.snapshot(mods)
+    for name in before:
+        if name != "current" and not name.startswith(("cache/", "applied/")):
+            assert after.get(name) == before[name], name
+    assert check.command(root, "open") == opened
+    packs = check.command(root, "list")["packs"]
+    assert "pack.json" in next(p for p in packs if p["id"] == owner)["reason"]
+    check.command(root, "apply", failure=True)
+    check.compare(check.snapshot(mods), after, "再开库、列包与主动应用失败")
+    updated = check.receive(root, root / title)
+    assert updated["id"] == owner and updated["result"] == "updated"
+    clean = check.command(root, "open")
+    assert clean["state"] == "ready" and not clean["messages"] and not clean["unavailable"]
+    for name in ("ledger.json", "mods.json", "library.json"):
+        assert check.digest(mods / name) == before[name], name
 
 
 def references(check, mods):
