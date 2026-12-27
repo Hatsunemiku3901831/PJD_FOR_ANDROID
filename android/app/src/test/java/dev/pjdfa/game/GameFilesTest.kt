@@ -118,6 +118,10 @@ class GameFilesTest {
             val release = (inspectGame(root, images, debug = false) as Ready).environment(false)
             assertEquals(unchanged + expected, debug)
             assertEquals((unchanged - "DM_CTL") + defaults, release)
+            val quick = inspectGame(root, images, full = false, debug = true) as Ready
+            assertEquals(debug + ("DM_ROMFS_OVERLAY" to ""), quick.environment(true, withoutMods = true))
+            val normal = inspectGame(root, images, full = false, debug = false) as Ready
+            assertEquals(release, normal.environment(false))
         }
     }
 
@@ -178,6 +182,19 @@ class GameFilesTest {
     @Test fun sameLengthDifferentContent() {
         generated.resolve("shaders.dmsv").writeText("xyz")
         assertEquals("启动文件 shaders.dmsv 的 SHA-256 与清单不符。", blocked())
+    }
+
+    @Test fun quickCheckOnlySkipsContentDigests() {
+        fun quick() = inspectGame(root, images, full = false)
+        generated.resolve("shaders.dmsv").writeText("xyz")
+        generated.resolve("mods/main.patched.bin").writeText("abd")
+        assertEquals(Ready(GameFiles(root), 60), quick())
+        root.resolve("game/romfs.img").writeBytes(body.clone().apply { this[32] = 0 })
+        assertTrue("索引" in (quick() as Unavailable).reason)
+        generated.resolve("mods/main.patched.bin").appendText("d")
+        assertEquals("启动文件 mods/main.patched.bin 的大小与清单不符。", (quick() as Unavailable).reason)
+        publish(version = 8)
+        assertEquals("不支持启动清单格式 8，当前仅支持 1。", (quick() as Unavailable).reason)
     }
 
     @Test fun unsupportedVersion() {

@@ -30,9 +30,9 @@ modkit/Vendor/CArchive/config.h	edit	S1	关闭非苹果平台的 bz2、iconv 和
 modkit/Vendor/CArchive/include/android_lf.h	new	S1	核对安卓 arm64 的文件偏移类型	是
 modkit/Vendor/CArchive/include/localcharset.h	new	S1	让 Linux 解包使用与 Bionic 相同的 UTF-8 文件名	是
 native/runtime/nxnative/dm/android/ext_menu.h	新增	B1、B6	声明游戏页可选的菜单标签和动作，接入行过滤	可
-native/runtime/nxnative/dm/android/front_android.c	插行	B1、B2、B5	分派可选菜单动作，采用应用指定的模块目录和环境，接入触控布局、键盘和输入释放	可
+native/runtime/nxnative/dm/android/front_android.c	插行	B1、B2、B5、B7	分派可选菜单动作，采用应用指定的模块目录，正式版不读外部环境文件，接入触控布局、键盘和输入释放	可
 native/runtime/nxnative/dm/android/build.py	插行	B2	宿主和附带库都按 16 KiB 公共页对齐	可
-native/runtime/nxnative/dm/android/ext_launch.h	新增	B2	应用提供模块目录时跳过外部环境文件	可
+native/runtime/nxnative/dm/android/ext_launch.h	新增	B2、B7	使用应用指定的模块目录，独占环境的测试会话跳过外部环境文件	可
 native/runtime/nxnative/dm/android/gfx_vk_core.c	插行	B4	读入描述符池容量，建池和余量判断共用，记录开池数	可
 native/runtime/nxnative/dm/android/ext_descriptor_pool.h	新增	B4	按开关缩放描述符池并报告内存配置与池数	可
 native/runtime/nxnative/dm/android/gfx_vk_present.c	插行	B1、B5	绘制菜单附加行，按外部布局绘制按键，半屏摇杆不画	可

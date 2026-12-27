@@ -1,4 +1,5 @@
 #pragma once
+#include "menu_action.h"
 
 // 触控和手柄的按下沿会被宿主保留至下一次读取。系统打断时同时撤回未读的按下沿。
 void ext_clear_edges(int player);

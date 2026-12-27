@@ -14,6 +14,8 @@ STATUS = {"VmRSS": "vm_rss", "RssAnon": "rss_anon", "RssFile": "rss_file",
 REPLAY = re.compile(r"(\d+\.\d+)s \[vk\] replay up to present (\d+): .*?presents shown (\d+),")
 FDINFO = "---FDINFO---\n"
 GAME = PACKAGE + ":game"
+# Mate X3 的完整窗口记录还会列出已经退出的游戏。只取当前各屏的非空焦点。
+WINDOW_FOCUS = "dumpsys window displays | grep -F 'mCurrentFocus=Window{'"
 
 
 def run(args):
@@ -107,7 +109,7 @@ def sample_command(pid):
         f'p=$(pidof {GAME}); echo "pid-before: $p"; [ "$p" = "{pid}" ] || exit 0; '
         f"dumpsys meminfo {pid}; dumpsys battery | grep temperature; "
         "dumpsys thermalservice | grep 'Thermal Status:'; "
-        "w=$(dumpsys window | grep -F 'mCurrentFocus=Window{'); "
+        f"w=$({WINDOW_FOCUS}); "
         f"if [ -n \"$w\" ]; then printf '%s\\n' \"$w\" | grep -F ' {PACKAGE}/' || echo mCurrentFocus=background; fi; "
         f"grep -F 'replay up to present' {phone.ROOT}/log.txt | tail -1; "
         f'run-as {PACKAGE} sh -c {shlex.quote(private)}; echo "pid-after: $(pidof {GAME})"'

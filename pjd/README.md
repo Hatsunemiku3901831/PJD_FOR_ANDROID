@@ -3,7 +3,7 @@
 电脑端的 Python 代码。由 [config.py](config.py) 定位输入和产物，[toolchain.py](toolchain.py) 记录工具版本和目录，[elf.py](elf.py) 核对安卓动态库。
 
 - 命令入口在 `tools/`，这里只放被调用的模块。
-- [generate.py](generate.py) 按[清单](manifest.py)准备模块与[着色器](shaders.py)，[apk.py](apk.py) 另行编译和检查调试包。
+- [generate.py](generate.py) 按[清单](manifest.py)准备模块与[着色器](shaders.py)，[apk.py](apk.py) 另行编译和检查调试、正式两个变体，均用本机调试签名。
 - 运行层的 Python 工具只经过一个模块引用，别处不写 `native/runtime` 的路径。
 - 镜像、输入、参考的位置只由一个模块从 `local.properties` 读，别处不自己拼。在副本里，它按 `pjd.main` 去主目录找。产物只写进自己这份的 `private/`。
 - [phone.py](phone.py) 选择设备和安装调试包，[deploy.py](deploy.py) 校验、推送、启动。真机步骤都要有总时限。卡住就取证、停掉、往下走。

@@ -1,55 +1,150 @@
 package dev.pjdfa.game
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.content.Intent
 import android.os.Bundle
-import android.util.Log
-import android.view.Gravity
-import android.widget.TextView
 import android.widget.Toast
+import dev.pjdfa.game.manager.ManagerPage
 import dev.pjdfa.game.work.WorkClient
 import java.io.IOException
+import java.util.concurrent.Executors
+import kotlin.system.exitProcess
 import org.json.JSONObject
-import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        val message = TextView(this).apply {
-            gravity = Gravity.CENTER
-            text = "正在核对启动文件…"
+    companion object {
+        internal const val GAME_MENU = "dev.pjdfa.game.GAME_MENU"
+        internal const val RECENTS = "dev.pjdfa.game.RECENTS"
+
+        // 重新打开快捷方式会重建界面。换档和下一次启动始终在同一条队列上。
+        private val disk = Executors.newSingleThreadExecutor()
+    }
+
+    private val flow by lazy { LaunchFlow(applicationContext) }
+    private val manager by lazy { ManagerPage(this, ::enter, ::transfer) }
+    private var request = 0
+    private var visible = false
+    private var playing = false
+    private var handedOff = false
+    private var recovering = true
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        // Android 12 及以上保留启动画面，直到确定需要显示管理器。
+        window.decorView.viewTreeObserver.addOnPreDrawListener { visible }
+        enter(intent.entry())
+        // 内核中断后的核对可能要读整座库，独立于图标的快速检查。
+        WorkClient(this).recover { previous ->
+            previous?.let {
+                val error = JSONObject(it.response.decodeToString()).getJSONObject("error")
+                Toast.makeText(applicationContext, error.getString("message"), Toast.LENGTH_LONG).show()
+            }
+            recovering = false
+            if (handedOff && isDestroyed) exitProcess(0)
         }
-        setContentView(message)
-        val client = WorkClient(this)
-        thread(name = "check-generated") {
-            val previous = client.previous()
-            val status = checkGame()
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                if (previous != null) {
-                    val error = JSONObject(previous.response.decodeToString()).getJSONObject("error")
-                    Toast.makeText(this, error.getString("message"), Toast.LENGTH_LONG).show()
-                }
-                when (status) {
-                    is Unavailable -> message.text = status.reason
-                    is Ready -> {
-                        startActivity(GameActivity.launch(this, status))
-                        finish()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        enter(intent.entry())
+    }
+
+    private fun Intent.entry() = when (action) {
+        "dev.pjdfa.game.MANAGE" -> Entry.SHORTCUT
+        GAME_MENU -> Entry.GAME_MENU
+        RECENTS -> Entry.RECENTS
+        Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> Entry.SHARE
+        else -> Entry.ICON
+    }
+
+    private fun enter(entry: Entry) {
+        val from = intent
+        dispatch {
+            val decision = flow.open(entry)
+            val page = decision.destination
+            val names = if (page == ConfirmImport) manager.sharedNames(from) else emptyList()
+            return@dispatch {
+                playing = decision.running
+                when (page) {
+                    is Start -> startGame(page)
+                    Resume -> resumeGame()
+                    is Manage -> showManager(page)
+                    ConfirmImport -> {
+                        manager.confirm(names)
+                        visible = true
                     }
+                    Inspect -> error("尚未完成启动检查")
                 }
             }
         }
     }
 
-    private fun checkGame(): GameStatus = try {
-        val history = GameHistory(this)
-        if (!history.running()) {
-            history.archive.recover()
-            // 下一次装载会轮换日志，故障详情在主进程读取。
-            val failure = history.lastFailure()
-            if (BuildConfig.DEBUG && failure != null) Log.i("GameSession", failure.message)
+    private fun startGame(start: Start) {
+        val selected = GameMode.NORMAL
+        val mode = if (start.withoutMods && selected != GameMode.TEST) GameMode.NO_MODS else selected
+        startActivity(GameActivity.launch(this, start.game, mode, start.withoutMods))
+        handOff()
+    }
+
+    private fun resumeGame() {
+        val tasks = getSystemService(ActivityManager::class.java)!!.appTasks
+        val game = tasks.firstOrNull { it.taskInfo.baseIntent.component?.className == GameActivity::class.java.name }
+        if (game == null) {
+            playing = false
+            showManager(Manage("没有找到游戏任务，请重新启动。"))
+            return
         }
-        inspectGame(getExternalFilesDir(null))
-    } catch (error: IOException) {
-        Unavailable("检查存档失败，${error.message.orEmpty()}")
+        game.moveToFront()
+        handOff()
+    }
+
+    private fun handOff() {
+        handedOff = true
+        finishAndRemoveTask()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (handedOff && !recovering) exitProcess(0)
+    }
+
+    @Deprecated("主任务返回时要显式切回独立的游戏任务")
+    override fun onBackPressed() {
+        if (playing) resumeGame() else finishAndRemoveTask()
+    }
+
+    private fun showManager(page: Manage, notice: String? = null) {
+        manager.show(page, playing, notice)
+        visible = true
+    }
+
+    private fun transfer(operation: (SaveArchive) -> String) {
+        manager.busy()
+        dispatch {
+            val message = operation(flow.history.archive)
+            return@dispatch { showManager(Manage(), message) }
+        }
+    }
+
+    // 新的入口可以取代尚未显示的检查结果，已经开始的存档操作仍执行完。
+    private fun dispatch(prepare: () -> () -> Unit) {
+        val id = ++request
+        disk.execute {
+            val show: () -> Unit = try {
+                prepare()
+            } catch (error: IOException) {
+                { showManager(Manage(error.message ?: "无法读写文件。")) }
+            } catch (_: SecurityException) {
+                { showManager(Manage("无法访问所选文件，请重新选择。")) }
+            }
+            runOnUiThread { if (request == id && !isDestroyed && !isFinishing) show() }
+        }
+    }
+
+    @Deprecated("系统文件选择器返回所选存档的 URI")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        if (result == RESULT_OK && data?.data != null) manager.document(code, data.data!!)
     }
 }

@@ -16,11 +16,12 @@ import kotlinx.serialization.json.longOrNull
 internal sealed interface GameStatus
 internal data class Unavailable(val reason: String) : GameStatus
 internal data class Ready(val files: GameFiles, val framerate: Int, val memory: String = "111") : GameStatus {
-    fun environment(debug: Boolean) = buildMap {
+    fun environment(debug: Boolean, withoutMods: Boolean = false) = buildMap {
         put("EXT_APP_MODULES", files.modules.path)
         put("DM_VK_SHADERS", files.shaders.path)
         put("DM_ROMFS", files.romfs.path)
         put("DM_AOC_DIR", files.aoc.path)
+        if (withoutMods) put("DM_ROMFS_OVERLAY", "")
         put("DM_LANG", BuildConfig.GAME_LANGUAGE)
         put("DM_OPMODE", "1")
         put("DM_OPMODE_LOCK", "1")
@@ -66,7 +67,8 @@ private val knownImages = BuildConfig.GAME_IMAGES.split(' ').associate {
 }
 
 internal fun inspectGame(
-    root: File?, images: Map<String, ImageRecord> = knownImages, debug: Boolean = BuildConfig.DEBUG,
+    root: File?, images: Map<String, ImageRecord> = knownImages,
+    full: Boolean = true, debug: Boolean = BuildConfig.DEBUG,
 ): GameStatus {
     if (root == null) return Unavailable("无法访问应用的外部文件目录。")
     val files = GameFiles(root)
@@ -74,7 +76,7 @@ internal fun inspectGame(
     return try {
         val manifest = Json.parseToJsonElement(files.manifest.readText()) as? JsonObject
             ?: return Unavailable("启动清单不是 JSON 对象。")
-        val status = inspectManifest(files, manifest)
+        val status = inspectManifest(files, manifest, full)
         if (status !is Ready) return status
         checkImages(files, images)?.let { return it }
         if (!debug || !files.memoryControl.isFile) return status
@@ -90,7 +92,7 @@ internal fun inspectGame(
     }
 }
 
-private fun inspectManifest(files: GameFiles, manifest: JsonObject): GameStatus {
+private fun inspectManifest(files: GameFiles, manifest: JsonObject, full: Boolean): GameStatus {
     val version = manifest["format"].number() ?: return Unavailable("启动清单缺少有效的格式版本。")
     if (version != FORMAT) return Unavailable("不支持启动清单格式 $version，当前仅支持 $FORMAT。")
     if (!manifest["generator"].digest()) return Unavailable("启动清单的生成器摘要格式有误。")
@@ -109,10 +111,10 @@ private fun inspectManifest(files: GameFiles, manifest: JsonObject): GameStatus 
     val entries = manifest["files"] as? JsonObject ?: return Unavailable("启动清单缺少产物记录。")
     (required - entries.keys).firstOrNull()?.let { return Unavailable("启动清单漏列了 $it。") }
     (entries.keys - required).firstOrNull()?.let { return Unavailable("启动清单多列了 $it。") }
-    return checkOutputs(files, entries) ?: Ready(files, fps.toInt())
+    return checkOutputs(files, entries, full) ?: Ready(files, fps.toInt())
 }
 
-private fun checkOutputs(files: GameFiles, entries: JsonObject): Unavailable? {
+private fun checkOutputs(files: GameFiles, entries: JsonObject, full: Boolean): Unavailable? {
     val names = files.generated.walkTopDown().onFail { _, error -> throw error }
         .filter { it.isFile }.map { it.relativeTo(files.generated).invariantSeparatorsPath }
     val extra = names.firstOrNull { it != "manifest.json" && it !in required }
@@ -126,7 +128,9 @@ private fun checkOutputs(files: GameFiles, entries: JsonObject): Unavailable? {
         val file = files.generated.resolve(name)
         if (!file.isFile) return Unavailable("缺少启动文件 $name，请重新传入。")
         if (file.length() != bytes) return Unavailable("启动文件 $name 的大小与清单不符。")
-        if (fingerprint(file) != entry["sha256"].text()) return Unavailable("启动文件 $name 的 SHA-256 与清单不符。")
+        if (full && fingerprint(file) != entry["sha256"].text()) {
+            return Unavailable("启动文件 $name 的 SHA-256 与清单不符。")
+        }
     }
     return null
 }

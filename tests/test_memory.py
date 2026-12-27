@@ -119,6 +119,10 @@ class MemoryTests(unittest.TestCase):
             rows = list(csv.DictReader(file, delimiter="\t"))
         self.assertEqual([r["category_Unknown_kib"] for r in rows], ["", "", "815"])
 
+    def test_game_paused_in_manager(self):
+        display = SAMPLE.replace(".GameActivity}", ".MainActivity}")
+        self.assertEqual(memory.parse(display, 0, 17)["screen"], "MainActivity")
+
     def test_background_and_buffer_boundaries(self):
         text = SAMPLE.replace(f"Window{{b123 u0 {PACKAGE}/{PACKAGE}.GameActivity}}", "background")
         self.assertEqual(memory.parse(text, 0, 17)["screen"], "后台")
@@ -173,6 +177,7 @@ class MemoryTests(unittest.TestCase):
         self.assertIn("dumpsys meminfo 17", command)
         self.assertGreaterEqual(command.count(f"pidof {PACKAGE}:game"), 2)
         # 折叠屏第一条焦点可能为空。先排除空行，再只输出本应用的焦点或后台标记。
+        self.assertIn("dumpsys window displays |", command)
         self.assertIn("mCurrentFocus=Window{", command)
         self.assertIn(f"grep -F ' {PACKAGE}/'", command)
         self.assertNotIn("| head -1", command)

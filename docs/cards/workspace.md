@@ -24,6 +24,7 @@
 | `private/build/` | 镜像、工具缓存和编译中间产物 |
 | `private/build/generated/` | 五个模块各三份文件、着色器包和清单，一共 17 份 |
 | `private/build/android/app/outputs/apk/debug/` | 调试包 `app-debug.apk`，不含上面的游戏文件 |
+| `private/build/android/app/outputs/apk/release/` | 本机验证包 `app-release.apk`，使用同一把调试密钥，宿主按正式开关编译 |
 | `private/android-user/` | AGP 的应用调试身份，留在本机 |
 | `private/logs/<卡号>/` | 日志、截图、采样 |
 | `private/lab/<卡号>/` | 试验、没做完的补丁 |
@@ -60,7 +61,7 @@
 - 读 `fdinfo` 要 `run-as`，**只有调试包能量**。
 - 这个口径只在这台机上校准过，换机型要重做。
 
-【实】游戏启动并开始显示画面后运行 `python -B tools/build.py mem --card B4 --seconds 30`。可加 `--stage 选曲` 标记阶段。没有标记时只记录本应用的界面名或“后台”。[采样器](../../pjd/memory.py)每秒检查前后的进程号、温度、内存和帧计数。错过整秒、进程变化、缺列或温度到线就报错，已取得的有效样本保留。采样器本身不替玩家控制游戏。
+【实】游戏启动并开始显示画面后运行 `python -B tools/build.py mem --card B4 --seconds 30`。可加 `--stage 选曲` 标记阶段。没有标记时只记录本应用的界面名或“后台”。Mate X3 的完整窗口记录会同时列出已退出的游戏和当前管理器，故只查 `dumpsys window displays` 的当前焦点。[采样器](../../pjd/memory.py)每秒检查前后的进程号、温度、内存和帧计数。错过整秒、进程变化、缺列或温度到线就报错，已取得的有效样本保留。采样器本身不替玩家控制游戏。
 
 - `private/logs/B4/mem-<时间>/` 中每份原文可与 `samples.jsonl` 按秒对照。结束时输出 `samples.tsv`。`corrected_kib` 是验收值，除以 1024 得 MiB。`rss_file_kib` 单列。
 - `fps` 只在运行层更新显示帧数时按两次差值计算。整曲平均按有效区间总帧数除以总时长，暂停期间单列。

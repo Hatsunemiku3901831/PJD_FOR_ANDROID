@@ -29,6 +29,23 @@ DUMP = """N: android=http://schemas.android.com/apk/res/android (line=2)
           E: activity
             A: android:name="dev.pjdfa.game.MainActivity"
             A: android:exported=true
+            A: android:launchMode=2
+              E: meta-data
+                A: android:name="android.app.shortcuts"
+                A: android:resource=@0x7f000000
+              E: intent-filter
+                  E: action
+                    A: android:name="android.intent.action.SEND"
+                  E: action
+                    A: android:name="android.intent.action.SEND_MULTIPLE"
+                  E: category
+                    A: android:name="android.intent.category.DEFAULT"
+                  E: data
+                    A: android:mimeType="application/zip"
+                  E: data
+                    A: android:mimeType="application/x-7z-compressed"
+                  E: data
+                    A: android:mimeType="application/vnd.rar"
           E: service
             A: android:name="dev.pjdfa.game.WorkService"
             A: android:exported=false
@@ -41,11 +58,27 @@ DUMP = """N: android=http://schemas.android.com/apk/res/android (line=2)
             A: android:taskAffinity="dev.pjdfa.game.game"
             A: android:launchMode=2
             A: android:screenOrientation=6
+            A: android:configChanges=0x50007fff
               E: meta-data
                 A: android:name="android.app.lib_name"
                 A: android:value="dmhost"
 """
 
+SHORTCUT = """E: shortcuts
+    E: shortcut
+      A: android:shortcutId="mod_manager"
+      A: android:shortcutShortLabel=@0x7f010001
+        E: intent
+          A: android:action="dev.pjdfa.game.MANAGE"
+          A: android:targetClass="dev.pjdfa.game.MainActivity"
+          A: android:targetPackage="dev.pjdfa.game.test"
+"""
+
+RESOURCES = """    resource 0x7f010001 string/mod_manager
+      () "MOD 管理"
+    resource 0x7f000000 xml/shortcuts
+      () (file) res/Eq.xml type=XML
+"""
 
 class ApkTests(unittest.TestCase):
     def setUp(self):
@@ -93,10 +126,43 @@ class ApkTests(unittest.TestCase):
             ('taskAffinity="dev.pjdfa.game.game"', 'taskAffinity="dev.pjdfa.game"'),
             ("launchMode=2", "launchMode=0"),
             ("screenOrientation=6", "screenOrientation=1"),
+            ("configChanges=0x50007fff", "configChanges=0x50007f7f"),
+            ("android.app.shortcuts", "other"),
+            ("android.intent.action.SEND_MULTIPLE", "other"),
+            ("application/x-7z-compressed", "application/x-other"),
             ('value="dmhost"', 'value="other"'),
         ]:
             with self.subTest(item=original), self.assertRaises(ValueError):
                 apk.check_manifest(DUMP.replace(original, replacement))
+
+    def test_shortcut_has_literal_application_id_with_suffix(self):
+        package = "dev.pjdfa.game.test"
+        apk.check_shortcut(SHORTCUT, package, RESOURCES)
+        for bad in ["dev.pjdfa.game", "@0x7f010001", "@APP_ID@"]:
+            with self.subTest(package=bad), self.assertRaises(ValueError):
+                apk.check_shortcut(SHORTCUT.replace(package, bad), package, RESOURCES)
+        with self.assertRaises(ValueError):
+            apk.check_shortcut(SHORTCUT + "    E: shortcut\n", package, RESOURCES)
+
+    def test_shortcut_uses_the_resource_id_after_optimization(self):
+        link = apk.check_manifest(DUMP)
+        self.assertEqual(apk.shortcut_path(RESOURCES, link), "res/Eq.xml")
+        for key in ("0x7f000000", "xml/shortcuts", "type=XML"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                apk.shortcut_path(RESOURCES.replace(key, "other"), link)
+        for key in ("0x7f010001", "string/mod_manager", "MOD 管理"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                apk.check_shortcut(SHORTCUT, "dev.pjdfa.game.test", RESOURCES.replace(key, "other"))
+
+    def test_release_forbids_debug_only_entries(self):
+        release = DUMP.replace("A: android:debuggable=true", "")
+        apk.check_manifest(release, release=True)
+        for probe in ["GameProbeActivity", "WorkProbeActivity"]:
+            with self.subTest(probe=probe), self.assertRaises(ValueError):
+                apk.check_manifest(release + f'          E: activity\n            A: android:name="dev.pjdfa.game.{probe}"\n',
+                                   release=True)
+        with self.assertRaises(ValueError):
+            apk.check_manifest(DUMP, release=True)
 
     def inspect(self, *extra, kit=True):
         path = self.root / "自制.apk"

@@ -1,0 +1,10 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="mod_manager"
+        android:shortcutShortLabel="@string/mod_manager">
+        <intent
+            android:action="dev.pjdfa.game.MANAGE"
+            android:targetClass="dev.pjdfa.game.MainActivity"
+            android:targetPackage="@APP_ID@" />
+    </shortcut>
+</shortcuts>

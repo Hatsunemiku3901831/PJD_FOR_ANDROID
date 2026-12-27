@@ -1,4 +1,5 @@
 <resources>
+    <string name="mod_manager">MOD 管理</string>
     <string name="work_channel">MOD 管理</string>
     <string name="work_start">正在准备处理文件</string>
     <string name="work_progress">%1$s %2$d/%3$d，已写 %4$d 字节</string>

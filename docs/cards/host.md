@@ -21,11 +21,11 @@
 - 【实】无回调时直接返回改写块，执行原指令。首次回调按线程分配 512 KiB 栈，线程退出时释放。嵌套回调留在当前大栈。用 `python -B tools/gate.py B1 native` 验证。该命令自动先编译，编译失败不向手机推送旧文件。
 
 **构建和入口**
-- 【实】`dev.pjdfa.game` 的主进程先按 [GameFiles.kt](../../android/app/src/main/java/dev/pjdfa/game/GameFiles.kt) 对照格式 1 清单，逐文件核对生成目录的名单、大小和 SHA-256。生成器摘要只由电脑端比对。通过后才启动 `:game` 的 `NativeActivity`。内核和工作 JNI 只在 [`:work`](manager.md) 装载。
-- 【静】[GameActivity.kt](../../android/app/src/main/java/dev/pjdfa/game/GameActivity.kt) 在装载运行层前设置主机模式、60 帧、简体中文和让出阈值。`EXT_APP_MODULES` 指向 `generated/mods`，运行层收到它就不再读取外部 `env.txt`。只有调试包设置控制文件 `DM_CTL`。
+- 【实】主进程按 [GameFiles.kt](../../android/app/src/main/java/dev/pjdfa/game/GameFiles.kt) 核对格式 1 清单、生成物名单和大小、镜像大小及头与索引的摘要。点图标时不算整份生成物的 SHA-256，等长内容变化留给部署和完整检查识别。生成器摘要只由电脑端比对。内核和工作 JNI 只在 [`:work`](manager.md) 装载。
+- 【静】[GameActivity.kt](../../android/app/src/main/java/dev/pjdfa/game/GameActivity.kt) 在装载运行层前设置主机模式、60 帧、简体中文和让出阈值。`EXT_APP_MODULES` 指向 `generated/mods`。`DM_RELEASE` 排除外部 `env.txt` 入口和控制文件 `DM_CTL`。调试包可读两者，测试会话用 `EXT_APP_ENV_ONLY` 阻止环境文件改写玩家存档和成绩路径。
 - 【实，仅电脑】日版[影片修复](../../profiles/v589824/0100F3100DA46000/patches.py)从 `main` 的 `0x6f9140` 开始核对返回指令和 12 字节空隙，给 `0x6f8fd8` 和 `0x6f9340` 两处重复通知增加检查。`0x6fb564` 把复制重试上限调为 31 帧。未改原生分辨率。
 - 【实】[build_host](../../pjd/runtime.py) 在编译前写 `gen/<标题>/ext_sources.h`，为重名的文件级静态函数和变量分配独立名字。清单改变才移除对应的中间目标。没有清单也能编上游宿主。
-- 【静】`load_modules` 返回后先调用可选的 `dm_session_start`。游戏页最后一行需要同时提供 `dm_menu_extra_label` 和 `dm_menu_extra_action`，文字由前者返回，触屏和手柄共用后者。B7 接实际动作。
+- 【静】`load_modules` 返回后先调用可选的 `dm_session_start`。[菜单扩展](../../native/ext/menu_action.h)在游戏页最后一行提供「MOD 管理」。触屏和手柄共用同一动作，先转后台暂停，再收起菜单并打开主进程的管理页。
 
 **触控、键盘和手柄**
 - 【静】[生成器](../../pjd/generate.py)在编译宿主前读取[两套触控布局](../../profiles/v589824/0100F3100DA46000/overlay.tsv)和[共用键位](../../profiles/0100F3100DA46000/keyboard.tsv)，生成 `ext_overlay_table.h` 和 `PJDKeyMap.h`。两张表只放在宿主构建目录。每套布局 19 项，按窗口宽高比选择，外屏用手机布局。位置、尺寸和标签取自布局表，运行层自己的编辑器和 `settings.txt` 保留调整。
@@ -44,8 +44,13 @@
 - 【实】同一测试包用 `files.map` 将《Yellow》的封面换成自制棋盘图，撤表重启后恢复原图。只在测试包指定这张表。
 
 **进程和入口**，设计见[规格](../SPEC.md)第 4 节
-- 【静】游戏界面一销毁，进程就结束。静态快捷方式又会清掉所在任务的界面。所以游戏和管理器要分任务栈。
+- 【静】[入口判断](../../android/app/src/main/java/dev/pjdfa/game/LaunchRoute.kt)把快捷方式和游戏内菜单送到管理页，分享送到确认页。图标优先切回正在运行的游戏。冷启动由[启动检查](../../android/app/src/main/java/dev/pjdfa/game/LaunchFlow.kt)恢复换档、读退出原因并验文件。`GameLaunch` 记录检查分项耗时和装载后实际生效的开关。
+- 【静】静态快捷方式会清掉所在任务，游戏界面销毁会结束进程。游戏在独立的 `:game` 任务里，返回只把任务提到前台。系统从最近任务重建它时，先转回入口、移除旧任务、以 0 退出，不重用环境也不写会话。主进程交接后等未完成的工作核对结束再退出。
+- 【实，仅电脑】[构建脚本](../../android/app/build.gradle.kts)按变体的 `applicationId` 写入快捷方式的目标包名。调试和正式变体都核对了资源表中实际的 XML、标签和目标。另加包名后缀构建时也能指向本包。
 - 【实，旧工程】快捷方式的目标包名要在构建时写成真名，写字符串资源在华为上会失效。冷启动到首帧约 2.4 秒，其中检查 0.18 秒。
+- 【实】Mate X3 外屏从桌面图标冷启五次，快速检查用时 77 至 82 毫秒，点击至第一帧提交记录中位 1.59 秒。演奏中从菜单来回十次，长按图标进管理器后用图标、返回键各切回一次。两轮各自的进程号和会话起点未变，音频和画面均恢复。
+- 【实】缺损生成物、未完成启动、前台崩溃都停在管理器。崩溃后选「不带 MOD 启动」，下一局恢复普通启动。ZIP、7z、RAR 分享会显示文件名，等待确认。
+- 【实】在 Mate X3 的外部 `env.txt` 指定 `DM_VK_ZEROCOPY_LAZY=0` 和 `DM_PRESENT_HZ=30`，普通调试会话读到了两项，正式变体仍为 2 和 60。两个验证包均为本机调试签名。
 - 【静】运行层自己接住崩溃，再以 `128+信号` 退出，系统记成“自己退出”。只看系统记录会漏，要配合会话记录。（`R/android-platform.md` 第 4 节）
 - 【实，旧工程】进主菜单时，没有改动也会提交一次存档，可以当作启动成功的信号。
 

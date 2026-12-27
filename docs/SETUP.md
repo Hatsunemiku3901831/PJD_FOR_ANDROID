@@ -210,9 +210,11 @@ python -B tools/build.py debug
 | --- | --- |
 | `python -B tools/build.py generate` | 五个模块按[配方](formats/recipe.md)生成，着色器用当前源码编译的翻译器转换。输入或生成器有变化时重做，写完才换目录 |
 | `python -B tools/build.py generate --check` | 复查格式、画面档、生成器、输入、文件名单、大小和摘要，保留已有产物 |
-| `python -B tools/build.py apk` | 只构建 APK 并核对单元测试、清单、签名、16 KiB 对齐和资源名单。使用默认工具目录时无需游戏文件和 `local.properties` |
+| `python -B tools/build.py apk` | 编译调试、正式变体并核对单元测试、清单、快捷方式、签名、16 KiB 对齐和资源名单。使用默认工具目录时无需游戏文件和 `local.properties` |
 
-【静】生成器摘要包括日版配置、启用的功能、Python 生成步骤、改写器和着色器工具的内容。APK 只判断清单格式、画面档和文件是否符合要求。外部目录缺文件或有不明产物时，应用停在说明页。当前只启用 720p、60 帧。
+【静】生成器摘要包括日版配置、启用的功能、Python 生成步骤、改写器和着色器工具的内容。图标启动核对清单、文件名单和大小、镜像头和索引。外部目录缺文件或有不明产物时，应用停在管理页。当前只启用 720p、60 帧。
+
+【实，仅电脑】两个变体都用同一调试签名，副本引用主目录已有的调试身份。`release` 变体关闭调试入口，宿主以 `DM_RELEASE` 编译，仅供本机覆盖验证。`run` 仍只安装调试包。
 
 【实】Gradle 缓存放在 `private/build/gradle-home`，首次构建从 Google Maven 和 Maven Central 解析依赖。用 AGP 的调试身份，留在本机 `private/android-user`。调试包使用系统驱动，只打包 arm64。运行层 `libdmhost.so` 使用 r27c，内核 `libPJDKit.so` 和 JNI 桥 `libpjdfjni.so` 使用 r30。后两份带符号的原件在 `private/build/modkit/android/debug/`，用于同一构建的崩溃定位。
 

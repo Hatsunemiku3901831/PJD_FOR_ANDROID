@@ -1905,7 +1905,9 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     snprintf(p, sizeof p, "%s/save", act->internalDataPath); mkdir(p, 0700); setenv("DM_SAVE", p, 0);
     snprintf(p, sizeof p, "%s/temp", act->internalDataPath); mkdir(p, 0700); setenv("DM_TEMP", p, 0);
     snprintf(p, sizeof p, "%s/shaders.dmsv", g_root); setenv("DM_VK_SHADERS", p, 0);
+#ifndef DM_RELEASE
     snprintf(p, sizeof p, "%s/env.txt", g_root); env_file(p);
+#endif
     select_game_language(env);
     // DM_UID=auto (a profile's env row): this install's own user, a random Uid low word made once and kept in internal storage (uid.txt), so two phones in
     // local play are two users (hle_account.c reads DM_UID as hex)

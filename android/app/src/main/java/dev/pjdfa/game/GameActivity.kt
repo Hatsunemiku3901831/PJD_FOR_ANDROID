@@ -9,11 +9,20 @@ import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Bundle
 import android.system.Os
+import android.util.Log
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import kotlin.system.exitProcess
 
 class GameActivity : NativeActivity(), InputManager.InputDeviceListener {
     private external fun releaseInput(deviceId: Int)
+    private external fun registerManager()
+
+    // 运行层在输入线程调用。管理页只在主进程显示。
+    fun openManager() = runOnUiThread {
+        startActivity(Intent(this, MainActivity::class.java).setAction(MainActivity.GAME_MENU)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 
     // 仅调试包允许有 DUMP 权限的测试工具模拟拔掉设备。使用与系统通知相同的回调。
     private val testRemoval = if (BuildConfig.DEBUG) object : BroadcastReceiver() {
@@ -25,6 +34,15 @@ class GameActivity : NativeActivity(), InputManager.InputDeviceListener {
     private lateinit var gameRun: GameRun
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 从最近任务重建的 Intent 属于上一局。在读旧环境、写会话和加载原生库之前离开。
+        if (savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 ||
+            !intent.hasExtra(ENVIRONMENT)
+        ) {
+            startActivity(Intent(this, MainActivity::class.java).setAction(MainActivity.RECENTS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            finishAndRemoveTask()
+            exitProcess(0)
+        }
         // NativeActivity 在 super.onCreate 内装载 libdmhost。
         val environment = intent.getBundleExtra(ENVIRONMENT)!!
         for (name in environment.keySet()) Os.setenv(name, environment.getString(name)!!, true)
@@ -32,7 +50,12 @@ class GameActivity : NativeActivity(), InputManager.InputDeviceListener {
         gameRun = GameRun(filesDir, GameMode.valueOf(intent.getStringExtra(MODE)!!))
         gameRun.start()
         super.onCreate(savedInstanceState)
+        // 这里运行层已经处理完调试环境文件，只记录验收需要的开关。
+        Log.i("GameLaunch", "env DM_VK_ZEROCOPY_LAZY=${Os.getenv("DM_VK_ZEROCOPY_LAZY") ?: "unset"} " +
+            "DM_PRESENT_HZ=${Os.getenv("DM_PRESENT_HZ")} DM_VK_WINDOW_GAME_RATE=${Os.getenv("DM_VK_WINDOW_GAME_RATE")} " +
+            "DM_CTL=${if (Os.getenv("DM_CTL") == null) "off" else "on"}")
         System.loadLibrary("dmhost")
+        registerManager()
         getSystemService(InputManager::class.java)!!.registerInputDeviceListener(this, null)
         if (testRemoval != null) {
             val filter = IntentFilter("$packageName.TEST_INPUT_REMOVAL")
@@ -80,11 +103,14 @@ class GameActivity : NativeActivity(), InputManager.InputDeviceListener {
         private const val MODE = "mode"
         internal const val ENVIRONMENT = "environment"
 
-        internal fun launch(context: Context, game: Ready, mode: GameMode = GameMode.NORMAL): Intent {
+        internal fun launch(
+            context: Context, game: Ready, mode: GameMode = GameMode.NORMAL, withoutMods: Boolean = mode == GameMode.NO_MODS,
+        ): Intent {
             val environment = Bundle()
-            game.environment(BuildConfig.DEBUG).forEach { (key, value) -> environment.putString(key, value) }
+            game.environment(BuildConfig.DEBUG, withoutMods).forEach { (key, value) -> environment.putString(key, value) }
+            if (mode == GameMode.TEST) environment.putString("EXT_APP_ENV_ONLY", "1")
             return Intent(context, GameActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 .putExtra(MODE, mode.name)
                 .putExtra(ENVIRONMENT, environment)
         }

@@ -269,6 +269,28 @@ static void editor(void) {
     check_hid(0, 0, 0, 0, 0);
 }
 
+static void launch_settings(void) {
+    assert(!strcmp(dm_menu_extra_label(), "MOD 管理"));
+    setenv("DM_OPMODE_LOCK", "1", 1);
+    assert(ov_menu_body_count(1) == 5 && ov_menu_item(1, ov_menu_body_row(1, 4)) == OVM_EXTRA);
+    FILE *f = fopen("work/env.txt", "w");
+    assert(f);
+    fputs("DM_PRESENT_HZ=30\n", f);
+    assert(!fclose(f));
+    setenv("DM_PRESENT_HZ", "60", 1);
+    setenv("EXT_APP_MODULES", "work/generated/mods", 1);
+    setenv("EXT_APP_ENV_ONLY", "1", 1);
+    env_file("work/env.txt");
+    assert(!strcmp(getenv("DM_PRESENT_HZ"), "60"));
+    unsetenv("EXT_APP_ENV_ONLY");
+    env_file("work/env.txt");
+    assert(!strcmp(getenv("DM_PRESENT_HZ"), "30"));
+    char path[64];
+    ext_set_module_dir(path, sizeof path);
+    assert(!strcmp(path, "work/generated/mods"));
+    puts("通过管理菜单和调试环境隔离");
+}
+
 int main(int argc, char **argv) {
     g_win = (ANativeWindow *)&g_win;
     g_dpi = 480;
@@ -280,6 +302,7 @@ int main(int argc, char **argv) {
     fingers();
     physical();
     editor();
+    launch_settings();
     puts("通过双布局、十指、滑键、双摇杆、25 个键位、手柄、三路合用、释放与设置回读");
     return 0;
 }

@@ -28,7 +28,7 @@ python -B tools/gate.py check index delta diff py doctor
 | `inputs` | 核对游戏输入与 28 份镜像，首次用 `python -B tools/build.py inputs` 准备 |
 | `recipe` | 生成两次[配方](docs/formats/recipe.md)，比较输出并检查原指令来源 |
 | `generated` | 重做两次模块和着色器，比较清单和产物摘要，运行清单用例 |
-| `android` | 构建调试 APK，运行单元测试，核对包内清单、资源、原生库和签名 |
+| `android` | 编译调试和正式变体并跑两组单测，核对清单、快捷方式、资源、原生库和调试签名 |
 | `modkit` | 在 WSL2 编译并运行内核用例，逐项核对上游 239 条和新增用例，见[安装说明](docs/SETUP.md) |
 | `modkit-phone` | 交叉编译并在已授权测试机运行上游 238 条和新增用例，核验 1 GiB 文件摘要 |
 | `base` | 用四组真实镜像分别做两次原版底，核对资源数、号池、挂载表和精灵登记表 |
