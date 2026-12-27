@@ -310,6 +310,9 @@ def trial(root, label):
         reached = command(root, operation, cut=n, **args)
         assert len(reached) == n, (op, n)
         assert any(name.startswith("rename") and path == marker for name, path in reached) == (n >= boundary)
+        if op in ("apply", "apply-assigned") and n < boundary:
+            visible = {p: v for p, v in snapshot_state(root).items() if not p.startswith("mods/tmp/")}
+            compare(visible, before, (op, n, "主动应用生效前"))
         if op == "apply" and switched <= n < registered:
             assert digest(root / "mods/current") == after["mods/current"]
             assert not read(root / "mods/ledger.json")["songs"]

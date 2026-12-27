@@ -20,6 +20,10 @@ def failures(check, root):
     cache = (mods / result.parent / cache_path).resolve().relative_to(mods)
     conversion = Path("cache") / check.read(mods / "current")["cache"]
     stored = conversion / "Packs" / check.SONG / "pack.json"
+    bad_sizes = check.read(mods / result)
+    bad_sizes["files"][cache_path] = "x"
+    incomplete = check.read(mods / conversion / "selection.json")
+    del incomplete["packs"][0]["songs"]
     cases = [
         ("缺结果", result, None, "MOD 结果不完整，重新应用就好"),
         ("坏结果", result, b"{", "MOD 结果不完整，重新应用就好"),
@@ -37,6 +41,8 @@ def failures(check, root):
         ("缺转换记录", stored, None, "MOD 结果不完整，重新应用就好"),
         ("坏转换记录", stored, b"{", "MOD 结果不完整，重新应用就好"),
         ("缺转换索引", conversion / "selection.json", None, "MOD 结果不完整，重新应用就好"),
+        ("转换长度非整数", result, json.dumps(bad_sizes).encode(), "MOD 结果不完整，重新应用就好"),
+        ("选择漏歌", conversion / "selection.json", json.dumps(incomplete).encode(), "MOD 结果不完整，重新应用就好"),
     ]
     seed = root / "source"
     shutil.copytree(mods, seed)

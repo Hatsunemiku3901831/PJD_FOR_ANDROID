@@ -207,10 +207,15 @@ struct AndroidKitTests {
             if n == 1 { try f.library.apply(mounted: []) }
         }
         let before = try payloadFiles(f.mods.path)
-        let layer = f.mods.appendingPathComponent("applied/2").path // U11，新结果已移入，current 还没有发布。
+        // U11，新结果已写齐，还没有发布。
         var stage = ""
-        let work = AndroidWork(progress: { name, _, _, _ in stage = name },
-                               cancelled: { FileManager.default.fileExists(atPath: layer) })
+        let work = AndroidWork(progress: { name, _, _, _ in stage = name }, cancelled: {
+            let tmp = f.mods.appendingPathComponent("tmp")
+            let folders = try? FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil)
+            return folders?.contains { folder in
+                FileManager.default.fileExists(atPath: folder.appendingPathComponent("commit/data/applied/2/result.json").path)
+            } == true
+        })
         let error = #expect(throws: ModKitError.self) {
             try work.run { try f.library.apply(mounted: []) }
         }
