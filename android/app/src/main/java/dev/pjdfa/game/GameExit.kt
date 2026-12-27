@@ -12,14 +12,18 @@ internal data class GameFailure(val reason: String, val detail: String? = null) 
     val message get() = if (detail == null) reason else "$reason\n$detail"
 }
 
-internal fun gameFailure(session: GameSession?, process: String, exits: List<GameExit>): String? {
+internal fun gameFailure(
+    session: GameSession?, process: String, exits: List<GameExit>, until: Long? = null,
+): String? {
     when (session?.state) {
         null, GameState.CLEAN -> return null
         GameState.STARTING -> return "上次没有启动成功。"
         else -> Unit
     }
-    val exit = exits.filter { it.process == process && it.pid == session.pid && it.timestamp >= session.started }
-        .maxByOrNull { it.timestamp }
+    val exit = exits.filter {
+        it.process == process && it.pid == session.pid && it.timestamp >= session.started &&
+            (until == null || it.timestamp < until)
+    }.maxByOrNull { it.timestamp }
     if (session.state == GameState.BACKGROUND) {
         val crashed = when (exit?.reason) {
             REASON_EXIT_SELF -> exit.status != 0
@@ -46,8 +50,12 @@ internal fun gameFailure(session: GameSession?, process: String, exits: List<Gam
 internal fun previousFailure(
     filesDir: File, log: File?, process: String, mode: GameMode = GameMode.NORMAL, exits: (Int) -> List<GameExit>,
 ): GameFailure? {
-    val session = try {
-        readSession(SessionFiles(filesDir, mode).session) ?: return null
+    val files = SessionFiles(filesDir, mode)
+    val session: GameSession
+    val until: Long?
+    try {
+        session = readSession(files.session) ?: return null
+        until = files.changedAreaAt()?.takeIf { it > session.started }
     } catch (_: IOException) {
         return GameFailure("无法读取上次游戏的会话记录。")
     }
@@ -58,8 +66,9 @@ internal fun previousFailure(
         GameState.STARTING, GameState.CLEAN -> emptyList()
         else -> exits(session.pid)
     }
-    val reason = gameFailure(session, process, history) ?: return null
-    return GameFailure(reason, lastGameError(log, session.started))
+    val reason = gameFailure(session, process, history, until) ?: return null
+    val detail = if (until == null) lastGameError(log, session.started) else null
+    return GameFailure(reason, detail)
 }
 
 // 新一次启动会轮换 log.txt。只取这一局的最后一条故障信息，不把寄存器、堆栈当作原因。

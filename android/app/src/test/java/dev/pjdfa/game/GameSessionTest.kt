@@ -198,6 +198,76 @@ class GameSessionTest {
         assertEquals(killed, previous(GameMode.NORMAL))
     }
 
+    @Test fun laterTestRunsCannotTurnAPlayerKillIntoASuccess() {
+        SessionJournal(player, 24, 1000).apply { start(); saveCommitted() }
+        val original = player.session.readText()
+        val auto = SessionFiles(home, GameMode.TEST)
+        val later = exit(REASON_EXIT_SELF, 0).copy(timestamp = 2500)
+        val death = exit(REASON_LOW_MEMORY)
+        fun checkPlayer() {
+            assertEquals(killed, previousFailure(home, null, process) { listOf(later, death) }?.reason)
+            assertEquals(killed, previousFailure(home, null, process, GameMode.NO_MODS) { listOf(death, later) }?.reason)
+            assertEquals(unknown, previousFailure(home, null, process) { listOf(later) }?.reason)
+            assertEquals(original, player.session.readText())
+        }
+        SessionJournal(auto, 24, 2000).apply { start(); saveCommitted() }
+        assertNull(previousFailure(home, null, process, GameMode.TEST) { listOf(later, death) })
+        checkPlayer()
+        SessionJournal(auto, 37, 3000).apply { start(); saveCommitted() }
+        checkPlayer()
+    }
+
+    @Test fun missingPlayerExitRemainsUnknownWhenOnlyTestSuccessIsRetained() {
+        SessionJournal(player, 24, 1000).apply { start(); saveCommitted() }
+        SessionJournal(SessionFiles(home, GameMode.TEST), 24, 2000).apply { start(); saveCommitted() }
+        val later = exit(REASON_EXIT_SELF, 0).copy(timestamp = 2500)
+        assertEquals(GameFailure(unknown), previousFailure(home, null, process) { listOf(later) })
+    }
+
+    @Test fun debugControlsCannotMistakeAPidReusedByThePlayerForALiveTest() {
+        val auto = SessionFiles(home, GameMode.TEST)
+        val first = SessionJournal(auto, 24, 1000)
+        first.start()
+        first.saveCommitted()
+        val original = auto.session.readText()
+        assertEquals(1000L, auto.currentTestSession()?.started)
+        SessionJournal(player, 24, 2000).start()
+        assertEquals(original, auto.session.readText())
+        assertNull(auto.currentTestSession())
+        SessionJournal(auto, 24, 3000).apply { start(); saveCommitted(); background() }
+        assertEquals(GameState.BACKGROUND, auto.currentTestSession()?.state)
+        SessionJournal(SessionFiles(home, GameMode.NO_MODS), 24, 4000).start()
+        assertNull(auto.currentTestSession())
+    }
+
+    @Test fun testCrashLogIsNeverAttachedToEarlierPlayerExit() {
+        SessionJournal(player, 24, 1000).apply { start(); saveCommitted() }
+        val log = work.newFile("log.txt")
+        log.writeText("[dm] CRASH sig=11")
+        val auto = SessionFiles(home, GameMode.TEST)
+        SessionJournal(auto, 30, 2000).apply { start(); saveCommitted() }
+        log.writeText("[dm] CRASH sig=6")
+        val mixed = listOf(exit(REASON_CRASH), exit(REASON_EXIT_SELF, 134).copy(pid = 30, timestamp = 2500))
+        assertEquals(GameFailure(crash), previousFailure(home, log, process) { mixed })
+        assertEquals(GameFailure(crash, "[dm] CRASH sig=6"),
+            previousFailure(home, log, process, GameMode.TEST) { mixed })
+        assertEquals(GameFailure(unknown), previousFailure(home, log, process) { emptyList() })
+    }
+
+    @Test fun playerAndTestSwitchesAlsoSeparateStartupAndMissingExitRecords() {
+        val auto = SessionFiles(home, GameMode.TEST)
+        SessionJournal(player, 24, 1000).start()
+        SessionJournal(auto, 24, 2000).apply { start(); saveCommitted() }
+        val log = work.newFile("log.txt")
+        log.writeText("[dm] FATAL test")
+        assertEquals(GameFailure(starting), previousFailure(home, log, process) { error("启动失败不查系统") })
+        SessionJournal(SessionFiles(home, GameMode.NO_MODS), 24, 3000).apply { start(); saveCommitted() }
+        log.writeText("[dm] FATAL player")
+        val later = exit(REASON_CRASH).copy(timestamp = 3000)
+        assertEquals(GameFailure(unknown), previousFailure(home, log, process, GameMode.TEST) { listOf(later) })
+        assertEquals(GameFailure(crash, "[dm] FATAL player"), previousFailure(home, log, process) { listOf(later) })
+    }
+
     @Test fun interruptedWriteAndReplacementLaunchCannotReuseLastExit() {
         val first = SessionJournal(player, 24, 1000)
         first.start()

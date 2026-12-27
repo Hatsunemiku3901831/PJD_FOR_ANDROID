@@ -11,7 +11,6 @@ import android.os.Bundle
 import android.os.Process
 import android.system.Os
 import android.system.OsConstants
-import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
@@ -39,7 +38,7 @@ class GameProbeActivity : Activity() {
     }
 
     private fun runProbe(operation: String?, files: SessionFiles): String {
-        if (operation == "resume") return resumeTest(files.session)
+        if (operation == "resume") return resumeTest(files)
         val history = GameHistory(this)
         if (history.running()) throw IOException("游戏没有退出。")
         if (operation == "report") return history.lastFailure(GameMode.TEST)?.message ?: "正常"
@@ -55,13 +54,13 @@ class GameProbeActivity : Activity() {
         return "启动测试"
     }
 
-    private fun resumeTest(file: File): String {
-        val session = readSession(file)
+    private fun resumeTest(files: SessionFiles): String {
+        val session = files.currentTestSession() ?: throw IOException("测试进程不在。")
         val manager = getSystemService(ActivityManager::class.java)!!
         val running = manager.runningAppProcesses.orEmpty().any {
-            it.pid == session?.pid && it.processName == "$packageName:game"
+            it.uid == Process.myUid() && it.pid == session.pid && it.processName == "$packageName:game"
         }
-        if (!running || session?.mode != GameMode.TEST) throw IOException("测试进程不在。")
+        if (!running) throw IOException("测试进程不在。")
         val task = manager.appTasks.singleOrNull {
             it.taskInfo.baseIntent.component?.className == GameActivity::class.java.name
         } ?: throw IOException("测试任务不在。")
@@ -89,8 +88,8 @@ private object TestSessionSignal : BroadcastReceiver() {
             else -> return
         }
         val files = SessionFiles(context.filesDir, GameMode.TEST)
-        val session = try { readSession(files.session) } catch (_: IOException) { null } ?: return
-        if (session.mode != GameMode.TEST || session.started != intent.getLongExtra("started", 0)) return
+        val session = try { files.currentTestSession() } catch (_: IOException) { null } ?: return
+        if (session.started != intent.getLongExtra("started", 0)) return
         if (session.state != GameState.MENU) return
         val manager = context.getSystemService(ActivityManager::class.java)!!
         val game = manager.runningAppProcesses.orEmpty().singleOrNull {

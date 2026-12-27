@@ -17,6 +17,37 @@ internal class SessionFiles(filesDir: File, val mode: GameMode) {
     val save = root.resolve("save")
     val scores = root.resolve(SCORES_DB)
     val environment = mapOf("DM_SAVE" to save.path, "PJD_RECORDS" to scores.path)
+
+    // 两个存档区共用进程名和 log.txt。只在换区时记一次边界，不能被同区下一局推迟。
+    private val owner = filesDir.resolve("log-owner")
+    private val area = if (mode == GameMode.TEST) "test" else "player"
+    private data class LogOwner(val area: String, val since: Long)
+
+    fun claimLog(started: Long) {
+        if (logOwner().area != area) owner.replaceText("$area\t$started")
+    }
+
+    fun changedAreaAt() = logOwner().takeIf { it.area != area }?.since
+
+    fun currentTestSession(): GameSession? {
+        val current = logOwner()
+        if (current.area != "test") return null
+        return readSession(session)?.takeIf { it.mode == GameMode.TEST && it.started >= current.since }
+    }
+
+    private fun logOwner(): LogOwner {
+        // 从未启动测试时，只有玩家区会写游戏日志。
+        if (!owner.exists()) return LogOwner("player", 0)
+        val text = owner.readText()
+        val since = text.substringAfter('\t').toLongOrNull() ?: throw IOException("日志归属记录损坏。")
+        return LogOwner(text.substringBefore('\t'), since)
+    }
+}
+
+private fun File.replaceText(text: String) {
+    val next = resolveSibling("$name.new")
+    next.writeText(text)
+    Files.move(next.toPath(), toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
 }
 
 internal data class GameSession(val state: GameState, val pid: Int, val started: Long, val mode: GameMode)
@@ -44,6 +75,7 @@ internal class SessionJournal(private val files: SessionFiles, private val pid: 
 
     fun start() {
         Files.createDirectories(files.root.toPath())
+        files.claimLog(started)
         publish()
     }
 
@@ -81,9 +113,7 @@ internal class SessionJournal(private val files: SessionFiles, private val pid: 
     private fun publish() {
         val state = if (stopped && phase in listOf(GameState.MENU, GameState.PLAYING)) GameState.BACKGROUND else phase
         if (state == published) return
-        val next = files.root.resolve("session.new")
-        next.writeText("${state.name.lowercase()}\t$pid\t$started\t${files.mode.name.lowercase()}\n")
-        Files.move(next.toPath(), files.session.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        files.session.replaceText("${state.name.lowercase()}\t$pid\t$started\t${files.mode.name.lowercase()}\n")
         published = state
     }
 }

@@ -56,6 +56,7 @@
 - 【静】[`GameRun`](../../android/app/src/main/java/dev/pjdfa/game/GameRun.kt) 在装载原生库前写「启动中」，监听父目录移入 `save` 的事件。第一次提交成功后记「菜单」。界面停下时记「后台」，回来时恢复原阶段。启动中不改成后台。主动关闭时在运行层结束进程前记「正常退出」。演奏阶段由后续选曲和开始事件接入。
 - 【实，仅电脑】[`SessionJournal`](../../android/app/src/main/java/dev/pjdfa/game/GameSession.kt) 是唯一写入处。先写 `session.new` 再原子改名为 `session`。一行用制表符隔开状态、进程号、启动时的 Unix 毫秒和模式。正常和不带 MOD 共用内部目录。测试模式把会话、存档、成绩一同切到 `内部/test/`。图标启动只看玩家会话。
 - 【实，仅电脑】[`GameExit`](../../android/app/src/main/java/dev/pjdfa/game/GameExit.kt) 只认进程名和进程号均匹配、本次启动以后的系统记录。前台退出码 134、139 属于崩溃，142 或无响应属于卡死，被杀、低内存和无记录均报异常。后台只有非零主动退出码、崩溃或无响应报异常。读取旧日志须在启动前，只取最后一条 `FATAL`、`[RED] watchdog:` 或 `CRASH sig=`。
+- 【实，仅电脑】玩家和测试共用 `log.txt`。首次切到测试区起，`:game` 每次换区都原子更新 `内部/log-owner`，记所在区与切换时刻。连续多局不推迟界限，正常和不带 MOD 属于同一区。查上一局时只认换区前的退出记录，换过区就不附当前日志。调试包的返回及发信号操作也核对当前日志归属，旧测试记录不能操控同号玩家进程。
 
 **存档**
 - 【静】游戏写到 `save.work`，提交时整个目录与 `save` 交换。只认日志写着 `swapped atomically` 的提交。遇到 `three plain renames` 必须停下。菜单不提供只搬存档的导入、导出操作。
