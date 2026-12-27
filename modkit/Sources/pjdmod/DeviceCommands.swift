@@ -13,12 +13,8 @@ let deviceCommands: [String: Operation] = [
         return [:]
     },
     "device-base": { request in
-        let ledger = try request.get("ledger").map { try URL(fileURLWithPath: $0.text) }
-        try request.mergeInputs.deviceBase(request.output, ledger: ledger, kit: request["kit"].text)
-        return [:]
-    },
-    "device-preset": { request in
-        try ["manifest": .string(request.mergeInputs.devicePreset(request.output))]
+        try buildAndroidBase(images: request.url("images"), profile: request.url("profile"),
+                             selected: request["selected"].strings, kit: request["kit"].text, out: request.output)
     },
     "device-allocate": { request in
         try DeviceBase(request.url("base")).allocate(ledger: request["ledger"].items, songs: request["songs"].items)
@@ -39,7 +35,7 @@ let deviceCommands: [String: Operation] = [
         return ["choices": .array(choices), "bindings": .object(bindings), "labels": .fields(labels)]
     },
     "device-compose": { request in
-        let digest = try DeviceBase(request.url("base")).compose(request.url("scratch"), mod: request.url("mod"),
+        let digest = try DeviceBase(request.url("base")).compose(request.url("scratch"),
             out: request.output, choices: request["choices"].items, bindings: request["bindings"], labels: request["labels"].fields)
         return ["sha256": .string(digest)]
     },

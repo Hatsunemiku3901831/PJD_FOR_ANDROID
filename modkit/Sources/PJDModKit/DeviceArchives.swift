@@ -9,10 +9,25 @@ struct DeviceArchive {
     private let members: [(packed: Data, size: Int)]
 
     init(_ blob: Data) throws {
+        let (kind, entries) = try Self.directory(blob, size: blob.count)
+        self.kind = kind
+        names = entries.map(\.name)
+        members = try entries.map { (try blob.part($0.offset, $0.packed), $0.size) }
+    }
+
+    static func memberNames(size: Int, read: (Int, Int) throws -> Data) throws -> [String] {
+        var header = try read(0, min(size, 4096))
+        guard let word = try? header.word(4) else { throw incompleteArchive }
+        let end = Int(UInt32(word).byteSwapped) + 8
+        guard end <= size else { throw incompleteArchive }
+        if end > header.count { header.append(try read(header.count, end - header.count)) }
+        return try directory(header, size: size).1.map(\.name)
+    }
+
+    private static func directory(_ blob: Data, size: Int) throws -> (String, [ArchiveEntry]) {
         guard let kind = ["FArC", "FArc", "FARC"].first(where: { blob.starts(with: $0.utf8) }) else {
             throw ModKitError("不是 farc 归档")
         }
-        self.kind = kind
         if kind == "FARC" {
             guard let flags = try? blob.word(8) else { throw incompleteArchive }
             try require(UInt32(flags).byteSwapped & 4 == 0, "归档是加密的")
@@ -20,13 +35,12 @@ struct DeviceArchive {
         let entries: [ArchiveEntry]
         do { entries = try archiveDirectory(blob, kind) }
         catch { throw incompleteArchive }
-        names = entries.map(\.name)
-        members = try entries.map { entry in
+        for entry in entries {
             let limit = max(entry.size, entry.packed)
             try require(limit <= 256 << 20, "归档成员 \(entry.name) 有 \(limit >> 20) MB，超过 256 MB")
-            guard let packed = try? blob.part(entry.offset, entry.packed) else { throw incompleteArchive }
-            return (packed, entry.size)
+            guard entry.offset + entry.packed <= size else { throw incompleteArchive }
         }
+        return (kind, entries)
     }
 
     func data(_ index: Int) throws -> Data {

@@ -8,7 +8,7 @@ modkit/Sources/PJDModKit/Archive.swift	edit	S1、S2、K1	接通安卓文件接�
 modkit/Sources/PJDModKit/DeviceCovers.swift	edit	S1、K1	保留内置小图，非苹果系统使用自绘斜切小图	是
 modkit/Sources/PJDModKit/DeviceFormats.swift	edit	S1	仅在有 CryptoKit 时导入	是
 modkit/Sources/PJDModKit/DeviceInbox.swift	edit	S1	保留清单数据，隔开苹果文件协调和克隆	是
-modkit/Sources/PJDModKit/DeviceLibrary.swift	edit	S1、S2	安卓导入 errno，更新清单时复制旧 JSON 以保留回滚能力	是
+modkit/Sources/PJDModKit/DeviceLibrary.swift	edit	S1、S2、K3	安卓文件读写和复制备份，库从日版原表底打开	是
 modkit/Sources/PJDModKit/FArC.swift	edit	S1	兼容 Android 与 Linux 不同的 mmap 返回类型	是
 modkit/Sources/PJDModKit/Files.swift	edit	S1	按平台导入 CryptoKit 和 Android 文件接口	是
 modkit/Sources/PJDModKit/Media.swift	edit	S1	隔开 AVFoundation 解码检查	是
@@ -23,7 +23,7 @@ modkit/Tests/PJDModKitTests/MergeTests.swift	edit	S1	修正仓库层级，仅去
 modkit/Tests/PJDModKitTests/PresetTests.swift	edit	S1、S2	外部 Python 探针在电脑禁用，在安卓不编译	否
 modkit/Tests/PJDModKitTests/ArchiveTests.swift	edit	S2	使用安卓 locale 接口的非空句柄	是
 modkit/Tests/PJDModKitTests/DeviceLibraryTests.swift	edit	S2、K1	混合包改读预制自制 ZIP，手机和电脑都执行	否
-modkit/Sources/pjdmod/DeviceCommands.swift	edit	S2	注册跨端测试的命令行入口	否
+modkit/Sources/pjdmod/DeviceCommands.swift	edit	S2、K3	保留跨端验证，接上从镜像生成原版底的命令	否
 modkit/Tests/device/Cases/Cases.swift	new	S2	用同一套自制请求运行内核操作	否
 modkit/Tests/device/Probe/Probe.swift	new	S2	试验动态库的字节输入输出接口和栈还原用例	否
 modkit/Vendor/CArchive/config.h	edit	S1	关闭非苹果平台的 bz2、iconv 和苹果专属定义	是
@@ -59,18 +59,18 @@ modkit/Sources/PJDModKit/AndroidStill.swift	new	K1	生成静态背景和谱面�
 modkit/Sources/PJDModKit/AndroidThumbnail.swift	new	K1	按四个顶点和采样覆盖率绘制斜切小图	否
 modkit/Sources/PJDModKit/Catalog.swift	edit	K1	校验静态背景的两个歌表字段和影片互斥	否
 modkit/Sources/PJDModKit/ConvertSelection.swift	edit	K1	非苹果平台不生成静态影片	否
-modkit/Sources/PJDModKit/Covers.swift	edit	K1	合表后追加检查静态图集引用	否
+modkit/Sources/PJDModKit/Covers.swift	edit	K1、K3	在没有共用小图的日版底上核对封面和静态图集	否
 modkit/Sources/PJDModKit/DSC.swift	edit	K1	允许静态背景谱省去影片指令	否
 modkit/Sources/PJDModKit/DeviceCharts.swift	edit	K1	按静图模式去掉 67 和 68	否
 modkit/Sources/PJDModKit/DeviceImport.swift	edit	K1	记录实际输出谱面及原谱的摘要	否
-modkit/Sources/PJDModKit/DeviceLayer.swift	edit	K1	检查应用后的静态精灵组	否
+modkit/Sources/PJDModKit/DeviceLayer.swift	edit	K1、K3	直接以日版原表建目录并校验合表后的新增静态图集	否
 modkit/Sources/PJDModKit/DeviceSceneLayer.swift	edit	K1	切换到场景时去掉静态背景字段	否
 modkit/Sources/PJDModKit/DeviceSongFields.swift	edit	K1	导入时由内核生成静态背景字段	否
 modkit/Sources/PJDModKit/LoadPack.swift	edit	K1	核对静图资源，隔开苹果解码检查	否
-modkit/Sources/PJDModKit/MergeInputs.swift	edit	K1	允许声明过的静态背景资源	否
+modkit/Sources/PJDModKit/MergeInputs.swift	edit	K1、K3	核对静图引用，支持不含共用小图的日版底	否
 modkit/Sources/PJDModKit/PackChecks.swift	edit	K1	按静图标记检查背景谱	否
 modkit/Sources/PJDModKit/SongConversion.swift	edit	K1	静图和影片共用写包流程	否
-modkit/Sources/PJDModKit/SongMerge.swift	edit	K1	合并静态精灵，隔开苹果解码检查	否
+modkit/Sources/PJDModKit/SongMerge.swift	edit	K1、K3	用修正的原版窄表合并，登记静态背景并隔离苹果媒体检查	否
 modkit/Sources/pjdmod/MediaCommands.swift	edit	K1	隔离苹果专属媒体命令	否
 modkit/Tests/PJDModKitTests/AndroidArchiveTests.swift	new	K1	对照中日文文件名和四种压缩包、UTF-8 标志及 bzip2	否
 modkit/Tests/PJDModKitTests/AndroidCodePageTests.swift	new	K1	穷举 932 和 936 的字节组合	否
@@ -83,3 +83,20 @@ modkit/Tests/PJDModKitTests/MediaTests.swift	edit	K1	非苹果系统只排除影
 modkit/Tests/PJDModKitTests/StaticMovieTests.swift	edit	K1	非苹果系统只排除两条编码器用例	否
 modkit/Sources/PJDModKit/JSON.swift	edit	K1	固定使用日版表，不再读取环境变量	否
 modkit/Tests/PJDModKitTests/AndroidPlatformTests.swift	new	K1	核对版本表及小图的边缘覆盖率	否
+modkit/Sources/PJDModKit/AndroidBase.swift	new	K3	从所选镜像准备父表和挂载目录，完整后按键发布	否
+modkit/Sources/PJDModKit/AndroidFacts.swift	new	K3	从镜像及版本号池生成官方资产、场景和实装路径	否
+modkit/Sources/PJDModKit/AndroidImages.swift	new	K3	核对清单、按安装组合计算与输入顺序无关的摘要	否
+modkit/Sources/PJDModKit/AndroidRomImage.swift	new	K3	只读 DMROMFS1 目录并按段读取文件	否
+modkit/Sources/PJDModKit/DeviceArchives.swift	edit	K3	按需读取并复用 FARC 的明文目录解析	否
+modkit/Sources/PJDModKit/DeviceBase.swift	edit	K3	以日版安装数据建底，记录文件、挂载、内核和镜像摘要，不预占 Eden	否
+modkit/Sources/PJDModKit/DeviceFacts.swift	edit	K3	用同一查找顺序读取官方镜像和现有来源的资产	否
+modkit/Sources/PJDModKit/DevicePreset.swift	edit	K3	以日版为设备合表父层，沿用宽表编码	否
+modkit/Sources/PJDModKit/DeviceSceneFacts.swift	edit	K3	按实际安装镜像收集舞台、动作和二维登记	否
+modkit/Sources/PJDModKit/Localization.swift	edit	K3	日版底没有共用小图时仅处理存在的图集	否
+modkit/Sources/pjdmod/DeviceLibraryCommands.swift	edit	K3	设备库只接收底和库目录	否
+modkit/Tests/PJDModKitTests/AndroidBaseTests.swift	new	K3	自制坏镜像保留旧底，校验先修原表后加宽	否
+modkit/Tests/PJDModKitTests/AndroidFactsTests.swift	new	K3	只使用自制表，核对官方预留和场景成员目录读取	否
+modkit/Tests/PJDModKitTests/AndroidRomImageTests.swift	new	K3	自制镜像核对边界、目录环、分段和选择摘要	否
+modkit/Tests/PJDModKitTests/DeviceBaseTests.swift	edit	K3	验证日版空底、占号、清单和无小图时的一首合并	否
+modkit/Tests/PJDModKitTests/DeviceFixtureTests.swift	edit	K3	以自制日版两首歌替换依赖 Mac 预设的输入夹具	否
+profiles/v589824/0100F3100DA46000/modkit.json	new	K3	原版号池、官方精灵更正行和缺少 DLC 时的空表路径	否

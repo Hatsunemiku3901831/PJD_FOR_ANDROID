@@ -8,6 +8,10 @@ let localizedSprites = [dbFile, thumbFile].map { ("romfs/" + jpArt + $0, "romfs/
 let spriteCopies = localizedSprites
     + (try! coverTables["SPRITES"]["copies"].strings.map { ("romfs/" + jpArt + dbFile, "romfs/" + $0) })
 
+func sharedCopies(thumbnails: Bool) -> [(String, String)] {
+    spriteCopies.filter { thumbnails || $0.0 != "romfs/" + albumPath }
+}
+
 struct SharedSprites {
     let databaseHash: String, archiveHash: String, atlasHash: String
     static let jp = try! SharedSprites(databaseHash: coverTables["DB_SHA"].text, archiveHash: baseTables["ARCHIVE_SHA"].text,
@@ -19,7 +23,9 @@ struct SharedSprites {
         let source = mod.appendingPathComponent("romfs/" + jpArt)
         let destination = mod.appendingPathComponent("romfs/" + cnArt)
         let fm = FileManager.default
-        for (name, expected) in [(dbFile,databaseHash), (thumbFile,archiveHash)] {
+        let thumbnails = !fromJP || exists(source.appendingPathComponent(thumbFile))
+        let copies = sharedCopies(thumbnails: thumbnails)
+        for (name, expected) in [(dbFile,databaseHash), (thumbFile,archiveHash)] where thumbnails || name != thumbFile {
             try require(digest(original.appendingPathComponent(name).path) == expected
                         && digest(rom.appendingPathComponent(jpArt + name).path) == expected,
                         "\(try! baseTables["VERSION"].text) shared sprite base differs: \(name)")
@@ -37,22 +43,24 @@ struct SharedSprites {
                         && (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true),
                         "shadowed or missing sprite archive: \(archive)")
         }
-        let labels = try thumbnailLabels(source, jp: jp, fromJP: fromJP)
-        try require(added.map(\.name).filter { $0.hasPrefix("SPR_SEL_PV") } == labels.map { "SPR_SEL_PV" + $0 },
-                    "cover and thumbnail order differs")
-        let refs = Dictionary(uniqueKeysWithValues: db.rows.dropFirst(rows.count).map { ($0.name, $0.info) })
-        let group = try tables["thumbnail_group"].integer
-        for (i, label) in labels.enumerated() {
-            try require(refs["SPR_SEL_PVTMB_" + label] == (group << (wide ? 15 : 16) | (i + jpShape[1])),
-                        "thumbnail reference differs: \(label)")
+        if thumbnails {
+            let labels = try thumbnailLabels(source, jp: jp, fromJP: fromJP)
+            try require(added.map(\.name).filter { $0.hasPrefix("SPR_SEL_PV") } == labels.map { "SPR_SEL_PV" + $0 },
+                        "cover and thumbnail order differs")
+            let refs = Dictionary(uniqueKeysWithValues: db.rows.dropFirst(rows.count).map { ($0.name, $0.info) })
+            let group = try tables["thumbnail_group"].integer
+            for (i, label) in labels.enumerated() {
+                try require(refs["SPR_SEL_PVTMB_" + label] == (group << (wide ? 15 : 16) | (i + jpShape[1])),
+                            "thumbnail reference differs: \(label)")
+            }
         }
-        for (name, copy) in spriteCopies {
+        for (name, copy) in copies {
             let data = try Data(contentsOf: mod.appendingPathComponent(name))
             let target = mod.appendingPathComponent(copy)
             try data.writeFile(target)
             try require(Data(contentsOf: target) == data, "CN sprite readback differs: \(copy)")
         }
-        return spriteCopies.map(\.1)
+        return copies.map(\.1)
     }
 
     private func thumbnailLabels(_ source: URL, jp: URL, fromJP: Bool) throws -> [String] {
@@ -99,7 +107,9 @@ package func localized(_ variant: String, source: JSON, active: JSON, parent: St
     }
     let files = try source["files"]
     var changes: [(String,JSON)] = [("rules/active.json", try rules.stored.fileRecord)]
-    for (jp, cn) in spriteCopies { changes.append((cn, try files[jp])) }
+    for (jp, cn) in sharedCopies(thumbnails: files.get("romfs/" + albumPath) != nil) {
+        changes.append((cn, try files[jp]))
+    }
     for (path, bytes) in font { changes.append((path, bytes.fileRecord)) }
     let apple: JSON = ["parent": .string(parent), "language": .string(language)]
     return try (rules, source.merging(["apple": apple, "rules": .string(fingerprint(rules)), "files": files.merging(.object(changes))]))

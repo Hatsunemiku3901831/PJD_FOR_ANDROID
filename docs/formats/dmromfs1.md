@@ -2,7 +2,7 @@
 
 把一整个 RomFS 目录写成一个文件，拷到手机快，手机上也只开一个文件。本体一份，DLC 27 份，放在 `外部/game/`。
 
-布局来自 PJDIOS 的 `native/runtime/dm/tools/romfs_image.py`。电脑端[读写实现](../../pjd/romfs_image.py)沿用旧工程的字节布局。手机上读由 B3 做，内核做底时读由 K3 做，手机上写由 E2 做。游戏卡带里原始的 RomFS 是另一种格式。
+布局来自 PJDIOS 的 `native/runtime/dm/tools/romfs_image.py`。电脑端[读写实现](../../pjd/romfs_image.py)沿用旧工程的字节布局。[Swift 读取器](../../modkit/Sources/PJDModKit/AndroidRomImage.swift)已用于原版底。游戏进程读取由 B3 做，手机上写由 E2 做。游戏卡带里原始的 RomFS 是另一种格式。
 
 ## 字节布局
 
@@ -39,4 +39,13 @@
 - **两个摘要不能混用**：一个是整份文件的 SHA-256，一个只算“头加完整索引”。后者快，启动时用，但看不出等长的内容改动。
 - 少了 DLC 镜像可以照玩，认不出的镜像要报错。增删 DLC 后底要重做，见 [MODS](../MODS.md) 的 U12。
 
-**缺 DLC 11 时要补一张空表**【静】：底里放一份 `dlc10_customize_item_info.txt`，内容是 `customize_item.length=0` 加 CRLF。装了 DLC 11 就不能放，会挡住 575 号发型。
+【实，仅电脑】缺 DLC 11 时，底里放一份 `dlc10_customize_item_info.txt`，内容是 `customize_item.length=0` 加 CRLF。装了 DLC 11 时不放，避免挡住 575 号发型。
+
+## 从镜像生成原版底
+
+【实，仅电脑】`device-base` 的请求给出 `images` 镜像目录、`profile` 版本目录、`selected` 选用的十进制 DLC 编号字符串数组、`kit` 内核内容摘要和 `out` 输出根目录。空数组表示只装本体。响应中的 `key` 是成品子目录的名字。
+
+- 读镜像时先核文件长度、头和索引摘要。按上面的目录展开顺序检查子项号，拒绝回指、越界、重名和乱序。按文件范围读取，带损坏标记的文件报错。无需展开整套游戏。
+- 镜像清单先取表头与本体行，再按 DLC 编号升序取选中的整行。每行末尾一个 LF，取 UTF-8 字节的 SHA-256。与构建时算出的内核摘要一起组成 `{"images":"…","kit":"…"}`，用规范 JSON 的 SHA-256 作键。
+- `base.json` 记下两个摘要、原版父表、占用号、物理文件清单和产物记录。`files/` 留合表会用的原表、`assets.json` 与 `scenes.json`。`mount/` 只放[路径表](tables.md)、[加宽的官方精灵表](spr_db.md)和按需补的空表。共用小图集不进底。
+- 四种安装各做两次，实装文件数依次为全装 22,391、仅本体 10,026、缺 DLC 11 时 22,150、缺 DLC 36 时 21,066。键随安装内容变，精灵表和号池不变。手机与电脑的逐字节对照留给 D1。

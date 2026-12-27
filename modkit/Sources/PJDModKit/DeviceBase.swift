@@ -1,39 +1,13 @@
 import Foundation
 
-extension MergeInputs {
-    package func deviceBase(_ out: URL, ledger: URL?, kit: String) throws {
-        try validateBase()
-        _ = try validateOutput(preset, expected: edenManifest, profile: profile)
-        var occupied = try artLimits(rom, fromJP: true).0
-        occupied.formUnion(try reservedIDs(rom, Array(dlc.values), display: String(describing: dlc)))
-        occupied.formUnion(try edenPacks.map { try $0["slot"].integer })
-        let plan = try ledger.map { try JSON.read($0.path) }
-        let previous = plan?.get("previousSongs") ?? plan?.get("songs") ?? .array([])
-        let assets = out.appendingPathComponent("files/assets.json")
-        try deviceAssets().save(assets.path)
-        let scenes = out.appendingPathComponent("files/scenes.json")
-        try deviceScenes().save(scenes.path)
-        let sources = deviceSources + [("assets.json", assets), ("scenes.json", scenes)]
-        try DeviceBase.write(out, sources: sources, occupied: occupied,
-                             romfs: inventory(rom.path), ledger: previous.items, kit: kit)
-    }
-
-    private var deviceSources: [(String, URL)] {
-        let shared = localizedSprites.flatMap { [$0.0, $0.1] } + [fontPath]
-        let original = shared.map { String($0.dropFirst(6)) }
-            + ["rom_ps4_patch/rom/chritm_prop.farc", "rom_ps4_dlc/rom/mdata_chritm_prop.farc"]
-        let tables = [databasePath, listPath, spritePath, albumPath, switchRoot + "chritm_prop.farc"]
-        let parent = ["rules/active.json", "catalog/songs.json"] + tables.map { "romfs/" + $0 }
-        var sources = original.map { ("rom/" + $0, rom.appendingPathComponent($0)) }
-        if !original.contains(spriteSource) { sources.append(("rom/" + spriteSource, sprites)) }
-        sources += parent.map { ("preset/" + $0, preset.appendingPathComponent($0)) }
-        sources.append(("jp/spr_sel_pvtmb.bin", jp.appendingPathComponent("spr_sel_pvtmb.bin")))
-        sources.append(("game.tsv", profile))
-        return sources
-    }
-}
-
 package struct DeviceBase {
+    // 合表会回读的本体原件。修正两行后的窄表另存为 spriteSourcePath。
+    package static let romPaths = [
+        databasePath, listPath, spritePath, "rom_switch_cn/rom/2d/spr_db.bin", String(fontPath.dropFirst(6)),
+        switchRoot + "chritm_prop.farc", "rom_ps4_patch/rom/chritm_prop.farc", "rom_ps4_dlc/rom/mdata_chritm_prop.farc",
+    ]
+    package static let spriteSourcePath = spriteSource
+
     let doc: JSON
     let inputs: MergeInputs
     let files: URL
@@ -41,24 +15,26 @@ package struct DeviceBase {
     package init(_ root: URL) throws {
         files = root.appendingPathComponent("files")
         doc = try JSON.read(root.appendingPathComponent("base.json").path)
+        try require(doc["format"].text == "pjdios-device-base/1" && doc["preset"].text == "jp",
+                    "base.json 不是日版原版底，请重新做底")
         func path(_ name: String) -> JSON { .string(root.appendingPathComponent("files/" + name).path) }
         inputs = try MergeInputs(["rom": path("rom"), "jp": path("jp"), "profile": path("game.tsv"),
-                                  "preset": path("preset"), "dlc": [:], "index": path("index"), "modules": path("modules")])
+                                  "preset": path("rom"), "dlc": [:], "index": path("index"), "modules": path("modules")])
     }
 
-    static func write(_ root: URL, sources: [(String, URL)], occupied: Set<Int>, romfs: [String],
-                      ledger: [JSON], kit: String) throws {
+    package static func write(_ root: URL, sources: [(String, Data)], occupied: Set<Int>, romfs: [String],
+                              ledger: [JSON] = [], kit: String, images: String, mount: JSON = [:]) throws {
         let files = root.appendingPathComponent("files")
         var records = [(String, JSON)]()
-        for (name, source) in sources {
-            let bytes = try Data(contentsOf: source)
+        for (name, bytes) in sources {
             try bytes.writeFile(files.appendingPathComponent(name))
             records.append((name, bytes.fileRecord))
         }
         let doc: JSON = try [
-            "format": .string("pjdios-device-base/1"), "base": .string(baseHash), "preset": .string(edenManifest),
+            "format": .string("pjdios-device-base/1"), "base": .string(baseHash), "preset": .string("jp"),
             "files": .object(records), "occupied": .array(occupied.sorted().map(JSON.int)),
-            "artSpace": .int(wideCapacity - edenSets), "romfs": .strings(romfs),
+            "artSpace": .int(wideCapacity - jpSets), "images": .string(images), "mount": mount,
+            "romfs": .strings(romfs.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }),
             "ledger": ledgerRows(ledger), "kit": .string(kit),
         ]
         try doc.save(root.appendingPathComponent("base.json").path)
@@ -70,9 +46,6 @@ package struct DeviceBase {
             let id = try song["id"].text
             pending[id] = try ["id": .string(id), "original": song["original"]]
         }
-        let taken = Set(try edenPacks.map { try $0["id"].text })
-        let conflicts = pending.keys.filter(taken.contains).sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
-        try require(conflicts.isEmpty, "与 Eden 预设曲包身份冲突：\(JSON.strings(conflicts).pythonString)")
         let absent = try ledger.filter { try pending[$0["id"].text] == nil }
         var occupied = Set(try doc["occupied"].items.map { try $0.integer })
         occupied.formUnion(try absent.map { try $0["slot"].integer })

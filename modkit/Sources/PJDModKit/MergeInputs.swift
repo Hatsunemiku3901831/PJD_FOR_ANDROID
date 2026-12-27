@@ -141,9 +141,11 @@ func validateContents(_ doc: JSON, profile: URL, payload: @autoclosure () throws
     try require(rows.count == packs.count && Set(rows.map { try $0["slot"].integer }).count == rows.count,
                 "catalog size or slot conflict")
     let fromJP = try doc.get("extension")?.get("base")?.text == "jp"
+    let thumbnails = !fromJP || files.get("romfs/" + albumPath) != nil
     var accepted: Set<String> = ["rules/active.json", "catalog/songs.json"]
     if !rows.isEmpty || fromJP {
-        accepted.formUnion([databasePath, listPath, spritePath, albumPath].map { "romfs/" + $0 })
+        accepted.formUnion([databasePath, listPath, spritePath].map { "romfs/" + $0 })
+        if thumbnails { accepted.insert("romfs/" + albumPath) }
     }
     for (pack, song) in zip(packs, rows) {
         let slot = try song["slot"].integer, number = String(format: "%03d", slot)
@@ -187,7 +189,7 @@ func validateContents(_ doc: JSON, profile: URL, payload: @autoclosure () throws
         try require((!rows.isEmpty || fromJP) && apple["language"].text == language
                     && apple["parent"].text.wholeMatch(of: #/[0-9a-f]{64}/#) != nil, "unrecognized localized overlay")
         if !fromJP || files.get(fontPath) != nil { accepted.insert(fontPath) }
-        for (jp, cn) in spriteCopies {
+        for (jp, cn) in sharedCopies(thumbnails: thumbnails) {
             accepted.insert(cn)
             try require(files[cn].matches(files[jp]), "localized sprite differs: \(cn)")
         }

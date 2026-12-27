@@ -66,16 +66,20 @@ package func extendArt(_ rom: URL, _ art: [CoverInput], wide: Bool) throws -> [(
 package func checkExtension(_ rom: URL, slots: [Int], wide: Bool, fromJP: Bool = false, previews: Int = 0,
                             stills: [String] = []) throws -> JSON {
     let db = try SpriteDB(Data(contentsOf: rom.appendingPathComponent(spriteFile)), wide: wide)
-    let atlas = try Atlas(farcUnpack(Data(contentsOf: rom.appendingPathComponent(album))).1)
+    let file = rom.appendingPathComponent(album)
+    let atlas = try fromJP && !exists(file) ? nil : Atlas(farcUnpack(Data(contentsOf: file)).1)
     let shape = fromJP ? jpShape : edenShape
     let pages = shape[0], oldCount = shape[1], base = fromJP ? jpSets+previews : edenSets
-    try require(db.groups.count == base + slots.count + stills.count && (slots.isEmpty ? atlas.nt == pages : atlas.nt > pages)
-                && atlas.sprites.dropFirst(oldCount).elementsEqual(slots.map(label)), "扩展封面组、曲号或缩略图页数不符")
+    try require(db.groups.count == base + slots.count + stills.count, "扩展封面组数不符")
+    if let atlas {
+        try require((slots.isEmpty ? atlas.nt == pages : atlas.nt > pages)
+                    && atlas.sprites.dropFirst(oldCount).elementsEqual(slots.map(label)), "扩展曲号或缩略图页数不符")
+    }
     let shift = wide ? 15 : 16
     let refs = Dictionary(uniqueKeysWithValues: db.rows.map { ($0.name,$0.info) })
     try checkStills(stills, db: db, refs: refs, shift: shift)
     try require(Set(refs.values).count == db.rows.count, "扩展表内存在重叠索引")
-    for page in pages..<atlas.nt {
+    for page in pages..<(atlas?.nt ?? pages) {
         try require(refs["SPRTEX_SEL_PVTMB_MERGE_D5COMP_\(page)"] == (textureFlag | sharedGroup << shift | page),
                     "缩略图第 \(page+1) 页纹理引用不符")
     }
@@ -85,16 +89,17 @@ package func checkExtension(_ rom: URL, slots: [Int], wide: Bool, fromJP: Bool =
             refs["\(name)_SONG_\(kind)\(code)"] == (group << shift | j)
         }
         try require(db.groups[group].name == name && matches, "PV\(code) 封面指向错误")
+        guard let atlas else { continue }
         let thumb = oldCount+i
         let page = try atlas.data.word(atlas.rect + 40*thumb)
         try require(refs["SPR_SEL_PVTMB_\(code)"] == (sharedGroup << shift | thumb)
                     && pages <= page && page < atlas.nt, "PV\(code) 缩略图页号错误")
     }
     return ["groups": .int(db.groups.count), "entries": .int(db.rows.count),
-            "pages": .int(atlas.nt), "thumbnails": .int(atlas.ns)]
+            "pages": .int(atlas?.nt ?? 0), "thumbnails": .int(atlas?.ns ?? 0)]
 }
 
-func appendArt(_ base: SpriteDB, _ thumb: Data, _ art: [CoverInput], _ shape: [Int], wide: Bool) throws -> [(String, Data)] {
+func appendArt(_ base: SpriteDB, _ thumb: Data?, _ art: [CoverInput], _ shape: [Int], wide: Bool) throws -> [(String, Data)] {
     let shift = wide ? 15 : 16, capacity = wide ? wideCapacity : setCapacity
     let available = capacity - base.groups.count
     try require(!art.isEmpty, "未指定新增封面")
@@ -116,13 +121,15 @@ func appendArt(_ base: SpriteDB, _ thumb: Data, _ art: [CoverInput], _ shape: [I
                     "invalid or duplicate PV")
         let code = label(target), src = label(source)
         let (member, payload) = try farcUnpack(archive)
-        let hash = sha256(thumbnail)
-        if shared[hash] == nil {
-            let (name, data) = try farcUnpack(thumbnail)
-            try require(name == "spr_sel_pvtmb.bin", "unexpected PC thumbnail member")
-            shared[hash] = data
+        if thumb != nil {
+            let hash = sha256(thumbnail)
+            if shared[hash] == nil {
+                let (name, data) = try farcUnpack(thumbnail)
+                try require(name == "spr_sel_pvtmb.bin", "unexpected PC thumbnail member")
+                shared[hash] = data
+            }
+            thumbs.append((source, target, hash))
         }
-        thumbs.append((source, target, hash))
         try require(member == "spr_sel_pv\(src).bin", "source archive member mismatch")
         let (textures, sprites) = try Artwork(archive).coverNames()
         let group = "SPR_SEL_PV\(code)", filename = "spr_sel_pv\(code).bin"
@@ -137,14 +144,16 @@ func appendArt(_ base: SpriteDB, _ thumb: Data, _ art: [CoverInput], _ shape: [I
         }
         output.append((artRoot+"spr_sel_pv\(code).farc", try farcPack(filename, payload)))
     }
-    let original = try Atlas(thumb)
-    let atlas = try original.adding(thumbs, sources: shared, shape: shape)
-    let count = try atlas.word(8)
-    for page in original.nt..<count {
-        add("SPRTEX_SEL_PVTMB_MERGE_D5COMP_\(page)", textureFlag | sharedGroup << shift | page)
+    if let thumb {
+        let original = try Atlas(thumb)
+        let atlas = try original.adding(thumbs, sources: shared, shape: shape)
+        let count = try atlas.word(8)
+        for page in original.nt..<count {
+            add("SPRTEX_SEL_PVTMB_MERGE_D5COMP_\(page)", textureFlag | sharedGroup << shift | page)
+        }
+        for (i, entry) in thumbs.enumerated() { add("SPR_SEL_PVTMB_\(label(entry.1))", sharedGroup << shift | (original.ns+i)) }
+        output.append((album, try farcPack("spr_sel_pvtmb.bin", atlas)))
     }
-    for (i, entry) in thumbs.enumerated() { add("SPR_SEL_PVTMB_\(label(entry.1))", sharedGroup << shift | (original.ns+i)) }
-    output.append((album, try farcPack("spr_sel_pvtmb.bin", atlas)))
     let encoded = try db.serialized()
     let check = try SpriteDB(encoded, wide: wide)
     if wide { try require(Set(check.rows.map(\.info)).count == db.rows.count, "扩展精灵和纹理索引重复") }

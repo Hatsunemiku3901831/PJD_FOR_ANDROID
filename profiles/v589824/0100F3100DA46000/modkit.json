@@ -1,0 +1,122 @@
+{
+  "pools": {
+    "SONG": {
+      "min": 1,
+      "max": 999,
+      "occupied": [
+        [1, 67],
+        [69, 69],
+        [79, 79],
+        [81, 97],
+        [101, 104],
+        [201, 216],
+        [218, 228],
+        [231, 236],
+        [238, 244],
+        [246, 251],
+        [253, 255],
+        [257, 257],
+        [259, 263],
+        [265, 281],
+        [401, 443],
+        [600, 605],
+        [607, 631],
+        [637, 642],
+        [700, 701],
+        [710, 710],
+        [722, 734],
+        [736, 740],
+        [744, 744],
+        [832, 832],
+        [988, 988],
+        [995, 995]
+      ],
+      "reserved": [67, 68, 207, 700, 701, 861, 999]
+    },
+    "MODULE": {
+      "min": 1,
+      "max": 1023,
+      "occupied": [
+        [1, 122],
+        [124, 139],
+        [141, 151],
+        [153, 172],
+        [188, 306],
+        [308, 311],
+        [313, 332],
+        [334, 336],
+        [338, 341],
+        [343, 356],
+        [358, 383],
+        [385, 387],
+        [389, 395],
+        [398, 399],
+        [402, 660]
+      ],
+      "reserved": []
+    },
+    "ITEM": {
+      "min": 0,
+      "max": 1535,
+      "occupied": [
+        [0, 62],
+        [67, 89],
+        [97, 107],
+        [115, 201],
+        [204, 205],
+        [208, 208],
+        [210, 233],
+        [500, 740],
+        [744, 839],
+        [841, 849],
+        [852, 854],
+        [857, 898],
+        [910, 943],
+        [959, 962],
+        [968, 971],
+        [977, 981],
+        [987, 989],
+        [1000, 1192],
+        [1200, 1200]
+      ],
+      "reserved": []
+    }
+  },
+  "sprites": {
+    "source": "rom_switch/rom/2d/spr_db.bin",
+    "sourceSha256": "5f6c93dc6746e92dae70365e82523c95da4e8f52513ff0e7dd4c6c2f5e67a4a3",
+    "referenceDLC": "36",
+    "referencePath": "rom_switch_dlc/dlc18/rom/2d/spr_db.bin",
+    "copies": [
+      "rom_switch_cn/rom/2d/spr_db.bin",
+      "rom_switch_dlc/dlc_patch/rom/2d/spr_db.bin"
+    ],
+    "changes": [
+      {
+        "row": 8868,
+        "oldId": 33371,
+        "oldName": "SPR_GAM_PV233_LOGO_06",
+        "newId": 60121,
+        "newName": "SPR_GAM_PV233_LOGO_06_MGP"
+      },
+      {
+        "row": 8869,
+        "oldId": 33373,
+        "oldName": "SPR_GAM_PV233_LOGO_07",
+        "newId": 60122,
+        "newName": "SPR_GAM_PV233_LOGO_07_MGP"
+      }
+    ],
+    "sha256": "e82df727f034aceebbf13491a6bf1830faed72846d84f8493a89c7a1bdd51dd2"
+  },
+  "scenes": {
+    "main": "rom_switch/rom/",
+    "localized": "rom_switch_cn/rom/",
+    "extra": "rom_ps4_dlc/rom/"
+  },
+  "list": "rom_ps4/rom/gm_pv_list_tbl.farc",
+  "empty": {
+    "without": "11",
+    "path": "rom_switch_dlc/dlc_patch/rom/dlc10_customize_item_info.txt"
+  }
+}

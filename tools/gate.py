@@ -28,6 +28,7 @@ GATES = {
     "native-build": [*PYTHON, "-m", "pjd.ctest", "build"],
     "native": [*PYTHON, "-m", "pjd.ctest", "run"],
     "generated": [*PYTHON, "-m", "pjd.generate", "--verify"],
+    "base": [*PYTHON, "-m", "pjd.base_check"],
     "android": [*PYTHON, "tools/build.py", "apk"],
 }
 ALONE = {"native", "modkit-phone"}
@@ -60,7 +61,7 @@ def main():
 def passes(name, logs):
     log, start = logs / f"{name}.log", time.monotonic()
     with log.open("wb") as out:
-        limit = {"modkit": 300, "modkit-phone": 300, "generated": 120, "android": 180}.get(name)
+        limit = {"modkit": 300, "modkit-phone": 300, "generated": 120, "android": 180, "base": 240}.get(name)
         try:
             code = subprocess.run(GATES[name], cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, timeout=limit).returncode
         except subprocess.TimeoutExpired:

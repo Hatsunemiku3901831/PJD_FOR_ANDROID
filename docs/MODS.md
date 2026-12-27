@@ -384,7 +384,6 @@ DML 新版提案里的 include 条件表、单独的翻唱表还没发布，不�
 | U08、U09、A04 | 别的歌用到这个包的衣装时，不让停用、不让删除 | `DeviceLibrary` | K5 |
 | U10 | 没有方案 | `DeviceLibrary` | K5 |
 | U11 | 只换登记表时看不出有变化。其余和规则一致：整份换上，失败撤回 | `DeviceLibrary` | K5 |
-| U12 | 底在 Mac 上做好，以“Eden 144 首预设”为父层，增删 DLC 后不会重做。部分步骤只写在没有导入的 Python 里。还要用户自备解好的小图集。底里也没有加宽的官方精灵表 | `DeviceBase`、`DevicePreset` | K3 |
 | U13 | 能认出上次启动出错，不逐个点名坏文件。一个操作改好几处，进程被杀时来不及撤回 | `DeviceLibrary` | K13 |
 | S01、S02 | 一行格式不对、同一个键写了两个值，整包拒收 | `Catalog` | K6 |
 | S03 | 只要求 `song_name` 和 `song_file_name`，另外三个键不查 | `Catalog` | K6 |

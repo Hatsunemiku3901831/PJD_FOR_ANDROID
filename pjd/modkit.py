@@ -21,6 +21,10 @@ EXTRA = {
     "AndroidStillTests/stillAndMovieHaveSameIdentity", "AndroidStillTests/rejectsInvalidRequirements",
     "AndroidStillTests/scalesDownWithBlackBorders",
     "AndroidPlatformTests/fixedTables", "AndroidPlatformTests/thumbnailCoverage",
+    "AndroidBaseTests/rejectBeforePublishing", "AndroidBaseTests/correctBeforeWidening",
+    "AndroidRomImageTests/directoriesAndRanges", "AndroidRomImageTests/corruptIndexNamesFile",
+    "AndroidRomImageTests/selectedManifest", "DeviceBaseTests/japaneseParent",
+    "AndroidFactsTests/officialNumbersAndInstalledScenes", "AndroidFactsTests/readsOnlyTheDirectory",
 }
 
 
@@ -83,7 +87,9 @@ def swift(cfg, action, *args, android=False, capture=False):
     """
     # 官方 SDK 只提供动态的 Testing。测试框架和安卓产品分开构建。
     tests = android and "--build-tests" in args
-    name = workspace + ("/android-tests" if tests else "/android" if android else "/linux")
+    # 真实镜像门编译优化版，电脑单测编译调试版。分开目录，两个门可同时工作。
+    linux = "/linux-release" if "release" in args else "/linux"
+    name = workspace + ("/android-tests" if tests else "/android" if android else linux)
     sdk = ("--swift-sdk", ANDROID, "-Xlinker", "-z", "-Xlinker", "common-page-size=16384") if android else ()
     command = wsl_command(cfg.tools, "sh", "-c", script, "swift", cfg.executable("swift").parent,
                           ndk.parent.parent, name, action, cxx if android and not tests else "", *sdk, *args)

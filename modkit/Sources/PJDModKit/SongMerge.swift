@@ -155,13 +155,21 @@ extension MergeInputs {
         let current = try Data(contentsOf: rom.appendingPathComponent(databasePath))
         let gm = try Data(contentsOf: rom.appendingPathComponent(listPath))
         var patch = product.assets
+        let shared = exists(jp.appendingPathComponent("spr_sel_pvtmb.bin"))
         if additions.art.isEmpty {
             patch[spritePath] = try Data(contentsOf: sprites)
-            patch[albumPath] = try farcPack("spr_sel_pvtmb.bin", jpAtlas(jp))
+            if shared { patch[albumPath] = try farcPack("spr_sel_pvtmb.bin", jpAtlas(jp)) }
         } else {
-            let images = product.fromJP
-                ? try mergeArt(sprites, additions.art, jp: jp, wide: wide, spriteDB: product.assets[spritePath])
-                : try extendArt(rom, additions.art, wide: wide)
+            let images: [(String, Data)]
+            if !product.fromJP {
+                images = try extendArt(rom, additions.art, wide: wide)
+            } else if shared {
+                images = try mergeArt(sprites, additions.art, jp: jp, wide: wide, spriteDB: product.assets[spritePath])
+            } else {
+                // 镜像底只有修正后的窄表，不打开原版加密小图集。
+                let db = try SpriteDB(Data(contentsOf: sprites))
+                images = try appendArt(db, nil, additions.art, jpShape, wide: wide)
+            }
             for (name, data) in images { patch[name] = data }
             try registerStills(additions.stills, in: &patch, wide: wide)
         }

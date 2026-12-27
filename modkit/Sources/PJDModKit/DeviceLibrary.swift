@@ -10,9 +10,9 @@ public struct DeviceLibrary {
 }
 
 extension DeviceLibrary {
-    public init(mods: URL, base: URL, mod: URL) throws {
+    public init(mods: URL, base: URL) throws {
         let tables = try DeviceBase(base)
-        try self.init(root: mods, base: tables, catalog: DeviceCatalog(tables, mod: mod))
+        try self.init(root: mods, base: tables, catalog: DeviceCatalog(tables))
     }
 
     static func layerRecords(_ mods: URL) throws -> [JSON?] {

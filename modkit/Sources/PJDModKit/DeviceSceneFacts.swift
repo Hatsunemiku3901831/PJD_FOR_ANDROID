@@ -7,13 +7,18 @@ private let scenePrefixes = [
 
 extension MergeInputs {
     func deviceScenes() throws -> JSON {
-        let (files, _) = try gameFiles([rom] + dlc.values)
+        try AndroidFactSources(self).deviceScenes()
+    }
+}
+
+extension AndroidFactSources {
+    func deviceScenes() throws -> JSON {
         func versions(_ path: String, _ visit: (Data) throws -> Void) throws {
             let name = path.split(separator: "/").last!
             let folder = String(path.dropLast(name.count))
             for prefix in scenePrefixes {
                 if let file = files[(folder + prefix + name).lowercased()] {
-                    try autoreleasepool { try visit(Data(contentsOf: file.url, options: .alwaysMapped)) }
+                    try autoreleasepool { try visit(file.source.read(file.root + file.path)) }
                 }
             }
         }

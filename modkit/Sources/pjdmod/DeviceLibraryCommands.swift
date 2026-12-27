@@ -3,7 +3,7 @@ import PJDModKit
 
 private extension JSON {
     var library: DeviceLibrary {
-        get throws { try DeviceLibrary(mods: url("mods"), base: url("base"), mod: url("mod")) }
+        get throws { try DeviceLibrary(mods: url("mods"), base: url("base")) }
     }
 }
 

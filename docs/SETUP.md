@@ -77,7 +77,7 @@ wsl.exe -d PJDF-24.04
 
 ```bash
 apt-get update
-apt-get install -y --no-install-recommends gcc g++ zlib1g-dev libcurl4t64 libxml2 libsqlite3-0 libedit2 libncurses6 gpg unzip zip
+apt-get install -y --no-install-recommends gcc g++ zlib1g-dev libcurl4t64 libxml2 libsqlite3-0 libedit2 libncurses6 gpg unzip zip time
 mkdir -p /opt/swift /opt/android-sdk/ndk
 tar -xf swift-6.4.4-RELEASE-ubuntu24.04.tar.gz --strip-components=1 -C /opt/swift
 unzip -q android-ndk-r30-linux.zip -d /opt/android-sdk/ndk
@@ -104,6 +104,17 @@ python -B tools/gate.py check modkit
 产物在 `private/build/modkit/<linux 或 android>/<debug 或 release>/pjdmod`。Windows 负责调用 WSL2，Linux 版程序在发行版内运行。安卓产物的架构、段对齐和 NDK 标记由 [ELF 检查](../pjd/elf.py)核对。
 
 【实】上游 248 条用例中，5 条收件箱和 3 条影片编解码依赖苹果系统，1 条探针需要未导入的 Python 工具。电脑逐项核对剩余 [239 条](../tests/modkit-portable.txt)，手机再去掉读仓库源码的 1 条。新增用例[单独计算](../pjd/modkit.py)。`python -B tools/make_codepages.py --check` 可复核内置的 932、936 表。
+
+### 从镜像做原版底
+
+先按下文核对 28 份镜像。在 Windows 的项目根目录执行以下命令。WSL2 中的 `/usr/bin/time` 用来记录耗时和峰值内存。
+
+```powershell
+python -B tools/modkit.py base
+python -B tools/gate.py check base
+```
+
+【实，仅电脑】第一条命令将全装的[原版底](formats/dmromfs1.md)写进 `private/build/base/<键>/`，相同输入复用已核对的成品。第二条在临时目录里分别核对全装、仅本体、缺 DLC 11、缺 DLC 36，限 4 分钟。游戏目前还没有挂载这份底。
 
 ### 安卓内核验证
 

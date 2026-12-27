@@ -12,7 +12,7 @@
 
 | 来源 | 用在哪里 | 许可 | 状态 |
 | --- | --- | --- | --- |
-| PJDAndroid `96b04b0d55a59750a4d192c6e265ebee44302dbf` | 工具与输入检查、镜像、宿主接口、真机框架、生成流程、六张日版着色器表、安卓构建与游戏入口、调试包部署和真机自测思路 | [MIT](docs/licenses/PJDAndroid.txt) | 【实】从固定提交适配 |
+| PJDAndroid `96b04b0d55a59750a4d192c6e265ebee44302dbf` | 工具与输入检查、镜像、宿主接口、真机框架、生成流程、六张日版着色器表、安卓构建与游戏入口、调试包部署和真机自测思路、日版号池、精灵表两行和空表路径 | [MIT](docs/licenses/PJDAndroid.txt) | 【实】从固定提交适配 |
 | [AGP](https://developer.android.com/build) 8.10.1、[Kotlin](https://kotlinlang.org/) 2.2.0、[kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization/tree/v1.9.0) 1.9.0 | 构建插件、标准库和清单 JSON 解析 | Apache-2.0 | 【实】版本见[构建表](android/gradle/libs.versions.toml)，通过 Google Maven 和 Maven Central 解析 |
 | [JUnit](https://junit.org/junit4/) 4.13.2、[Hamcrest](https://hamcrest.org/) 1.3 | JVM 单元测试 | EPL-1.0、BSD | 【实】测试使用 |
 | [Ryujinx 1.3.2](native/runtime/nxnative/dm/third_party/ryujinx/README.md) 和 Spv.Generator | 桌面翻译器 | [MIT](native/runtime/nxnative/dm/third_party/ryujinx/LICENSE.txt) 和[子项目许可](native/runtime/nxnative/dm/third_party/ryujinx/src/Spv.Generator/LICENSE) | 【实】使用 NX2Android 随附源码 |
