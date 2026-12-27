@@ -66,7 +66,7 @@ struct StillBackground {
         }
         self.files = files
         let result = try analyzeCharts(fields, files: files, name: job.item.pid, longLyrics: job.wide,
-                                        relaxed: job.relaxed != nil)
+                                       relaxed: job.relaxed != nil, review: .dml)
         charts = try .object(result.pairs.map { name, entry in
             let prior = try job.charts[name]
             return (name, try entry.merging(["source": prior.get("source") ?? prior["revision"]]))

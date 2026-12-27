@@ -32,7 +32,7 @@ package struct SongConversion {
         self.files = files
         wide = needsLongLyrics(song)
         let analysed = try analyzeCharts(entries, files: files, name: item.pid, longLyrics: wide,
-                                         relaxed: relaxed != nil)
+                                         relaxed: relaxed != nil, review: .dml)
         if let relaxed {
             charts = try .object(analysed.pairs.map { name, chart in
                 guard let source = relaxed[name] else { return (name, chart) }
@@ -74,7 +74,7 @@ package struct SongConversion {
         var pack: [(String,JSON)] = [
             ("format",.string("a1-song-pack/1")), ("id",.string(item.pid)), ("version", version.truth ? version : .string("1")),
             ("target",packTarget), ("purpose",.string("static-cover-test")), ("requires",.strings(required)),
-            ("dependencies",.array([])), ("maker",.string("pjdios.song_import/1")), ("sourceSha256",.string(item.sourceHash)),
+            ("dependencies",.array([])), ("maker",.string(PackReview.maker)), ("sourceSha256",.string(item.sourceHash)),
         ]
         if !changes.isEmpty { pack.append(("fieldChanges",.array(changes))) }
         if !revisions.isEmpty { pack.append(("chartChanges",.array(revisions))) }

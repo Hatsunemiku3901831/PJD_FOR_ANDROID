@@ -15,6 +15,10 @@ package struct AndroidNumber {
         self.original = original
         self.kind = kind
     }
+
+    init(song id: String, pack: String?, original: Int) {
+        self.init(id: id, pack: pack ?? AndroidNumbers.songParts(id).pack, original: original)
+    }
 }
 
 package struct AndroidNumberResult {
@@ -40,12 +44,19 @@ package enum AndroidNumbers: String, CaseIterable {
     private static let reserved = Set(try! featureConfig["reservedSlots"].items.map { try $0.integer })
     static let unavailable = reserved.union(fixed.values)
 
-    // 预制的单曲包沿用包 id。DML 的 id 含原号，Eden 使用整行固定身份。
+    // 请求和旧两列登记都可能省略包身份。预制单曲包允许用数字结尾，不能只看末段。
+    static func songParts(_ id: String) -> (pack: String, original: Int?) {
+        let dml = id.wholeMatch(of: #/mods-[a-z0-9][a-z0-9-]{0,31}-[0-9a-f]{8}-[0-9]+/#) != nil
+        guard dml || fixed[id] != nil, let separator = id.lastIndex(of: "-") else { return (id, nil) }
+        return (String(id[..<separator]), Int(id[id.index(after: separator)...]))
+    }
+
     static func matchesSong(_ id: String, pack: String, original: Int?) -> Bool {
         if fixed[id] != nil { return original.flatMap { eden[$0]?.id } == id }
-        if id == pack { return true }
+        let owner = id == pack ? songParts(id).pack : pack
+        if id == owner { return true }
         guard let original else { return false }
-        return id.utf8.elementsEqual("\(pack)-\(original)".utf8)
+        return id.utf8.elementsEqual("\(owner)-\(original)".utf8)
     }
 
     var range: ClosedRange<Int> {

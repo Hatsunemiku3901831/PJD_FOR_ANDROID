@@ -43,13 +43,14 @@ private func selectedText(_ mod: URL, catalog: [JSON]?, chartURL: ((String) -> U
     var slots = [Int:Set<Int>]()
     for song in try catalog ?? JSON.read(mod.appendingPathComponent("catalog/songs.json").path).items {
         let key = try song["key"].text
-        let rewind = try policy[String(key.prefix { $0 != "/" })] == reviewed["REWIND"].text
+        let review = PackReview.forSong(String(key.prefix { $0 != "/" }), declaration: song)
+        let rewind = try review.capability == reviewed["REWIND"].text
         var ids = Set<Int>()
         for (name, chart) in try song["charts"].pairs {
             let path = try song["resources"][name].text
             let file = chartURL?(path) ?? rom.appendingPathComponent(path)
             let data = try Data(contentsOf: file), declared = try chart["declared_format"].integer
-            let info = key.hasPrefix("mods-") ? try inspectImport(data, declared, source: name)
+            let info = review.imported ? try inspectImport(data, declared, source: name)
                 : try inspectDSC(data, declared, source: name, reviewedTime: rewind ? timePins : [])
             ids.formUnion(info.lyrics)
         }

@@ -17,6 +17,20 @@ let allowedFiles = Dictionary(uniqueKeysWithValues: try! packRules["ALLOWED"].pa
     (role, try (suffix: spec.items[0].text, limit: spec.items[1].integer))
 })
 
+// E01。DML 与旧预制包可以共用成绩 id，预制包的改造证明和专用谱面要求不随 id 继承。
+package struct PackReview {
+    static let maker = "pjdios.song_import/1"
+    static let dml = PackReview(imported: true, method: nil, capability: nil)
+    let imported: Bool
+    let method: String?, capability: String?
+
+    static func forSong(_ id: String, declaration: JSON? = nil) -> PackReview {
+        if id.hasPrefix("mods-") { return .dml }
+        if case .string(maker) = declaration?.get("maker") { return .dml }
+        return PackReview(imported: false, method: byPack[id], capability: policy[id])
+    }
+}
+
 package func safeFile(_ value: JSON) throws -> String {
     guard case .string(let path) = value,
           let match = path.wholeMatch(of: #/([a-z]+)\/[a-z0-9_][a-z0-9_-]*\.[a-z0-9]+/#) else {
@@ -34,10 +48,11 @@ func needsLongLyrics(_ fields: SongFields) -> Bool {
 }
 
 package func analyzeCharts(_ entries: Properties, files: [String: URL], name: String, longLyrics: Bool = false,
-                           geometry: Bool = false, controls: Bool = false, relaxed: Bool = false) throws -> JSON {
-    let pack = String(name.prefix { $0 != "/" })
-    let xCover = try byPack[pack] == reviewed["X_COVER"].text
-    let rewind = try policy[pack] == reviewed["REWIND"].text
+                           geometry: Bool = false, controls: Bool = false, relaxed: Bool = false,
+                           review: PackReview? = nil) throws -> JSON {
+    let pack = review ?? .forSong(String(name.prefix { $0 != "/" }))
+    let xCover = try pack.method == reviewed["X_COVER"].text
+    let rewind = try pack.capability == reviewed["REWIND"].text
     var lyrics = Set<Int>()
     for (key, text) in entries where key.hasPrefix("lyric.") {
         guard let match = key.wholeMatch(of: #/lyric\.([0-9]{3})/#) else {
@@ -57,7 +72,7 @@ package func analyzeCharts(_ entries: Properties, files: [String: URL], name: St
         let data = try Data(contentsOf: path)
         let source = "\(name)/\(ref)"
         let info = song[stillKey] != nil ? try inspectStill(data, declared, source: source)
-            : pack.hasPrefix("mods-") ? try inspectImport(data, declared, source: source)
+            : pack.imported ? try inspectImport(data, declared, source: source)
             : try inspectDSC(data, declared, source: source, movieOnly: true, reviewedTime: rewind ? timePins : [])
         let revision = sha256(data)
         if xCover { try require(xRevisions.contains(revision), "\(name): X chart not in the reviewed output set") }

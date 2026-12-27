@@ -231,6 +231,78 @@ struct AndroidIdentityTests {
         #expect(second == "983\t\(blocked)/pv-701\t\(ordinary.4)\t0\n")
     }
 
+    @Test func batchFinalSlots() throws {
+        // T14、T16 子目录 01 的 701 曾领 983。02 在包次序中靠前，2 先得未发过的 984，
+        // 10 再收回 983。应答、列表和登记都只能认最终入选的两首。
+        let f = try DeviceFixture(), library = try smallLibrary(f)
+        let first = try source(f, name: "Eden", author: "Other", originals: [701])
+        let second = try source(f, name: "Demo", author: "Alice", originals: [2, 10])
+        try checkBatch(f, library, [first, second], [
+            ("mods-eden-other-6584c25f", 701, nil, false),
+            ("mods-demo-alice-8ce45ac7", 2, 984, false),
+            ("mods-demo-alice-8ce45ac7", 10, 983, true),
+        ])
+    }
+
+    @Test func batchRetainsNotice() throws {
+        // T15、T16 旧包停用后，先后两个新包各收回一号。02 入库不能抹掉 01 的回收提示。
+        let f = try DeviceFixture(), library = try smallLibrary(f)
+        let old = try source(f, name: "Song", author: "", originals: [31, 32])
+        _ = try receive(f, old, in: library)
+        try library.setEnabled("mods-song-5176eb41", enabled: false)
+        let oldRows = try JSON.read(f.mods.appendingPathComponent("ledger.json").path)["songs"].items
+        try #require(oldRows.map { try $0["id"].text } == ["mods-song-5176eb41-31", "mods-song-5176eb41-32"])
+        try #require(oldRows.map { try $0["slot"].integer } == [983, 984])
+        let first = try source(f, name: "Demo", author: "Alice", originals: [2])
+        let second = try source(f, name: "Eden", author: "Other", originals: [701])
+        try checkBatch(f, library, [first, second], [
+            ("mods-demo-alice-8ce45ac7", 2, 983, true),
+            ("mods-eden-other-6584c25f", 701, 984, true),
+        ])
+    }
+
+    private func checkBatch(_ f: DeviceFixture, _ library: DeviceLibrary, _ folders: [URL],
+                            _ expected: [(pack: String, pv: Int, slot: Int?, reused: Bool)]) throws {
+        let folder = f.root.appendingPathComponent("batch"), fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+        for (index, pack) in folders.enumerated() {
+            try fm.moveItem(at: pack, to: folder.appendingPathComponent("0\(index + 1)"))
+        }
+        let report = try library.importSource(folder, available: .max, media: f.media, imported: "fixture")
+        let packs = try report["packs"].items
+        #expect(try packs.map { try $0["result"].text } == ["imported", "imported"])
+        let rows = try packs.flatMap { try $0["songs"].items }
+        let slots = try rows.filter { try $0["status"].text == "ok" }.map { try $0["slot"].integer }
+        #expect(slots.sorted() == [983, 984])
+        let list = try library.list()
+        let active = try list["packs"].items.filter { try $0["enabled"].boolean }
+        let listed = try active.flatMap { try $0["songs"].items }
+        let deferred = expected.filter { $0.slot == nil }.map { "\($0.pack)-\($0.pv)" }
+        #expect(try list["deferred"].strings == deferred)
+        #expect(try list["shortage"].integer == deferred.count)
+        #expect(rows.count == expected.count)
+        #expect(listed.count == expected.count)
+        var issued = [JSON]()
+        for (pack, pv, slot, reused) in expected {
+            let id = "\(pack)-\(pv)"
+            let reply = try #require(rows.first { try $0["id"].text == id })
+            let item = try #require(listed.first { try $0["id"].text == id })
+            for row in [reply, item] {
+                let status = try row["status"].text, actual = try row["slot"]
+                #expect(status == (slot == nil ? "deferred" : "ok"), "\(id)")
+                #expect(try actual.matches(slot.map(JSON.int) ?? .null), "\(id) 得到 \(actual.pythonString)")
+                if slot == nil { #expect(try row.get("reason")?.text == "曲号用完了，停用别的包就能放进来") }
+            }
+            let notice = try reply.get("notice")?.text
+            #expect(notice == (reused ? "这个曲号已重新分配，请检查播放列表" : nil), "\(id)")
+            if let slot {
+                issued.append(["id": .string(id), "pack": .string(pack), "original": .int(pv), "slot": .int(slot)])
+            }
+        }
+        let ledger = try JSON.read(f.mods.appendingPathComponent("ledger.json").path)["songs"]
+        #expect(try ledger.matches(.array(issued)))
+    }
+
     @Test func deferredScene() throws {
         // T14 原本已在库的 3D 歌排到容量外，不能再用它的曲号拼场景。
         let f = try DeviceFixture(), library = try smallLibrary(f)

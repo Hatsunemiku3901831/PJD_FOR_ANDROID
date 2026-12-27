@@ -86,15 +86,10 @@ struct AndroidRegistration {
     init(_ row: JSON, pool: AndroidNumbers, legacy: Bool) throws {
         id = try row["id"].text
         slot = try row["slot"].integer
-        // 旧版只有 id 和 slot。普通歌的末段就是原号，旧的独立包可能没有这一段。
         if legacy && row.get("pack") == nil {
-            if let separator = id.lastIndex(of: "-"), let source = Int(id[id.index(after: separator)...]) {
-                original = try row.get("original")?.integer ?? source
-                pack = String(id[..<separator])
-            } else {
-                original = try row.get("original")?.integer
-                pack = id
-            }
+            let parts = AndroidNumbers.songParts(id)
+            original = try row.get("original")?.integer ?? parts.original
+            pack = parts.pack
         } else {
             pack = try row["pack"].text
             let source = try row["original"]

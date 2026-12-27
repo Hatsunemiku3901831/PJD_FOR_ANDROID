@@ -42,7 +42,7 @@
 | `device-order` | `order` 包身份字符串数组 | 空对象 |
 | `device-apply` | `mounted` 当前挂载的层标识字符串数组，无挂载时传空数组 | 空对象 |
 
-一次导入可以有多个包。结果 `imported` 为新收，`updated` 为更新，`rejected` 的原因在 `reason` 里。每首歌再看 `songs` 中的 `status`。同一来源的结果先暂存，最后一道取消检查通过后一起入库。
+一次导入可以有多个包。结果 `imported` 为新收，`updated` 为更新，`rejected` 的原因在 `reason` 里。每首歌再看 `songs` 中的 `status`。同一来源的结果先暂存，最后一道取消检查通过后一起入库。多包应答按来源顺序返回，各歌只报整批最终的状态和曲号。若中间曾收回曲号分给另一首歌，保有该号的新歌带换号提示。
 
 【实，仅电脑】MP4 复制和两种 USM 封装在解析及分块写出时检查取消。文件先写在目标同目录，成功后才改名。取消或空间用尽会中止整次导入，清掉临时文件。片源本身不支持时仍按媒体规则退回封面。
 
@@ -55,7 +55,7 @@
 | `device-inspect` | `files` 文件路径数组 | `files` 同次序列出每份的 `kind`、表行或归档成员和校验记录 |
 | `device-chart` | `source` 谱面路径，`movie` 是否影片，`out` 输出文件 | 空对象 |
 | `device-base` | `images` 镜像目录，`profile` 版本目录，`selected` DLC 编号字符串数组，`kit` 内核版本，`out` 根目录 | `key` 成品子目录名 |
-| `device-allocate` | `base`、`ledger` 已发号数组，`songs` 含已识别的 `id`、`original`、可选的包身份 `pack` | `songs` 含分配的 `slot`，`ledger` 按发号先后返回两列，`shortage`、`deferred` 同列表，`invalid`、`notices` 按歌曲身份给原因和提示 |
+| `device-allocate` | `base`、`ledger` 已发号数组，`songs` 含已识别的 `id`、`original`、可选的包身份 `pack`。省略时按 [DML 歌曲身份](identity.md)还原所属包并核对原号 | `songs` 含分配的 `slot`，`ledger` 按发号先后返回两列，`shortage`、`deferred` 同列表，`invalid`、`notices` 按歌曲身份给原因和提示 |
 | `device-convert` | `pending` 待转制条目，`songs` 已发号条目，`scratch`、`media`、`movies` 目录 | `choices`、`bindings`、`labels`，交给合并 |
 | `device-compose` | `base`、`scratch`、`out` 和上行三个结果字段 | `sha256` 合并结果摘要 |
 | `device-movie` | `source`、`out` 影片文件 | `codec`、`width`、`height`、`frames`、`milliseconds` |

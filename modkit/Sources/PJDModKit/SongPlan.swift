@@ -113,7 +113,7 @@ package func songPlan(_ pending: [(String,JSON)], previous: [JSON], preset: Stri
         let refs = try costumeBindings(fields, source: "\(label) PV\(pv)")
         if refs.truth { bindings.append((id, refs)) }
         songs[id] = ["id": .string(id), "original": .int(pv), "source": .string(label)]
-        candidates.append(try AndroidNumber(id: id, pack: item.get("pack")?.text ?? id, original: pv))
+        candidates.append(try AndroidNumber(song: id, pack: item.get("pack")?.text, original: pv))
     }
     let previews = fromJP && !bindings.isEmpty ? previewGroups.count : 0
     var book = try AndroidLedger(songs: previous)

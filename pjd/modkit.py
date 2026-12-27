@@ -26,6 +26,10 @@ IDENTITIES = {
     "AndroidNumberTests/costumePools", "AndroidNumberLedgerTests/invalidRecords",
     "AndroidNumberLedgerTests/damagedFileSurvives", "AndroidNumberLedgerTests/legacyAndRollback",
     "AndroidNumberModelTests/threeSteps",
+    "AndroidIdentityTests/batchFinalSlots", "AndroidIdentityTests/batchRetainsNotice",
+    "AndroidNumberTests/implicitPackOrder", "AndroidNumberTests/implicitPackMismatch",
+    "AndroidNumberTests/legacySingleIDs",
+    "AndroidEdenImportTests/fixedIDsReachRoster", "AndroidEdenImportTests/presetStillNeedsProof",
 }
 EXTRA = {
     *IDENTITIES, "AndroidEdenTests/sourceIdentity",
@@ -56,7 +60,7 @@ def test(cfg, *, ids=False):
     directory = subprocess.check_output(wsl_command(cfg.tools, "wslpath", "-a", out.as_posix()),
                                         timeout=5).decode().strip()
     label = "ids" if ids else "results"
-    options = ("--filter", "Android(Identity|Number.*)Tests") if ids else ()
+    options = ("--filter", "Android(Identity|Number.*|EdenImport)Tests") if ids else ()
     swift(cfg, "test", "--parallel", *options, "--xunit-output", f"{directory}/{label}.xml", ids=ids)
     report = out / f"{label}-swift-testing.xml"
     if ids:

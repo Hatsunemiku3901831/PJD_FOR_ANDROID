@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import PJDKit
 @testable import PJDModKit
 
 struct AndroidNumberTests {
@@ -120,6 +121,68 @@ struct AndroidNumberTests {
         #expect(next.assigned == ["a-1": 1, "a-3": 1023])
         let song = try restored.assign(.song, order: [1], candidates: tracks("x", [7]), installed: ["x"])
         #expect(song.assigned == ["x-7": 1])
+    }
+
+    @Test func implicitPackOrder() throws {
+        // T13：同包原号 2 先于 10，不因中间出现同名的另一个包而改变总次序。
+        let first = "mods-demo-alice-8ce45ac7", second = "mods-eden-other-6584c25f"
+        for pack in [nil, first] {
+            let answers = try routes([("\(first)-10", 10, nil), ("\(second)-1", 1, nil), ("\(first)-2", 2, pack)])
+            for result in [answers.device, answers.plan] {
+                let songs = try result["songs"].items
+                #expect(try songs.map { try $0["id"].text } == ["\(first)-2", "\(first)-10"])
+                #expect(try songs.map { try $0["slot"].integer } == [983, 984])
+                #expect(try result["deferred"].strings == ["\(second)-1"])
+            }
+            #expect(try answers.device["ledger"].items.map { try $0["id"].text } == ["\(first)-2", "\(first)-10"])
+        }
+    }
+
+    @Test func implicitPackMismatch() throws {
+        let pack = "mods-demo-alice-8ce45ac7"
+        let answers = try routes([("\(pack)-10", 2, nil), ("\(pack)-11", 3, "\(pack)-11"),
+                                  ("\(pack)-2147483647", 2147483647, nil), ("\(pack)-2", 2, nil)])
+        for result in [answers.device, answers.plan] {
+            #expect(try result["songs"].items.map { try $0["original"].integer } == [2, 2147483647])
+            #expect(try result["deferred"].strings.isEmpty)
+        }
+        for id in ["\(pack)-10", "\(pack)-11"] {
+            #expect(try answers.device["invalid"][id].text.contains("歌曲身份"))
+            #expect(answers.notices.contains { $0.contains(id) && $0.contains("歌曲身份") })
+        }
+        let wrong: JSON = ["id": .string("\(pack)-10"), "pack": .string("\(pack)-10"),
+                           "slot": .int(983), "original": .int(2)]
+        #expect(throws: ModKitError.self) { try AndroidLedger(songs: [wrong]) }
+    }
+
+    @Test func legacySingleIDs() throws {
+        // 预制单曲包的 id 可以有数字尾段，末段并不一定是原号。
+        let old: JSON = ["id": .string("sample-2024"), "slot": .int(984)]
+        let rows: [(String, Int, String?)] = [("sample-2024", 7, nil), ("single", 19, nil)]
+        let first = try routes(rows, previous: [old])
+        let again = try routes(rows, previous: first.plan["songs"].items)
+        for result in [first.device, first.plan, again.device, again.plan] {
+            #expect(try result["songs"].items.map { try $0["id"].text } == ["single", "sample-2024"])
+            #expect(try result["songs"].items.map { try $0["slot"].integer } == [983, 984])
+        }
+    }
+
+    private func routes(_ rows: [(String, Int, String?)], previous: [JSON] = []) throws
+        -> (device: JSON, plan: JSON, notices: [String]) {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let occupied = Set(1...999).subtracting([983, 984])
+        try DeviceBase.write(base, sources: [], occupied: occupied, romfs: [], kit: "test", images: "test")
+        var songs = [JSON](), pending = [(String, JSON)]()
+        for (id, pv, pack) in rows {
+            let owner: JSON = pack.map { ["pack": .string($0)] } ?? [:]
+            songs.append(try owner.merging(["id": .string(id), "original": .int(pv)]))
+            pending.append((id, try owner.merging(["label": .string("Demo"), "pv": .int(pv), "song": [:]])))
+        }
+        let request: JSON = ["base": .string(base.path), "ledger": .array(previous), "songs": .array(songs)]
+        let device = try JSON.parse(androidResponse("device-allocate", request.canonical()), name: "device-allocate")
+        let plan = try songPlan(pending, previous: previous, preset: "jp", occupied: occupied, artSpace: 20)
+        return try (device["ok"], plan.plan, plan.notices)
     }
 
     private func tracks(_ pack: String, _ numbers: [Int]) -> [AndroidNumber] {

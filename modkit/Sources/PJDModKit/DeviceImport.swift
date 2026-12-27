@@ -55,6 +55,7 @@ extension DeviceLibrary {
                 reports.append(try pack.report.merging(["result": .string("rejected"), "reason": .string(importReason(error))]))
             }
         }
+        reports = try batch.finalReports(reports)
         try require(!cancelled(), "已取消")
         try batch.publish(self)
         return ["source": .string(name), "rejected": .null, "packs": .array(reports)]
@@ -155,7 +156,7 @@ extension DeviceLibrary {
         var doc = try pack.report.merging(["format": .string("pjdios-device-pack/1"), "source": origin,
                                            "songs": .array(stored), "kit": base.doc["kit"], "imported": .string(imported)])
         if !parts.isEmpty { doc = try doc.merging(["parts": .object(parts)]) }
-        try batch.stage(doc, old: old, ledger: plan.ledger, costumes: costumes, work: work, sources: sources)
+        try batch.stage(doc, old: old, plan: plan, costumes: costumes, work: work, sources: sources)
         let count = pack.rows.count + pack.costumes.count + pack.items.count + pack.resources.count
             + pack.scenes.reduce(0) { $0 + $1.1 }
         progress("入库", count, count, written)

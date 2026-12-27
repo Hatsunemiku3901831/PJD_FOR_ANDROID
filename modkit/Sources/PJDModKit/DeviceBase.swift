@@ -43,8 +43,7 @@ package struct DeviceBase {
     package func allocate(ledger: [JSON], songs: [JSON]) throws -> JSON {
         var book = try AndroidLedger(songs: ledger)
         let candidates = try songs.map { song -> AndroidNumber in
-            let id = try song["id"].text
-            return try AndroidNumber(id: id, pack: song.get("pack")?.text ?? id, original: song["original"].integer)
+            try AndroidNumber(song: song["id"].text, pack: song.get("pack")?.text, original: song["original"].integer)
         }
         let occupied = Set(try doc["occupied"].items.map { try $0.integer })
         let result = try book.numberSongs(candidates, installed: Set(candidates.map(\.pack)),
