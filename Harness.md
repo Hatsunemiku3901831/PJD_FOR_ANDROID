@@ -6,12 +6,12 @@
 
 ## 现在有什么
 
-【实】已导入 NX2Android 和 PJDIOS 的起点快照，四道基础门可用。安卓应用尚未接线。
+【实】已导入 NX2Android 和 PJDIOS 的起点快照，可检查工具链。安卓应用尚未接线。
 
 ## 现在能用的命令
 
 ```powershell
-python -B tools/gate.py check index delta diff py
+python -B tools/gate.py check index delta diff py doctor
 ```
 
 最后一行是 `ALL PASS` 才算过。`check` 是日志目录名，做任务时换成卡号，日志在 `private/logs/<卡号>/`。
@@ -22,6 +22,7 @@ python -B tools/gate.py check index delta diff py
 | `delta` | 从上游来的文件，改动登记了没有、超没超限 |
 | `diff` | 多余的空白改动。要先有一次提交 |
 | `py` | Python 用例 |
+| `doctor` | 本机设置、工具和 Python 依赖版本，见[安装说明](docs/SETUP.md) |
 
 任务卡会往 [gate.py](tools/gate.py) 里加新的门。加了就在这张表补一行。接上游用 [upstream.py](tools/upstream.py)，用法见[上游卡](docs/cards/upstream.md)。
 

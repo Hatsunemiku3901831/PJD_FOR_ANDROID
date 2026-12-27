@@ -8,6 +8,14 @@
 | [PJDIOS](https://github.com/Hatsunemiku3901831/PJDIOS-C2Research) `ba4bea40bd6b255aa9754108d58f9a48461c6633` | `modkit`、`features`、`profiles`、`native/eden`、`native/devmods` | MIT，© 2026 PJDIOS contributors，全文见下 | 【实】A1 已导入 |
 | libarchive、liblzma、stb_vorbis、TOMLDecoder、DSC 参数表 | 随 PJDIOS 导入 `modkit` | [来源、版本和许可](modkit/THIRD-PARTY.md) | 【实】A1 已导入 |
 
+## 电脑端
+
+| 来源 | 用在哪里 | 许可 | 状态 |
+| --- | --- | --- | --- |
+| PJDAndroid `96b04b0d55a59750a4d192c6e265ebee44302dbf` | 工具检查、用例、Gradle 版本表 | [MIT](docs/licenses/PJDAndroid.txt) | 【实】从固定提交适配 |
+| [Gradle 8.11.1](https://services.gradle.org/distributions/gradle-8.11.1-bin.zip) | `android/gradlew*` 和 `android/gradle/wrapper` | [Apache-2.0](android/gradle/wrapper/LICENSE)，[声明](android/gradle/wrapper/NOTICE) | 【实】沿用旧工程 Wrapper 和分发包摘要 |
+| [lz4](https://pypi.org/project/lz4/)、[capstone](https://pypi.org/project/capstone/)、[Pillow](https://pypi.org/project/pillow/)、[fonttools](https://pypi.org/project/fonttools/)、[PyYAML](https://pypi.org/project/PyYAML/)、[backports.zstd](https://pypi.org/project/backports.zstd/) | 电脑端 Python 依赖 | 依次为 BSD、BSD、MIT-CMU、MIT、MIT、PSF-2.0 | 【实】版本见[依赖表](requirements.txt)，不随包分发 |
+
 ## 只参考、不搬代码
 
 | 项目 | 许可 | 参考什么 |

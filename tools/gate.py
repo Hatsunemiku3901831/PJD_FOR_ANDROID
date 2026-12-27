@@ -11,12 +11,16 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from pjd import config
+
 PYTHON = [sys.executable, "-B"]
 GATES = {
     "index": [*PYTHON, "tools/check_index.py"],
     "delta": [*PYTHON, "tools/upstream.py", "delta"],
     "diff": ["git", "diff", "--check", "HEAD", "--", ".", ":!native/runtime", ":!modkit", ":!features"],
     "py": [*PYTHON, "tools/unittests.py"],
+    "doctor": [*PYTHON, "tools/doctor.py"],
 }
 ALONE = set()
 
@@ -25,7 +29,7 @@ def main():
     task, names = (sys.argv[1:2] or [""])[0], sys.argv[2:]
     if not names or set(names) - set(GATES):
         raise SystemExit(f"{__doc__}\ngates: {' '.join(GATES)}")
-    logs = ROOT / "private/logs" / task
+    logs = config.logs() / task
     logs.mkdir(parents=True, exist_ok=True)
     together = [name for name in names if name not in ALONE]
     with ThreadPoolExecutor() as pool:

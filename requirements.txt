@@ -1,6 +1,6 @@
-lz4
-capstone
-pillow
-fonttools
-pyyaml
-backports.zstd
+lz4==4.4.5
+capstone==5.0.9
+pillow==13.0.0
+fonttools==4.69.1
+pyyaml==6.0.4
+backports.zstd==1.9.0

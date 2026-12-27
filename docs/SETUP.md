@@ -1,8 +1,8 @@
 # 安装说明
 
-在 Windows x64 上搭环境。**现在只能跑文档和 Python 的检查，还不能构建应用。**
+在 Windows x64 上搭环境。【实】已验证工具检查和 Gradle 的 help 任务，应用模块由 B2 接入。
 
-版本按 2026-12-27 核对的这台开发机写。摘要一栏空着的，由任务卡填：A2 填运行层和安卓的工具，S1 填 Swift 和 NDK r30。没填摘要的工具，不能写进自动安装脚本。
+【实】2026-12-27 直接检查已安装的工具。没有安装包时只记录实测版本。分发包摘要取自固定提交的 Wrapper 配置。
 
 ## 现在就能跑的
 
@@ -10,36 +10,38 @@
 
 ```powershell
 python -B -m pip install --user --only-binary=:all: -r requirements.txt
-python -B tools/gate.py check index delta diff py
+python -B tools/doctor.py
+python -B tools/gate.py check index delta diff py doctor
 ```
 
-`diff` 要先有一次提交。
+先按下文建立 `local.properties`。`doctor` 列出工具版本和配置路径，缺项或版本不对时退出码为 1。`diff` 要先有一次提交。
 
 ## 要装什么
 
 | 工具 | 版本 | 用在 | 这台电脑 | SHA-256 |
 | --- | --- | --- | --- | --- |
-| Python | 3.12 | 全部电脑端代码 | 有，3.12.10 | A2 |
-| Git | 2.38 以上，`upstream.py check` 要用 `merge-tree --write-tree` | 接上游 | 有，2.56.0 | 不用 |
-| NDK r27c | 27.2.12479018 | 运行层、`native/` 的 C 代码 | 有 | A2 |
-| .NET SDK | 10 | 着色器翻译器 | 有，10.0.405 | A2 |
-| platform-tools | 不限 | adb | 有，37.0.4 | A2 |
-| JDK | 21 | Gradle | 有，Temurin 21.0.13.1 | A2 |
-| Android SDK Platform | 36 | 应用 | 有 | A2 |
-| Android Build Tools | 36.0.0 | 应用 | 有 | A2 |
-| MSVC 和 Windows SDK | VS 生成工具 2022 | Swift 在 Windows 上编译 | 有，MSVC 14.44、SDK 10.0.26100 | 不用 |
+| Python | 3.12 | 全部电脑端代码 | 有，3.12.10 | 已装，未核摘要 |
+| Git | 2.38 以上，`upstream.py check` 要用 `merge-tree --write-tree` | 接上游 | 有，2.56.0 | 已装，未核摘要 |
+| NDK r27c | 27.2.12479018 | 运行层、`native/` 的 C 代码 | 有 | 已装，未核摘要 |
+| .NET SDK | 10 | 着色器翻译器 | 有，10.0.405 | 已装，未核摘要 |
+| platform-tools | 不限 | adb | 有，37.0.4 | 已装，未核摘要 |
+| JDK | 21 | Gradle | 有，Temurin 21.0.13.1 | 已装，未核摘要 |
+| Android SDK Platform | 36 | 应用 | 有 | 已装，未核摘要 |
+| Android Build Tools | 36.0.0 | 应用 | 有 | 已装，未核摘要 |
+| Gradle | 8.11.1 | Android 构建 | 已装，未核原安装包 | 配置锁定 `f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6` |
+| MSVC 和 Windows SDK | VS 生成工具 2022 | Swift 在 Windows 上编译 | 有，MSVC 14.44、SDK 10.0.26100 | 已装，未核摘要 |
 | Swift | 6.4.4，不用更低的 | MOD 内核 | **没有** | S1 |
 | NDK r30 | 和 Swift 6.4.4 配套 | 只编 MOD 内核 | **没有** | S1 |
 | WSL2 和 Ubuntu 24.04 | 大概率要装 | 在电脑上跑内核用例；Swift 在 Windows 上编不过时也用它编 | **没有** | S1 |
 
 - 两份 NDK 并存。运行层用 r27c，Swift 内核用 r30，互不替换。
-- r27c 编的每个 `.so` 要带链接参数 `-Wl,-z,common-page-size=16384`，不然在 16 KB 页的系统上可能装不起来。`android` 门逐个查（B2）。
+- 【实】r27c 同时传 `-Wl,-z,max-page-size=16384` 和 `-Wl,-z,common-page-size=16384`。只传前者，样品的 LOAD 均已对齐，但 GNU_RELRO 末尾落在 `0x9000`。[检查函数](../pjd/elf.py) 还核对 Android note 的修订名和构建号。
 - NDK r27c、.NET、platform-tools 在 `%APPDATA%\nx2android\toolchains`。
-- Android SDK 在 `%LOCALAPPDATA%\Android\Sdk`，JDK 在 `%LOCALAPPDATA%\PJDAndroid\jdk-21`（旧工程装的，沿用）。
+- Android SDK 在 `%LOCALAPPDATA%\Android\Sdk`，JDK 在 `%LOCALAPPDATA%\PJDAndroid\jdk-21`。清理旧工程的本地工具目录前，先把 JDK 移走并更新 `pjd.jdk`。
 - 新装的放 `%LOCALAPPDATA%\PJD_FOR_ANDROID`。
-- Gradle、AGP、Kotlin、Compose 的版本由 A2、B2 定，写进 Gradle 的版本表。
+- [版本表](../android/gradle/libs.versions.toml) 固定 AGP 8.10.1、Kotlin 2.2.0 和 Compose BOM 2025.05.01。Wrapper JAR 的实测 SHA-256 为 `2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046`。
 
-Python 依赖：`lz4`、`capstone`、`pillow`、`fonttools`、`pyyaml`、`backports.zstd`，这台电脑都有。版本号由 A2 写死。
+Python 依赖：`lz4`、`capstone`、`pillow`、`fonttools`、`pyyaml`、`backports.zstd`，这台电脑都有。版本见[依赖表](../requirements.txt)。
 
 ## 从哪里下载
 
@@ -48,7 +50,12 @@ Python 依赖：`lz4`、`capstone`、`pillow`、`fonttools`、`pyyaml`、`backpo
 | 工具 | 来源 | 大小 |
 | --- | --- | --- |
 | Python | [python.org](https://www.python.org/downloads/) | |
-| NDK、Platform、Build Tools、platform-tools | [Android 开发者网站](https://developer.android.com/ndk/downloads)，先看许可 | r30 约 730 MB |
+| Git | [Git for Windows](https://git-scm.com/download/win) | |
+| NDK r27c、r30 | [r27c Windows](https://dl.google.com/android/repository/android-ndk-r27c-windows.zip)、[Android NDK](https://developer.android.com/ndk/downloads)，先看许可 | r30 约 730 MB |
+| SDK Platform、Build Tools | [Android SDK Manager](https://developer.android.com/tools/sdkmanager)，安装 `platforms;android-36` 和 `build-tools;36.0.0` | |
+| platform-tools | [Google Windows 版](https://dl.google.com/android/repository/platform-tools-latest-windows.zip) | |
+| Gradle | [8.11.1 分发包](https://services.gradle.org/distributions/gradle-8.11.1-bin.zip)，Wrapper 首次运行时获取 | |
+| MSVC、Windows SDK | [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/)、[Windows SDK](https://developer.microsoft.com/windows/downloads/windows-sdk/) | |
 | .NET SDK 10 | [Microsoft](https://dotnet.microsoft.com/download/dotnet/10.0) | |
 | JDK 21 | [Adoptium](https://adoptium.net/temurin/releases/?version=21) | |
 | Swift 6.4.4 | [swift.org](https://www.swift.org/install/windows/) | 约 2.1 GB |
@@ -71,6 +78,15 @@ pjd.gameRoot=<解开的日版所在文件夹>
 pjd.mods=<Steam 版的 mods 文件夹>
 ```
 
+可选 `pjd.oldImages` 指向已有的镜像目录。用 `pjd.<工具名>` 覆盖工具根目录，名字见[工具表](../pjd/toolchain.py)，运行层 NDK 叫 `ndkRuntime`。相对路径从项目根目录算。签名键留给正式构建，不在检查结果中显示。
+
+验证 Gradle 时将 `JAVA_HOME` 设为上述 JDK 根目录，执行以下命令。已装好分发包时可加 `--offline`。
+
+```powershell
+$env:GRADLE_USER_HOME = "$PWD/private/build/gradle-home"
+./android/gradlew.bat -p android help
+```
+
 路径用正斜杠。每个文件夹里要有什么，见[工作区卡](cards/workspace.md)。
 
 用 `git worktree` 另开一份副本时，把这个文件拷过去，加一行 `pjd.main=<主目录>`。镜像、输入和参考就从主目录读，不用再拷 42 GB。
@@ -88,7 +104,6 @@ pjd.mods=<Steam 版的 mods 文件夹>
 
 | 内容 | 哪张卡补 |
 | --- | --- |
-| 检查环境的命令、各工具的摘要 | A2 |
 | 导入游戏文件、做镜像 | A3 |
 | 编译内核 | S1、S2 |
 | 编译、安装、推送、启动 | B2、B12、B3 |

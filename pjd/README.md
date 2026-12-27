@@ -1,6 +1,6 @@
 # pjd
 
-电脑端的 Python 代码：查环境、读输入、做镜像、改写模块、生成着色器、部署、真机测试。A2 起逐步加，现在是空的。
+电脑端的 Python 代码。由 [config.py](config.py) 定位输入和产物，[toolchain.py](toolchain.py) 记录工具版本和目录，[elf.py](elf.py) 核对安卓动态库。
 
 - 命令入口在 `tools/`，这里只放被调用的模块。
 - 运行层的 Python 工具只经过一个模块引用，别处不写 `native/runtime` 的路径。
