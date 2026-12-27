@@ -1,6 +1,8 @@
 package dev.pjdfa.game
 
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -35,7 +37,14 @@ class GameFilesTest {
         }
     }.associateWith { entry }
 
+    private val body = ByteBuffer.allocate(56).order(ByteOrder.LITTLE_ENDIAN)
+        .put("DMROMFS1".toByteArray()).putLong(32).putLong(24).putLong(1).putLong(1).array()
+    private val known = ImageRecord(56, "c02e2e4d0309f054c33df1dd93fa8c1b73a95d6a87fba458768f633f53419154")
+    private val images = mapOf("romfs" to known, "7" to known)
+
     @Before fun prepare() {
+        folder.newFolder("game", "aoc")
+        root.resolve("game/romfs.img").writeBytes(body)
         folder.newFolder("generated", "mods")
         for (name in outputs.keys) generated.resolve(name).writeText("abc")
         publish()
@@ -56,21 +65,49 @@ class GameFilesTest {
         manifest.writeText(data.toString())
     }
 
-    private fun blocked() = (inspectGame(root) as Unavailable).reason
+    private fun blocked() = (inspectGame(root, images) as Unavailable).reason
+
+    @Test fun missingImage() {
+        root.resolve("game/romfs.img").delete()
+        assertTrue("缺少本体镜像" in blocked())
+    }
+
+    @Test fun optionalDlcAndDuplicateDirectory() {
+        val aoc = root.resolve("game/aoc")
+        aoc.resolve("7.img").writeBytes(body)
+        aoc.resolve("7").mkdir()
+        assertTrue(inspectGame(root, images) is Ready)
+        aoc.resolve("7.img").writeBytes(body.copyOf(48))
+        assertTrue("7.img 大小" in blocked())
+        aoc.resolve("7.img").delete()
+        assertTrue("aoc/7" in blocked())
+    }
+
+    @Test fun unknownAndDamagedImage() {
+        val extra = root.resolve("game/aoc/8.img")
+        extra.writeBytes(body)
+        assertTrue("8.img" in blocked())
+        extra.delete()
+        val rom = root.resolve("game/romfs.img")
+        rom.writeBytes(body.clone().apply { this[32] = 0 })
+        assertTrue("索引" in blocked())
+        rom.writeBytes(body.clone().apply { this[8] = 60 })
+        assertTrue("索引" in blocked())
+    }
 
     @Test fun readyWithAnotherGeneratorAndNoGameInputs() {
         assertEquals(17, generated.walk().count { it.isFile })
-        assertEquals(Ready(GameFiles(root), 60), inspectGame(root))
+        assertEquals(Ready(GameFiles(root), 60), inspectGame(root, images))
         publish(generator = "b".repeat(64))
-        assertEquals(Ready(GameFiles(root), 60), inspectGame(root))
+        assertEquals(Ready(GameFiles(root), 60), inspectGame(root, images))
     }
 
     @Test fun appSuppliesTheEnvironment() {
-        val ready = inspectGame(root) as Ready
+        val ready = inspectGame(root, images) as Ready
         val env = ready.environment(debug = false)
         assertEquals(generated.resolve("mods").path, env["EXT_APP_MODULES"])
         assertEquals(generated.resolve("shaders.dmsv").path, env["DM_VK_SHADERS"])
-        assertEquals(root.resolve("game/RomFS").path, env["DM_ROMFS"])
+        assertEquals(root.resolve("game/romfs.img").path, env["DM_ROMFS"])
         assertEquals(root.resolve("game/aoc").path, env["DM_AOC_DIR"])
         assertEquals("zh-Hans", env["DM_LANG"])
         assertEquals("1", env["DM_OPMODE"])

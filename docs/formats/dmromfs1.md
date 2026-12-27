@@ -2,7 +2,7 @@
 
 把一整个 RomFS 目录写成一个文件，拷到手机快，手机上也只开一个文件。本体一份，DLC 27 份，放在 `外部/game/`。
 
-布局来自 PJDIOS 的 `native/runtime/dm/tools/romfs_image.py`。电脑端[读写实现](../../pjd/romfs_image.py)沿用旧工程的字节布局。[Swift 读取器](../../modkit/Sources/PJDModKit/AndroidRomImage.swift)已用于原版底。游戏进程读取由 B3 做，手机上写由 E2 做。游戏卡带里原始的 RomFS 是另一种格式。
+布局来自 PJDIOS 的 `native/runtime/dm/tools/romfs_image.py`。电脑端[读写实现](../../pjd/romfs_image.py)沿用旧工程的字节布局。[Swift 读取器](../../modkit/Sources/PJDModKit/AndroidRomImage.swift)用于原版底，[宿主读取器](../../native/ext/romfs_image.h)用于游戏。手机上写由 E2 做。游戏卡带里原始的 RomFS 是另一种格式。
 
 ## 字节布局
 
@@ -40,6 +40,13 @@
 - 少了 DLC 镜像可以照玩，认不出的镜像要报错。增删 DLC 后底要重做，见 [MODS](../MODS.md) 的 U12。
 
 【实，仅电脑】缺 DLC 11 时，底里放一份 `dlc10_customize_item_info.txt`，内容是 `customize_item.length=0` 加 CRLF。装了 DLC 11 时不放，避免挡住 575 号发型。
+
+## 启动和挂载
+
+- 【静】部署时按清单逐个核对整份镜像。安卓[入口](../../android/app/src/main/java/dev/pjdfa/game/GameFiles.kt)要求本体存在，DLC 可以只装一部分。先比字节数和头加索引的摘要。未知镜像、没有对应镜像的数字目录、头或索引不符时，指明文件并停在入口。
+- 【静】运行层的 `DM_ROMFS` 可以指向目录或镜像。`DM_AOC_DIR` 里十进制编号的目录和 `<编号>.img` 各算一份 DLC，同号优先用镜像，只登记一次。
+- 【静】挂载时只读头和索引，核对魔数、文件大小、条目数、根目录、文件范围、子项次序、标志、名字和排序。截断、越界、目录环等错误以 `fs image` 开头，指明镜像名及出错位置或原因，停止这次启动。标损坏的文件可以列出，打开时报文件名并失败。
+- 【静】同一镜像只开一个只读描述符。每次读按条目偏移用 `pread`，只读到文件末尾，不把整个镜像映射进内存。叠加[路径表](tables.md)时，查找、打开、列目录都按同一优先级。
 
 ## 从镜像生成原版底
 

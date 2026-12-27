@@ -2,6 +2,9 @@ package dev.pjdfa.game
 
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.MessageDigest
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -35,8 +38,9 @@ internal data class GameFiles(val root: File) {
     val manifest = generated.resolve("manifest.json")
     val modules = generated.resolve("mods")
     val shaders = generated.resolve("shaders.dmsv")
-    val romfs = root.resolve("game/RomFS")
-    val aoc = root.resolve("game/aoc")
+    val game = root.resolve("game")
+    val romfs = game.resolve("romfs.img")
+    val aoc = game.resolve("aoc")
     val control = root.resolve("ctl.txt")
 }
 
@@ -50,14 +54,21 @@ private val required = buildSet {
     }
 }
 
-internal fun inspectGame(root: File?): GameStatus {
+internal data class ImageRecord(val bytes: Long, val index: String)
+private val knownImages = BuildConfig.GAME_IMAGES.split(' ').associate {
+    val (name, bytes, index) = it.split(':')
+    name to ImageRecord(bytes.toLong(), index)
+}
+
+internal fun inspectGame(root: File?, images: Map<String, ImageRecord> = knownImages): GameStatus {
     if (root == null) return Unavailable("无法访问应用的外部文件目录。")
     val files = GameFiles(root)
     if (!files.manifest.isFile) return Unavailable("缺少启动清单 generated/manifest.json，请先传入生成物。")
     return try {
         val manifest = Json.parseToJsonElement(files.manifest.readText()) as? JsonObject
             ?: return Unavailable("启动清单不是 JSON 对象。")
-        inspectManifest(files, manifest)
+        val status = inspectManifest(files, manifest)
+        if (status is Ready) checkImages(files, images) ?: status else status
     } catch (_: SerializationException) {
         Unavailable("启动清单不是有效的 JSON，请重新生成。")
     } catch (error: IOException) {
@@ -110,10 +121,41 @@ private fun JsonElement?.text() = (this as? JsonPrimitive)?.takeIf { it.isString
 private fun JsonElement?.number() = (this as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
 private fun JsonElement?.digest() = sha256.matches(text().orEmpty())
 
-private fun fingerprint(file: File): String {
+private fun checkImages(files: GameFiles, images: Map<String, ImageRecord>): Unavailable? {
+    if (!files.romfs.isFile) return Unavailable("缺少本体镜像 game/romfs.img，请先传入游戏。")
+    val expected = images.mapKeys { (name, _) ->
+        if (name == "romfs") files.romfs else files.aoc.resolve("$name.img")
+    }
+    val addons = files.aoc.listFiles().orEmpty()
+    for (item in addons) {
+        if (item.isDirectory && item.name.toIntOrNull() != null && !files.aoc.resolve("${item.name}.img").isFile) {
+            return Unavailable("缺少对应的 DLC 镜像，请先移出散文件目录 aoc/${item.name}。")
+        }
+    }
+    val game = files.game.listFiles() ?: return Unavailable("无法列出本体镜像目录。")
+    for (file in game + addons) {
+        if (file.extension != "img") continue
+        val entry = expected[file] ?: return Unavailable("不认识镜像 ${file.name}，请移出游戏目录。")
+        if (!file.isFile || file.length() != entry.bytes) return Unavailable("${file.name} 大小不符，请重新传入。")
+        if (fingerprint(file, indexOnly = true) != entry.index) {
+            return Unavailable("${file.name} 的镜像头或索引不符，请重新传入。")
+        }
+    }
+    return null
+}
+
+private fun fingerprint(file: File, indexOnly: Boolean = false): String? {
     val digest = MessageDigest.getInstance("SHA-256")
     val block = ByteArray(128 * 1024)
-    file.inputStream().use { input ->
+    RandomAccessFile(file, "r").use { input ->
+        if (indexOnly) {
+            val header = ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN)
+            input.readFully(header.array())
+            val offset = header.getLong(8)
+            if (offset !in 32L..input.length() || header.getLong(16) != input.length() - offset) return null
+            digest.update(header.array())
+            input.seek(offset)
+        }
         while (true) {
             val count = input.read(block)
             if (count < 0) break

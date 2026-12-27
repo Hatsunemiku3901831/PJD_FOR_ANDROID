@@ -21,6 +21,10 @@ class File:
     size: int
     sha256: str
 
+    @property
+    def separate(self):
+        return self.size > CHUNK or self.name.endswith(".img")
+
 
 def run(args):
     start = time.monotonic()
@@ -35,8 +39,16 @@ def run(args):
 def sources(cfg, generated):
     rows = inputs.image_rows(cfg.profile)
     dlc, = (r["name"] for r in rows if "Yellow" in r["songs"].split("|"))
-    romfs = inputs.romfs_sources(cfg, rows)
-    return {"game/RomFS": romfs["romfs"], f"game/aoc/{dlc}": romfs[dlc], "generated": generated}
+    files = {}
+    for row in sorted(rows, key=lambda r: {"romfs": 0, dlc: 1}.get(r["name"], 2)):
+        path = inputs.image_path(cfg.images, row)
+        name = "game/" + path.relative_to(cfg.images).as_posix()
+        size = int(row["bytes"])
+        if path.stat().st_size != size:
+            raise ValueError(f"{path} 与镜像清单的大小不符，请先核对输入")
+        files[name] = File(name, path, size, row["sha256"])
+    files["generated"] = generated
+    return files
 
 
 def deploy(target, package, work, folders):
@@ -55,9 +67,12 @@ def deploy(target, package, work, folders):
     with target.stage("安装调试包和创建目录", 180):
         target.install(package)
     if todo:
-        with target.stage("推送和核对游戏文件", 2400):
+        with target.stage("推送和核对游戏文件", 2700):
             push(target, work, todo)
-            remaining = changed(files, remote_hashes(target, folders))
+            # 大镜像在逐个改名前已经按清单核对。打包传输的目录在展开后复核。
+            directories = {k: v for k, v in folders.items() if not isinstance(v, File)}
+            remaining = changed({k: f for k, f in files.items() if k not in folders},
+                                remote_hashes(target, directories))
             if remaining:
                 raise ValueError(f"推送后 SHA-256 不符或缺少文件 {remaining[0].name}")
     print(f"手机 SHA-256 全部匹配 {len(files)} 份，本次推送 {len(todo)} 份", flush=True)
@@ -73,6 +88,9 @@ def inventory(folders):
     records = {}
     with ThreadPoolExecutor(6) as pool:
         for prefix, root in folders.items():
+            if isinstance(root, File):
+                records[prefix] = root
+                continue
             items = ((f"{prefix}/{p.relative_to(root).as_posix()}", p) for p in root.rglob("*") if p.is_file())
             group = list(pool.map(describe, items))
             records.update((f.name, f) for f in group)
@@ -88,9 +106,15 @@ def changed(files, remote):
 
 def remote_hashes(target, folders):
     hashes = {}
-    for name in folders:
+    for name, source in folders.items():
         target.cool()
         folder = shlex.quote(name)
+        if isinstance(source, File):
+            line = target.shell(f"[ -f {phone.ROOT}/{folder} ] || exit 0; cd {phone.ROOT} && "
+                                f"sha256sum {folder}", timeout=270)
+            if line:
+                hashes[name] = line.split()[0]
+            continue
         # toybox 的 find -exec 在部分系统上超出参数长度会漏文件。限制每批 64 个路径。
         result = target.shell(f"[ -d {phone.ROOT}/{folder} ] || exit 0; cd {phone.ROOT} && "
                               f"find {folder} -type f -print0 | xargs -0 -r -n 64 sha256sum", timeout=270)
@@ -107,7 +131,7 @@ def push(target, work, todo):
     with tempfile.TemporaryDirectory(dir=work) as temp:
         piece = Path(temp, "piece")
         for group in batches(todo):
-            if group[0].size > CHUNK:
+            if group[0].separate:
                 push_large(target, piece, group[0])
             else:
                 push_tar(target, piece, group)
@@ -118,7 +142,7 @@ def push(target, work, todo):
 def batches(files):
     group, size = [], 0
     for f in files:
-        if f.size > CHUNK:
+        if f.separate:
             yield [f]
             continue
         if group and (size + f.size > CHUNK or len(group) == 1024):
@@ -164,7 +188,11 @@ def push_large(target, piece, f):
             target.push(piece, f"{phone.ROOT}/.pjdfa-chunk")
             op = ">>" if pos else ">"
             target.shell(base + f"cat .pjdfa-chunk {op} {partial} && rm .pjdfa-chunk", timeout=90)
+    target.cool()
+    if target.shell(base + f"sha256sum {partial}", timeout=270).split()[0] != f.sha256:
+        raise ValueError(f"手机 SHA-256 与清单不符，未替换 {f.name}")
     target.shell(base + f"mkdir -p {folder} && mv {partial} {dest}")
+    print(f"已核对 {f.name}，{f.size} 字节", flush=True)
 
 
 def prefix_hash(src, size):

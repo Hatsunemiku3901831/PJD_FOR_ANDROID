@@ -5,6 +5,7 @@ import shlex
 import tarfile
 import tempfile
 import unittest
+from types import SimpleNamespace
 from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
@@ -25,6 +26,7 @@ class FakePhone:
         self.launches = self.installs = 0
         self.apk = None
         self.corrupt = False
+        self.verified = []
 
     def stage(self, name, seconds):
         return nullcontext()
@@ -59,10 +61,19 @@ class FakePhone:
             raise AssertionError(dest)
 
     def shell(self, command, timeout=30):
+        if command.startswith("[ -f "):
+            path = shlex.split(command)[-1]
+            if path in self.files:
+                self.verified.append(path)
+                return f"{sha(self.files[path])}  {path}"
+            return ""
         if command.startswith("[ -d "):
             folder = shlex.split(command.split("find ", 1)[1])[0]
             return "\n".join(f"{sha(data)}  {p}" for p, data in self.files.items() if p.startswith(folder + "/"))
         args = shlex.split(command.split(" && ", 1)[1])
+        if args[0] == "sha256sum":
+            self.verified.append(args[1])
+            return f"{sha(self.files[args[1]])}  {args[1]}"
         if args[0] == "tar":
             self.files.update(self.bundle)
             if self.corrupt:
@@ -101,6 +112,41 @@ class DeployTests(unittest.TestCase):
 
     def upload(self):
         deploy.deploy(self.target, self.package, self.root, self.folders)
+
+    def images(self):
+        cfg = SimpleNamespace(profile=self.root, images=self.root / "images")
+        (cfg.images / "aoc").mkdir(parents=True)
+        rows = []
+        for name, data in [("1", b"I"), ("7", b"SEVEN"), ("romfs", b"BODY1234")]:
+            row = dict(name=name, bytes=str(len(data)), sha256=sha(data), songs="Yellow" if name == "7" else "")
+            deploy.inputs.image_path(cfg.images, row).write_bytes(data)
+            rows.append(row)
+        with patch.object(deploy.inputs, "image_rows", return_value=rows):
+            self.folders = deploy.sources(cfg, self.folders["generated"])
+
+    def test_images_verified_in_order_and_loose_files_ignored(self):
+        self.images()
+        self.target.files["game/aoc/7/old"] = b"old"
+        self.upload()
+        self.assertEqual(self.target.pushed[:5], [b"BODY", b"1234", b"SEVE", b"N", b"I"])
+        self.assertEqual(self.target.verified[:3],
+                         [f".pjdfa-{sha(data)}.part" for data in (b"BODY1234", b"SEVEN", b"I")])
+        self.assertEqual(self.target.files["game/aoc/7/old"], b"old")
+        self.target.pushed.clear()
+        self.target.files["game/aoc/1.img"] = b"?"
+        self.upload()
+        self.assertEqual(self.target.pushed, [b"I"])
+        self.assertEqual(self.target.files["game/aoc/1.img"], b"I")
+
+    def test_mismatched_image_preserves_previous_and_stops_before_dlc(self):
+        self.images()
+        self.target.files["game/romfs.img"] = b"old"
+        (self.root / "images/romfs.img").write_bytes(b"12345678")
+        with self.assertRaisesRegex(ValueError, "SHA-256.*romfs.img"):
+            self.upload()
+        self.assertEqual(self.target.files["game/romfs.img"], b"old")
+        self.assertEqual(self.target.launches, 0)
+        self.assertEqual(self.target.pushed, [b"1234", b"5678"])
 
     def test_disconnect_keeps_complete_files(self):
         self.target.limit = 1

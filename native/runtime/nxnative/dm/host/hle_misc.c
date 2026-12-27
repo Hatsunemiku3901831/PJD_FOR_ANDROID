@@ -15,6 +15,7 @@
 // A DM_AOC_DIR the app may search but not list (opendir EACCES, as the RomFS of an Android data pack in issue #9, where open by name still worked; hle_fs.c path_component):
 // each index folder is looked up by name instead. Without that the host reported no DLC and the game ran on without it (issue #688: Pokémon Legends: Z-A's side missions
 // then ask to buy Mega Dimension, which it decides from the index-2 mount and its keyfile.dat)
+#include "ext_aoc.h"
 enum { AOC_MAX = 2000 };
 static int g_aoc[AOC_MAX], g_naoc = -1;
 static int aoc_int_cmp(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
@@ -30,9 +31,11 @@ static void aoc_load(void) {
             LOG("[RED] aoc: cannot list %s (%s): looking up each DLC folder by name", dir, strerror(err));
             for (int i = 1; i <= AOC_MAX && g_naoc < (int)(sizeof g_aoc / sizeof *g_aoc); i++)
                 if (snprintf(p, sizeof p, "%s/%d", dir, i) < (int)sizeof p && !stat(p, &st) && S_ISDIR(st.st_mode)) g_aoc[g_naoc++] = i;
+            ext_aoc_hidden(dir, g_aoc, &g_naoc, AOC_MAX);
         }
         while (d && (ent = readdir(d)) && g_naoc < (int)(sizeof g_aoc / sizeof *g_aoc)) {
             char *end; long i = strtol(ent->d_name, &end, 10);
+            if (ext_aoc_skip(dir, ent->d_name, i, &end, AOC_MAX)) continue;
             if (ent->d_name[0] >= '1' && ent->d_name[0] <= '9' && !*end && i <= AOC_MAX) g_aoc[g_naoc++] = (int)i;
         }
         if (d) closedir(d);

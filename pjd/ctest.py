@@ -2,11 +2,14 @@
 
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
-from pjd import config, runtime
+from pjd import config, romfs_image, runtime
 
 REMOTE = "/data/local/tmp/pjdfa-native"
-PROGRAMS = ("observe", "menu", "menu-action")
+PROGRAMS = ("observe", "menu", "menu-action", "romfs_image")
+FIXTURES = ("fixture.img", "many.img", "files.map")
 
 
 def main():
@@ -33,7 +36,29 @@ def build(cfg, out):
     for name, flags in (("menu", []), ("menu-action", ["-DWITH_ACTION"])):
         subprocess.run([*cc, *flags, "-I", dm / "android", session / "menu.c", "-lm", "-o", out / name],
                        check=True, timeout=30)
+    compat, zstd = dm / "android/compat", dm / "third_party/zstd"
+    subprocess.run([*cc, "-include", "darwin_compat.h", "-I", zstd, session / "romfs_image.c",
+                    compat / "darwin_compat.c", zstd / "zstddeclib.c", "-o", out / "romfs_image"],
+                   check=True, timeout=30)
+    romfs_fixtures(out)
     print(f"已构建 {library.name} 和 {len(PROGRAMS)} 个测试程序")
+
+
+def romfs_fixtures(out):
+    with tempfile.TemporaryDirectory(dir=out) as temp:
+        data = Path(temp) / "data"
+        (data / "sub").mkdir(parents=True)
+        (data / "block").write_bytes(bytes(range(256)) * 17)
+        (data / "key").write_bytes(b"base")
+        (data / "zero").write_bytes(b"")
+        (data / "sub/leaf").write_bytes(b"leaf")
+        romfs_image.pack(data.parent, out / "fixture.img")
+    # 3000 份单字节文件直接构造索引，避免在 Windows 创建、再清理数千份小文件。
+    entries = [(b"", None, True, 1, 1), (b"many", None, True, 2, 3000)]
+    entries.extend((f"{i:04}".encode(), None, False, 32 + i, 1) for i in range(3000))
+    head, index = romfs_image.layout(entries, 32 + 3000)
+    (out / "many.img").write_bytes(head + b"x" * 3000 + index)
+    (out / "files.map").write_bytes((config.ROOT / "tests/fixtures/tables/files.map").read_bytes())
 
 
 def test_device(devices):
@@ -51,11 +76,12 @@ def run(adb, out):
     subprocess.run([*adb, "shell", f"mkdir {REMOTE}"], check=True, timeout=10)
     names = " ".join(PROGRAMS)
     try:
-        subprocess.run([*adb, "push", *(out / name for name in PROGRAMS), REMOTE], check=True, timeout=30)
+        subprocess.run([*adb, "push", *(out / name for name in PROGRAMS + FIXTURES), REMOTE], check=True, timeout=30)
         tests = " && ".join(f"./{name}" for name in PROGRAMS)
         subprocess.run([*adb, "shell", f"cd {REMOTE} && chmod 700 {names} && {tests}"], check=True, timeout=210)
     finally:
-        subprocess.run([*adb, "shell", f"cd {REMOTE} && rm -f {names} && cd .. && rmdir {REMOTE}"],
+        subprocess.run([*adb, "shell", f"cd {REMOTE} && rm -f {names} {' '.join(FIXTURES)} && "
+                        f"rm -rf work && cd .. && rmdir {REMOTE}"],
                        check=True, timeout=10)
 
 

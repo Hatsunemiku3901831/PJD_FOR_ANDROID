@@ -100,6 +100,12 @@ modkit/Tests/PJDModKitTests/AndroidRomImageTests.swift	new	K3	自制镜像核对
 modkit/Tests/PJDModKitTests/DeviceBaseTests.swift	edit	K3	验证日版空底、占号、清单和无小图时的一首合并	否
 modkit/Tests/PJDModKitTests/DeviceFixtureTests.swift	edit	K3	以自制日版两首歌替换依赖 Mac 预设的输入夹具	否
 profiles/v589824/0100F3100DA46000/modkit.json	new	K3	原版号池、官方精灵更正行和缺少 DLC 时的空表路径	否
+native/runtime/nxnative/dm/host/ext_aoc.h	新增	B3	目录和镜像共用追加内容的枚举入口	可
+native/runtime/nxnative/dm/host/ext_overlay.h	新增	B3	接入按路径表和目录优先级查找文件的扩展	可
+native/runtime/nxnative/dm/host/ext_romdir.h	新增	B3	接入扩展目录快照和关闭操作	可
+native/runtime/nxnative/dm/host/ext_romfs.h	新增	B3	接入只读镜像索引和分段读取	可
+native/runtime/nxnative/dm/host/hle_fs.c	插行	B3	在只读挂载、查找、读文件和枚举目录时调用通用扩展	可
+native/runtime/nxnative/dm/host/hle_misc.c	插行	B3	枚举同号追加内容时优先镜像，只计一次	可
 modkit/Sources/CKitSupport/include/CKitSupport.h	new	K2	声明回调类型和构建摘要入口	否
 modkit/Sources/CKitSupport/version.c	new	K2	由构建时的内核摘要返回版本字符串	否
 modkit/Sources/PJDModKit/AndroidBatch.swift	new	K2	同一来源多包试合并、保留次序并在成功后一起入库	否
