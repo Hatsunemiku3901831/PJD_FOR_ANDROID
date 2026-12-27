@@ -1,0 +1,49 @@
+"""Run named gates: python -B tools/gate.py <task> <gate>...
+
+A gate is one command that exits 0 when it passes. Cards add rows to GATES. Logs go to private/logs/<task>/.
+Gates of one call run side by side, except those in ALONE, which share the phone or a build directory.
+"""
+
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PYTHON = [sys.executable, "-B"]
+GATES = {
+    "index": [*PYTHON, "tools/check_index.py"],
+    "delta": [*PYTHON, "tools/upstream.py", "delta"],
+    "diff": ["git", "diff", "--check", "HEAD", "--", ".", ":!native/runtime", ":!modkit", ":!features"],
+    "py": [*PYTHON, "tools/unittests.py"],
+}
+ALONE = set()
+
+
+def main():
+    task, names = (sys.argv[1:2] or [""])[0], sys.argv[2:]
+    if not names or set(names) - set(GATES):
+        raise SystemExit(f"{__doc__}\ngates: {' '.join(GATES)}")
+    logs = ROOT / "private/logs" / task
+    logs.mkdir(parents=True, exist_ok=True)
+    together = [name for name in names if name not in ALONE]
+    with ThreadPoolExecutor() as pool:
+        results = dict(zip(together, pool.map(lambda name: passes(name, logs), together)))
+    results |= {name: passes(name, logs) for name in names if name in ALONE}
+    failed = [name for name in names if not results[name]]
+    print("FAILED " + " ".join(failed) if failed else "ALL PASS")
+    raise SystemExit(bool(failed))
+
+
+def passes(name, logs):
+    log, start = logs / f"{name}.log", time.monotonic()
+    with log.open("wb") as out:
+        code = subprocess.run(GATES[name], cwd=ROOT, stdout=out, stderr=subprocess.STDOUT).returncode
+    print(f"{'ok  ' if code == 0 else 'FAIL'} {name} {time.monotonic() - start:.0f}s {log.relative_to(ROOT).as_posix()}",
+          flush=True)
+    return code == 0
+
+
+if __name__ == "__main__":
+    main()

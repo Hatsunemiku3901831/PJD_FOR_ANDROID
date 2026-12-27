@@ -1,0 +1,37 @@
+# 本机的输入、证据、产物和过程文档
+/private/
+/local/
+/PLAN.md
+/HANDOFF.md
+/HANDOFF2.md
+/docs/handoffbackup/
+# 开发环境
+.venv/
+.idea/
+.gradle/
+.kotlin/
+.cxx/
+.build/
+.swiftpm/
+build/
+local.properties
+__pycache__/
+*.py[cod]
+.DS_Store
+# 游戏内容、密钥、签名材料和构建产物
+*.nca
+*.nsp
+*.nsz
+*.xci
+*.xcz
+*.keys
+*.jks
+*.keystore
+*.apk
+*.aab
+*.img
+*.farc
+*.dsc
+*.usm
+*.dmsv
+*.sqlite*

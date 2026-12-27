@@ -1,0 +1,68 @@
+{
+  "nx2android": {
+    "url": "https://github.com/shirai91/nx2android",
+    "license": "MIT",
+    "first": "edb8b502185bb4a67af652296adb93d1d669654f",
+    "map": [
+      [
+        "",
+        "native/runtime/"
+      ]
+    ],
+    "drop": [
+      ".claude/*",
+      ".github/*",
+      ".githooks/*",
+      "*AGENTS.md",
+      "*CLAUDE.md",
+      "docs/images/*",
+      "gui/*",
+      "packaging/*",
+      "nxnative/docs/*",
+      "nxnative/dm/ios/*",
+      "nxnative/dm/games/0*"
+    ],
+    "limits": {
+      "files": 16,
+      "added": 200,
+      "removed": 30,
+      "new": "ext_*"
+    }
+  },
+  "pjdios": {
+    "url": "https://github.com/Hatsunemiku3901831/PJDIOS-C2Research",
+    "license": "MIT",
+    "first": "ba4bea40bd6b255aa9754108d58f9a48461c6633",
+    "map": [
+      [
+        "native/modkit/",
+        "modkit/"
+      ],
+      [
+        "native/eden/",
+        "native/eden/"
+      ],
+      [
+        "native/apple/devmods/host/",
+        "native/devmods/host/"
+      ],
+      [
+        "native/apple/devmods/nvn/",
+        "native/devmods/nvn/"
+      ],
+      [
+        "features/",
+        "features/"
+      ],
+      [
+        "profiles/0100F3100DA46000/",
+        "profiles/0100F3100DA46000/"
+      ],
+      [
+        "profiles/v589824/",
+        "profiles/v589824/"
+      ]
+    ],
+    "drop": []
+  }
+}

@@ -1,0 +1,6 @@
+lz4
+capstone
+pillow
+fonttools
+pyyaml
+backports.zstd

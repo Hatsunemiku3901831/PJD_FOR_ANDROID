@@ -1,0 +1,69 @@
+# 工程入口
+
+规则见 [AGENTS](AGENTS.md)。本机另有 `PLAN.md`（正在做的计划）、`HANDOFF2.md`（交接）和 `local/`，不入库。
+
+把日版《Project DIVA MEGA39's》1.0.9 移植到安卓。本页只放命令和索引。
+
+## 现在有什么
+
+只有规划、骨架和四道门，**还不能构建**。上游代码由 A1 导入。
+
+## 现在能用的命令
+
+```powershell
+python -B tools/gate.py check index delta diff py
+```
+
+最后一行是 `ALL PASS` 才算过。`check` 是日志目录名，做任务时换成卡号，日志在 `private/logs/<卡号>/`。
+
+| 门 | 查什么 |
+| --- | --- |
+| `index` | 文档链接、篇幅、计划和任务卡对得上 |
+| `delta` | 从上游来的文件，改动登记了没有、超没超限 |
+| `diff` | 多余的空白改动。要先有一次提交 |
+| `py` | Python 用例 |
+
+任务卡会往 [gate.py](tools/gate.py) 里加新的门。加了就在这张表补一行。接上游用 [upstream.py](tools/upstream.py)，用法见[上游卡](docs/cards/upstream.md)。
+
+## 去哪里看
+
+先看[规格](docs/SPEC.md)：做成什么样、怎么分层、哪些不能变。再按任务看一两张入口卡，不用全读。
+
+| 任务涉及 | 看哪里 |
+| --- | --- |
+| 进程、入口、装载、观察门、读镜像、输入、存档、崩溃判断、自动演奏 | [host](docs/cards/host.md) |
+| Vulkan、着色器、分辨率、帧率、显存开关 | [graphics](docs/cards/graphics.md) |
+| 收哪些包、曲号、方案、合表、做底、Eden 和 Core | [catalog](docs/cards/catalog.md) |
+| 谱面、难度 | [charts](docs/cards/charts.md) |
+| 封面、小图、影片、3D PV | [media](docs/cards/media.md) |
+| 主音轨、另唱 | [audio](docs/cards/audio.md) |
+| 歌词、长句、中文补字 | [lyrics](docs/cards/lyrics.md) |
+| 衣装、发型、配饰、资源替换 | [modules](docs/cards/modules.md) |
+| 成绩、成绩身份、扩展库 | [scores](docs/cards/scores.md) |
+| 管理器界面、导入服务、一键安装 | [manager](docs/cards/manager.md) |
+| 接 NX2Android 或 PJDIOS 的新版本 | [upstream](docs/cards/upstream.md) |
+| 输入、测试机、产物、量内存、发布 | [workspace](docs/cards/workspace.md) |
+
+| 另外 | 看哪里 |
+| --- | --- |
+| MOD 收什么、怎么冲突、显示什么字 | [MOD 规则](docs/MODS.md) |
+| 游戏文件格式、成绩身份的算法 | [格式索引](docs/formats/README.md) |
+| 装环境 | [安装说明](docs/SETUP.md) |
+| 第三方代码和许可 | [THIRD-PARTY](THIRD-PARTY.md) |
+
+每张入口卡末尾有“归属”，写明哪些目录归它。一个文件只归一张卡。
+
+## 目录
+
+| 目录 | 放什么 | 来源 |
+| --- | --- | --- |
+| [android/](android/README.md) | 唯一的应用：入口、管理器、服务、游戏界面 | 自己写 |
+| [native/](native/README.md) | 运行层、扩展、本游戏的接入 | `runtime`、`eden`、`devmods` 来自上游，别的自己写 |
+| `modkit/` | MOD 内核，Swift | PJDIOS |
+| `features/` | 功能插件，不写地址 | PJDIOS，`autoplay` 自己写 |
+| `profiles/` | 每个版本的地址、摘要、规则表 | PJDIOS，加安卓的配置 |
+| [pjd/](pjd/README.md) | 电脑端代码：环境、输入、生成、部署、真机测试 | 自己写 |
+| `tools/` | 命令入口 | 自己写 |
+| [tests/](tests/README.md) | 用例，只用自制数据 | 自己写 |
+| `docs/` | 规格、规则、格式、入口卡 | 自己写 |
+| `private/`、`local/` | 输入、产物、日志；任务卡、报告。不入库 | 本机 |
