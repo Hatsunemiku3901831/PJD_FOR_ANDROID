@@ -142,7 +142,7 @@ modkit/Sources/PJDModKit/AndroidOriginals.swift	new	K5	原件按摘要保存，�
 modkit/Sources/PJDModKit/AndroidPreview.swift	new	K5	按统一计划计算清单和缓存键，选中状态相同复用转换	否
 modkit/Sources/PJDModKit/AndroidRoots.swift	new	K5	处理显式内容根和语言次序，报告跳过的条目	否
 modkit/Sources/PJDModKit/DevicePackFiles.swift	edit	K5	各根登记与原件来源分开，原样文件保留相对路径	否
-modkit/Sources/PJDModKit/DeviceScenes.swift	edit	K5	按各根有效登记选动作、模型、舞台、机关、动画和精灵	否
+modkit/Sources/PJDModKit/DeviceScenes.swift	edit	K5	查机关镜头归档成员再占键，动作按原下标选取和分号，逐根读模型、舞台与动画	否
 modkit/Sources/PJDModKit/Readback.swift	edit	K5	从清单里的谱面计算身份修订，与最终回读共用	否
 modkit/Tests/PJDModKitTests/AndroidArchiveFixture.swift	new	K5	自制 ZIP、7z 和两种 RAR 小样本	否
 modkit/Tests/PJDModKitTests/AndroidCacheTests.swift	new	K5	实测内核版本和输入变更重转，截短原件时不替换旧结果	否
@@ -170,6 +170,7 @@ modkit/Tests/PJDModKitTests/AndroidRegistrationTests.swift	new	K5	只更新一�
 modkit/Tests/PJDModKitTests/AndroidResultTests.swift	new	K5	自制路径、清单、三表、冲突和六十五行供独立校验	否
 modkit/Tests/PJDModKitTests/AndroidVideoTests.swift	new	K5	检查同路径影片按方案切换、共享、更新和原件摘要	否
 modkit/Tests/PJDModKitTests/AndroidWinnerTests.swift	new	K5	枚举四十八种次序开关，逐项对照整曲胜者与实际歌单	否
-modkit/Sources/PJDModKit/AndroidSceneTables.swift	new	K5	同包逐根读取场景登记，按本表下标解析再合并有效键	否
+modkit/Sources/PJDModKit/AndroidSceneTables.swift	new	K5	同包逐根合并场景登记，保留动作组完整行序和按名选中的原下标	否
 modkit/Tests/PJDModKitTests/AndroidSceneRootTests.swift	new	K5	以双根动作和场次、物模、舞台、动画及精灵核对实际结果	否
 modkit/Tests/PJDModKitTests/DeviceCostumesTests.swift	edit	K5	核实两包生成的衣装归档改名冲突能点名双方并保留旧结果	否
+modkit/Tests/PJDModKitTests/AndroidSceneRegistrationTests.swift	new	K5	用七项自制场景核对缺件、同号让位、动作正文和整组连续编号	否

@@ -71,6 +71,10 @@ LIBRARY = {
         "AndroidWinnerTests/rejectsLetThrough", "AndroidWinnerTests/edenTie",
     },
     "apply": {
+        "AndroidSceneRegistrationTests/absentSecondRoot", "AndroidSceneRegistrationTests/absentSingleRoot",
+        "AndroidSceneRegistrationTests/firstRealMember", "AndroidSceneRegistrationTests/secondRootSlot",
+        "AndroidSceneRegistrationTests/singleTableSlot", "AndroidSceneRegistrationTests/wholeGroupSlots",
+        "AndroidSceneRegistrationTests/occupiedSlot",
         "AndroidResultTests/first65", "AndroidResultTests/mapOrder", "AndroidResultTests/relativeTargets",
         "AndroidResultTests/conflictingOwners", "AndroidResultTests/uncopiedLargeFile",
         "AndroidResultTests/resultMetadata", "AndroidResultTests/emptySelection",

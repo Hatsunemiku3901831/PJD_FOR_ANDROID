@@ -8,7 +8,7 @@ func assignedFiles(_ input: AndroidInput, songs: [JSON], facts: @autoclosure () 
     let scene = !paths.isEmpty
     // 只排除登记过的动作组。坏场景由转换器单独报告，不因此拒绝歌曲。
     if paths.contains("rob/mod_mot_db.farc"), let groups = try? sceneMotions(pack) {
-        for name in groups.keys {
+        for name in groups.rows.keys {
             let stem = name.lowercased()
             paths.insert("rob/mot_\(stem).farc")
             paths.insert("rob/mothead_\(stem).bin")
@@ -172,7 +172,7 @@ private struct SceneSource {
     var stage = [String: StageRow]()
     var auth3d = [String: (id: Int, category: String, size: Int)](), uidName = [Int: String]()
     var auth = [String: [String]]()
-    var motions = [String: [MotionRow]](), motion = [String: String]()
+    var motions = [String: [MotionRow]](), motion = [String: (group: String, index: Int)]()
     var sheets = [Int: (group: SpriteGroup, images: [SpriteRow])](), back = [String: Int]()
     var aet = [String: (group: AetGroup, scenes: [AetScene])]()
     var item = [String: SongFields]()
@@ -203,6 +203,7 @@ private struct SceneSource {
                 stage[row.name] = row
             }
         }
+        var directories = [String: Set<String>](), checked = Set<String>()
         for fields in try pack.sceneTables("auth_3d/mod_auth_3d_db.bin", looseProperties) {
             // org_uid can differ from the row number, which determines the allocation order.
             let rows = propertyGroup(fields, "uid")
@@ -210,17 +211,25 @@ private struct SceneSource {
                 guard let value = row["value"], value.hasPrefix("A "), let category = row["category"],
                       has("auth_3d/\(category).farc"), let id = Int(row["org_uid"] ?? String(i)),
                       let size = Int(row["size"] ?? "0") else { continue }
-                let name = String(value.dropFirst(2))
+                let name = String(value.dropFirst(2)), path = "auth_3d/\(category.lowercased()).farc"
+                if checked.insert(path).inserted {
+                    do {
+                        let data = try pack.read(path)
+                        let names = try DeviceArchive.memberNames(size: data.count) { try data.part($0, $1) }
+                        directories[path] = Set(names.map { $0.lowercased() })
+                    } catch {
+                        // 归档不可读时交给引用它的那首歌处理。取消和空间不足仍然中止应用。
+                        try AndroidWork.propagate(error)
+                    }
+                }
+                if let entries = directories[path], !entries.contains(name.lowercased() + ".a3da") { continue }
                 guard uids.take(id, name) else { continue }
                 auth3d[name] = (id, category, size)
                 uidName[id] = name
                 auth[category, default: []].append(name)
             }
         }
-        motions = try sceneMotions(pack, bones: facts.bones)
-        for (name, rows) in motions {
-            for row in rows { motion[row.name] = name }
-        }
+        (motions, motion) = try sceneMotions(pack, bones: facts.bones)
         let graphics = try SceneGraphics(pack)
         sheets = graphics.sheets
         back = graphics.back
@@ -339,11 +348,11 @@ private final class SceneConversion {
             let model = try DeviceModel(archive.data(index))
             models[name] = (model.meshes, model.textures, model.spots)
         case .motions:
-            let names = Set(s.motions[name]!.map(\.name))
-            for (motion, group) in s.motion {
+            let names = Set(s.motions[name]!.map(\.name).filter { s.motion[$0]?.group == name })
+            for (motion, location) in s.motion {
                 if let m = motion.wholeMatch(of: #/[A-Z]{3}_FACE_(.*)/#), names.contains(String(m.1)),
-                   group.contains(sceneCode) {
-                    found.insert(SceneKey(.motions, group))
+                   location.group.contains(sceneCode) {
+                    found.insert(SceneKey(.motions, location.group))
                 }
             }
         case .item:
@@ -363,7 +372,7 @@ private final class SceneConversion {
         case .auth3d: return source.auth3d[name].map { SceneKey(.auth, $0.category) }
         case .object: return source.object[name].map { SceneKey(.set, $0) }
         case .motion:
-            guard let group = source.motion[name] else { return nil }
+            guard let group = source.motion[name]?.group else { return nil }
             return !shared && group.contains(sceneCode) ? SceneKey(.motions, group) : SceneKey(.motion, name)
         case .aet: return source.aet[name] == nil ? nil : SceneKey(.aet, name)
         case .item: return source.item[name] == nil ? nil : SceneKey(.item, name)
@@ -581,16 +590,12 @@ private extension SceneConversion {
                 for id in models[name]!.textures where seen.insert(id).inserted { textures.append(id) }
             case .motions:
                 motionSets.append(key)
-                motions += source.motions[name]!.map { SceneChild(key, $0.id) }
+                motions += source.motions[name]!.indices.map { SceneChild(key, $0) }
             case .motion:
                 motionSets.append(key)
                 motions.append(SceneChild(key, 0))
             case .auth:
-                try autoreleasepool {
-                    let archive = try DeviceArchive(pack.read("auth_3d/\(name.lowercased()).farc"))
-                    let members = Set(archive.names.map { $0.lowercased() })
-                    auth3d += source.auth[name]!.filter { members.contains($0.lowercased() + ".a3da") }
-                }
+                auth3d += source.auth[name]!
             case .aet, .back:
                 let number: Int
                 if key.kind == .aet {
@@ -725,7 +730,7 @@ private extension SceneConversion {
 
 private extension SceneConversion {
     func writeMotion(_ key: SceneKey) throws -> SceneRow {
-        let name = key.name, group = key.kind == .motions ? name : source.motion[name]!
+        let name = key.name, group = key.kind == .motions ? name : source.motion[name]!.group
         let number = ids.motionSets[key]!, rows = source.motions[group]!
         let target = key.kind == .motions ? title(key) : "PVM\(number)"
         let archive = try DeviceArchive(pack.read("rob/mot_\(group.lowercased()).farc"))
@@ -733,7 +738,7 @@ private extension SceneConversion {
         var head = try pack.read("rob/mothead_\(group.lowercased()).bin").withUnsafeBytes { Data($0) }
         let members: [(String, [Data])], motions: [JSON]
         if key.kind == .motions {
-            let first = ids.motions[SceneChild(key, rows[0].id)]!
+            let first = ids.motions[SceneChild(key, 0)]!
             members = try archive.names.enumerated().map { (code($0.element), [try archive.data($0.offset)]) }
             if !head.isEmpty {
                 _ = try head.part(32, 12)
@@ -741,7 +746,7 @@ private extension SceneConversion {
             }
             motions = rows.enumerated().map { .array([.int(first + $0.offset), .string(code($0.element.name))]) }
         } else {
-            let fresh = ids.motions[SceneChild(key, 0)]!, index = rows.firstIndex { $0.name == name }!
+            let fresh = ids.motions[SceneChild(key, 0)]!, index = source.motion[name]!.index
             let body = try archive.member("mot_\(group).bin")
             members = [("mot_\(target).bin", [try cutMotion(body, index: index)])]
             if !head.isEmpty {

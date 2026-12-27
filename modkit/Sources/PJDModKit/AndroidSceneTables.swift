@@ -30,20 +30,25 @@ struct SceneKeys {
     }
 }
 
-func sceneMotions(_ pack: DevicePackFiles, bones: [String]? = nil) throws -> [String: [MotionRow]] {
+// 整组的行和按名能选到的动作不同。重号的行仍占着实物中的位置。
+func sceneMotions(_ pack: DevicePackFiles, bones: [String]? = nil) throws
+    -> (rows: [String: [MotionRow]], selected: [String: (group: String, index: Int)]) {
     let tables = try pack.sceneTables("rob/mod_mot_db.farc") {
         try MotionDB(DeviceArchive($0).member("mot_db.bin"))
     }
-    var groups = SceneKeys(), motions = SceneKeys(), result = [String: [MotionRow]]()
+    var groups = SceneKeys(), motions = SceneKeys(), rows = [String: [MotionRow]]()
+    var selected = [String: (group: String, index: Int)]()
     for db in tables where bones == nil || db.bones.isEmpty || db.bones == bones {
         for group in db.groups where pack.files["rob/mot_\(group.name.lowercased()).farc"] != nil {
             guard groups.take(group.id, group.name, group: true) else { continue }
-            for row in group.motions where motions.take(row.id, row.name) {
-                result[group.name, default: []].append(row)
+            let count = rows[group.name]?.count ?? 0
+            for (index, row) in group.motions.enumerated().dropFirst(count) {
+                rows[group.name, default: []].append(row)
+                if motions.take(row.id, row.name) { selected[row.name] = (group.name, index) }
             }
         }
     }
-    return result
+    return (rows, selected)
 }
 
 // 预览和应用按同一批有实物的图集、动画判断，不用后一张表的下标查前一张表。
