@@ -15,7 +15,7 @@ LIMITS = {"AGENTS.md": 6_000, "Harness.md": 7_000, "PLAN.md": 18_000, "HANDOFF2.
           "local/memory/port/RULES.md": 16_000}
 CARD_LIMIT = 9_000
 RECORD_LINES = 40
-LOCAL = re.compile(r"(^|/)(PLAN|HANDOFF2?)\.md$|^(\.\./)+(local|private)/")
+LOCAL = re.compile(r"(^|/)(PLANS?|HANDOFF2?)\.md$|^(\.\./)+(local|private)/")
 LINK = re.compile(r"\[[^\]\n]*\]\(([^)\n]+)\)")
 ROW = re.compile(r"^- \[[ x]\] \*\*([A-Z]\d+)\*\* \[[^\]]*\]\(([^)]+)\)。启动：([^。]*)。", re.M)
 TASK = re.compile(r"\b([A-Z]\d+)\b")

@@ -27,7 +27,7 @@
 
 # 交接流程
 
-PLAN.md、HANDOFF.md、HANDOFF2.md、`local/` 和 `docs/handoffbackup/` 只在本机，Git 忽略。交接时：
+PLAN.md、PLANS.md、HANDOFF.md、HANDOFF2.md、`local/` 和 `docs/handoffbackup/` 只在本机，Git 忽略。交接时：
 
 1. 把原 HANDOFF2.md 备份到 `docs/handoffbackup/HANDOFF2-<说明>-<日期时间>.md`。
 2. 重写 HANDOFF2.md：最小必读清单、当前状态、已完成、未完成、当前阻塞、弯路和避坑、重要判断、下一步。

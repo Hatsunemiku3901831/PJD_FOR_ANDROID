@@ -54,8 +54,8 @@ class PlanTest(unittest.TestCase):
         self.assertIn("1 rows are not written as", list(check_index.plan_errors(plan))[0])
 
     def test_links_to_pages_that_are_not_published(self):
-        local = ["../PLAN.md", "../../HANDOFF2.md", "../local/research/a.md", "../private/a.txt"]
-        self.assertEqual([t for t in [*local, "../PLANS.md", "cards/host.md", "formats/README.md"]
+        local = ["../PLAN.md", "../PLANS.md", "../../HANDOFF2.md", "../local/research/a.md", "../private/a.txt"]
+        self.assertEqual([t for t in [*local, "cards/host.md", "formats/README.md"]
                           if check_index.LOCAL.search(t)], local)
 
     def card(self, task, start, record=""):
