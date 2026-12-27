@@ -22,11 +22,15 @@ class GameActivity : NativeActivity(), InputManager.InputDeviceListener {
         }
     } else null
 
+    private lateinit var gameRun: GameRun
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // NativeActivity 在 super.onCreate 内装载 libdmhost。
         val environment = intent.getBundleExtra(ENVIRONMENT)!!
         for (name in environment.keySet()) Os.setenv(name, environment.getString(name)!!, true)
         if (!BuildConfig.DEBUG) Os.unsetenv("DM_CTL")
+        gameRun = GameRun(filesDir, GameMode.valueOf(intent.getStringExtra(MODE)!!))
+        gameRun.start()
         super.onCreate(savedInstanceState)
         System.loadLibrary("dmhost")
         getSystemService(InputManager::class.java)!!.registerInputDeviceListener(this, null)
@@ -50,6 +54,16 @@ class GameActivity : NativeActivity(), InputManager.InputDeviceListener {
         super.onWindowFocusChanged(hasFocus)
     }
 
+    override fun onStart() {
+        super.onStart()
+        gameRun.foreground()
+    }
+
+    override fun onStop() {
+        gameRun.background()
+        super.onStop()
+    }
+
     override fun onPause() {
         releaseInput(-1)
         super.onPause()
@@ -58,17 +72,20 @@ class GameActivity : NativeActivity(), InputManager.InputDeviceListener {
     override fun onDestroy() {
         if (testRemoval != null) unregisterReceiver(testRemoval)
         getSystemService(InputManager::class.java)!!.unregisterInputDeviceListener(this)
+        gameRun.destroy(isFinishing)
         super.onDestroy()
     }
 
     companion object {
-        private const val ENVIRONMENT = "environment"
+        private const val MODE = "mode"
+        internal const val ENVIRONMENT = "environment"
 
-        internal fun launch(context: Context, game: Ready): Intent {
+        internal fun launch(context: Context, game: Ready, mode: GameMode = GameMode.NORMAL): Intent {
             val environment = Bundle()
             game.environment(BuildConfig.DEBUG).forEach { (key, value) -> environment.putString(key, value) }
             return Intent(context, GameActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(MODE, mode.name)
                 .putExtra(ENVIRONMENT, environment)
         }
     }

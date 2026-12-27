@@ -1,4 +1,5 @@
 #pragma once
+#include "../../../../ext/menu.h"
 
 enum { OVM_EXTRA = OVM_N };
 const char *dm_menu_extra_label(void) __attribute__((weak));

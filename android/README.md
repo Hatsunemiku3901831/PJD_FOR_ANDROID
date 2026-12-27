@@ -13,5 +13,6 @@
 - 清单写 `enableOnBackInvokedCallback="false"`，不然安卓 16 上按返回键会直接结束游戏。
 - `:work` 的前台服务按 `dataSync` 运行。收到 `onTimeout` 时取消当前和排队任务，停下服务。系统回调留给安卓 15 及以上的测试机实测。
 - 路径只在一处拼。
+- 【静】`GameActivity` 负责会话生命周期。主进程在游戏停止后检查上次退出和恢复未完成的存档导入。调试包的 `GameProbeActivity` 只接受持有 `android.permission.DUMP` 的调用者，测试存档、成绩和会话都在 `内部/test/`。
 
 进程、入口、存档看[运行层卡](../docs/cards/host.md)，管理器和服务看[管理器卡](../docs/cards/manager.md)。

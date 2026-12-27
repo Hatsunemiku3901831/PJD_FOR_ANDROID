@@ -29,13 +29,13 @@ modkit/Tests/device/Probe/Probe.swift	new	S2	试验动态库的字节输入输�
 modkit/Vendor/CArchive/config.h	edit	S1	关闭非苹果平台的 bz2、iconv 和苹果专属定义	是
 modkit/Vendor/CArchive/include/android_lf.h	new	S1	核对安卓 arm64 的文件偏移类型	是
 modkit/Vendor/CArchive/include/localcharset.h	new	S1	让 Linux 解包使用与 Bionic 相同的 UTF-8 文件名	是
-native/runtime/nxnative/dm/android/ext_menu.h	新增	B1	声明游戏页可选的菜单标签和动作	可
+native/runtime/nxnative/dm/android/ext_menu.h	新增	B1、B6	声明游戏页可选的菜单标签和动作，接入行过滤	可
 native/runtime/nxnative/dm/android/front_android.c	插行	B1、B2、B5	分派可选菜单动作，采用应用指定的模块目录和环境，接入触控布局、键盘和输入释放	可
 native/runtime/nxnative/dm/android/build.py	插行	B2	宿主和附带库都按 16 KiB 公共页对齐	可
 native/runtime/nxnative/dm/android/ext_launch.h	新增	B2	应用提供模块目录时跳过外部环境文件	可
 native/runtime/nxnative/dm/android/gfx_vk_present.c	插行	B1、B5	绘制菜单附加行，按外部布局绘制按键，半屏摇杆不画	可
 native/runtime/nxnative/dm/host/hle_hid.c	插行	B5	清理未读的按下沿，调试时记录游戏读取的手柄状态变化	可
-native/runtime/nxnative/dm/android/overlay_layout.h	插行	B1	仅在游戏页空位展示附加行	可
+native/runtime/nxnative/dm/android/overlay_layout.h	插行	B1、B6	仅在游戏页空位展示附加行，藏起不含成绩库的存档操作	可
 native/runtime/nxnative/dm/host/ext_hooks.h	新增	B1	为扩展的可写观察门保留独立类别	可
 native/runtime/nxnative/dm/host/ext_unity.c	新增	B1	有扩展源码清单时编入宿主	可
 native/runtime/nxnative/dm/host/hle.c	插行	B1	识别和分派可写观察门	可

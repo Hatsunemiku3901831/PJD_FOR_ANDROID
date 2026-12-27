@@ -49,6 +49,19 @@
 - 【静】运行层自己接住崩溃，再以 `128+信号` 退出，系统记成“自己退出”。只看系统记录会漏，要配合会话记录。（`R/android-platform.md` 第 4 节）
 - 【实，旧工程】进主菜单时，没有改动也会提交一次存档，可以当作启动成功的信号。
 
+**会话和退出**
+- 【实】Mate X3 的测试会话第一次写存档时中断，退出码为 9，已提交目录逐文件摘要不变，重启可进菜单。演奏中同一进程连续切后台十次，声音和画面的挂起、恢复各成十对，回到演奏栏。后台回收和菜单主动退出均判为正常。声音依据日志，未现场听音。
+- 【实】调试包的 [GameProbeActivity](../../android/app/src/debug/java/dev/pjdfa/game/GameProbeActivity.kt) 只启动和检查测试会话。Mate X3 不允许 `run-as` 发送信号 9。动态接收器只接受有 DUMP 权限的调用者对指定启动时间的测试菜单发送 9 或 19，目标由本应用按 UID、进程名和会话号核对。正式构建不含测试入口。
+- 【实】Mate X3 的信号 11、6 分别记为主动退出 139、134，信号 9 记为 SIGNALED，信号 19 后触摸触发无响应，系统对话框关闭应用后记为 ANR。启动约两秒时强停记为启动失败。
+- 【静】[`GameRun`](../../android/app/src/main/java/dev/pjdfa/game/GameRun.kt) 在装载原生库前写「启动中」，监听父目录移入 `save` 的事件。第一次提交成功后记「菜单」。界面停下时记「后台」，回来时恢复原阶段。启动中不改成后台。主动关闭时在运行层结束进程前记「正常退出」。演奏阶段由后续选曲和开始事件接入。
+- 【实，仅电脑】[`SessionJournal`](../../android/app/src/main/java/dev/pjdfa/game/GameSession.kt) 是唯一写入处。先写 `session.new` 再原子改名为 `session`。一行用制表符隔开状态、进程号、启动时的 Unix 毫秒和模式。正常和不带 MOD 共用内部目录。测试模式把会话、存档、成绩一同切到 `内部/test/`。图标启动只看玩家会话。
+- 【实，仅电脑】[`GameExit`](../../android/app/src/main/java/dev/pjdfa/game/GameExit.kt) 只认进程名和进程号均匹配、本次启动以后的系统记录。前台退出码 134、139 属于崩溃，142 或无响应属于卡死，被杀、低内存和无记录均报异常。后台只有非零主动退出码、崩溃或无响应报异常。读取旧日志须在启动前，只取最后一条 `FATAL`、`[RED] watchdog:` 或 `CRASH sig=`。
+
+**存档**
+- 【静】游戏写到 `save.work`，提交时整个目录与 `save` 交换。只认日志写着 `swapped atomically` 的提交。遇到 `three plain renames` 必须停下。菜单不提供只搬存档的导入、导出操作。
+- 【实，仅电脑】[`SaveArchive`](../../android/app/src/main/java/dev/pjdfa/game/SaveArchive.kt) 只在游戏停止后导入、导出或恢复。ZIP 收 `save/`、成绩库及其 WAL 和回滚日志，排除共享内存、工作目录和测试区。ZIP 注释 `PJD-SAVE-1 records=present` 或 `absent` 表示有库或无库，恢复无库快照时也移走当前库。旧式仅含存档、没写声明的 ZIP 保留本机成绩库。
+- 【实，仅电脑】导入前在 `save-staging` 留本机快照，改名到 `save-restore` 才开始换档。主进程下次启动前先恢复。看到 `save-restore` 就撤回已装项、归还原档，改名为 `save-committed` 后保留整份新档并把换档前的快照放到 `save-backups`。恢复上一份也先留当前快照。
+
 **影片** 【静】VP8、VP9 用 libvpx 软解，占游戏进程的 CPU 和内存；H.264 走系统解码器。运行层还不认 WebM 容器。
 
 **自动演奏**

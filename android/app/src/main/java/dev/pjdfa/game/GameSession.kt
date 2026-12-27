@@ -1,0 +1,89 @@
+package dev.pjdfa.game
+
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+
+internal enum class GameState { STARTING, MENU, PLAYING, BACKGROUND, CLEAN }
+internal enum class GameMode { NORMAL, NO_MODS, TEST }
+
+internal const val SCORES_DB = "records.sqlite3"
+
+internal class SessionFiles(filesDir: File, val mode: GameMode) {
+    val root = if (mode == GameMode.TEST) filesDir.resolve("test") else filesDir
+    val session = root.resolve("session")
+    val save = root.resolve("save")
+    val scores = root.resolve(SCORES_DB)
+    val environment = mapOf("DM_SAVE" to save.path, "PJD_RECORDS" to scores.path)
+}
+
+internal data class GameSession(val state: GameState, val pid: Int, val started: Long, val mode: GameMode)
+
+internal fun readSession(file: File): GameSession? {
+    if (!file.exists()) return null
+    val parts = file.readText().removeSuffix("\n").split('\t')
+    if (parts.size == 4) {
+        val state = GameState.entries.find { it.name.lowercase() == parts[0] }
+        val pid = parts[1].toIntOrNull()
+        val started = parts[2].toLongOrNull()
+        val mode = GameMode.entries.find { it.name.lowercase() == parts[3] }
+        if (state != null && pid != null && pid > 0 && started != null && started > 0 && mode != null) {
+            return GameSession(state, pid, started, mode)
+        }
+    }
+    throw IOException("会话记录损坏。")
+}
+
+// 只有 :game 主线程写。后台仍记住游戏所在阶段，切回来不丢掉“演奏”。
+internal class SessionJournal(private val files: SessionFiles, private val pid: Int, private val started: Long) {
+    private var phase = GameState.STARTING
+    private var stopped = false
+    private var published: GameState? = null
+
+    fun start() {
+        Files.createDirectories(files.root.toPath())
+        publish()
+    }
+
+    fun saveCommitted() {
+        if (phase == GameState.STARTING) menu()
+    }
+
+    fun menu() {
+        phase = GameState.MENU
+        publish()
+    }
+
+    fun playing() {
+        phase = GameState.PLAYING
+        publish()
+    }
+
+    fun background() {
+        stopped = true
+        publish()
+    }
+
+    fun foreground() {
+        stopped = false
+        publish()
+    }
+
+    fun destroy(finishing: Boolean) {
+        if (finishing) {
+            phase = GameState.CLEAN
+            publish()
+        }
+    }
+
+    private fun publish() {
+        val state = if (stopped && phase in listOf(GameState.MENU, GameState.PLAYING)) GameState.BACKGROUND else phase
+        if (state == published) return
+        val next = files.root.resolve("session.new")
+        next.writeText("${state.name.lowercase()}\t$pid\t$started\t${files.mode.name.lowercase()}\n")
+        Files.move(next.toPath(), files.session.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        published = state
+    }
+}

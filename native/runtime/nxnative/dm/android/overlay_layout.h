@@ -329,6 +329,7 @@ int dm_menu_mode_available(void);   // (front_android.c: 0 when the profile pins
 static inline int ov_menu_item(int tab, int row) {
     int item = row == 0 ? OVM_TAB : row == OVM_ROWS - 1 ? OVM_RESUME : row > 0 && row < OVM_ROWS - 1 && tab >= 0 && tab < OVM_TABS ? OVM_TAB_ITEMS[tab][row - 1] : -1;
     if (item < 0 && ext_menu_row(tab, row)) return OVM_EXTRA;
+    if (ext_menu_hidden(item)) return -1;
     if (item == OVM_EXTERNAL_SIZE && !dm_menu_external_size_available()) return -1;
     if (item == OVM_AUDIO && !dm_menu_audio_available()) return -1;
     if (item == OVM_MENU_BTN && !dm_menu_btn_available()) return -1;

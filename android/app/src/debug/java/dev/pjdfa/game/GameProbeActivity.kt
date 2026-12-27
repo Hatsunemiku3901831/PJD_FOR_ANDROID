@@ -1,0 +1,102 @@
+package dev.pjdfa.game
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.os.Bundle
+import android.os.Process
+import android.system.Os
+import android.system.OsConstants
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import kotlin.concurrent.thread
+
+// 只对测试区做启动、返回和诊断，不接受目录、进程号或任意环境变量。
+class GameProbeActivity : Activity() {
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        val files = SessionFiles(filesDir, GameMode.TEST)
+        val id = intent.getLongExtra("id", 0)
+        val operation = intent.getStringExtra("op")
+        thread(name = "test-game-session") {
+            val result = try {
+                runProbe(operation, files)
+            } catch (error: IOException) {
+                "失败，${error.message}"
+            }
+            Files.createDirectories(files.root.toPath())
+            val next = files.root.resolve("probe.new")
+            next.writeText("$id\n$result")
+            Files.move(next.toPath(), files.root.resolve("probe").toPath(), ATOMIC_MOVE)
+            runOnUiThread { finishAndRemoveTask() }
+        }
+    }
+
+    private fun runProbe(operation: String?, files: SessionFiles): String {
+        if (operation == "resume") return resumeTest(files.session)
+        val history = GameHistory(this)
+        if (history.running()) throw IOException("游戏没有退出。")
+        if (operation == "report") return history.lastFailure(GameMode.TEST)?.message ?: "正常"
+        if (operation != "launch" && operation != "write:1") throw IOException("未知操作。")
+        val checked = inspectGame(getExternalFilesDir(null))
+        if (checked is Unavailable) throw IOException(checked.reason)
+        TestSessionSignal.register(applicationContext)
+        val launch = GameActivity.launch(this, checked as Ready, GameMode.TEST)
+        if (operation == "write:1") {
+            launch.getBundleExtra(GameActivity.ENVIRONMENT)!!.putString("DM_TEST_KILL_AT", operation)
+        }
+        startActivity(launch)
+        return "启动测试"
+    }
+
+    private fun resumeTest(file: File): String {
+        val session = readSession(file)
+        val manager = getSystemService(ActivityManager::class.java)!!
+        val running = manager.runningAppProcesses.orEmpty().any {
+            it.pid == session?.pid && it.processName == "$packageName:game"
+        }
+        if (!running || session?.mode != GameMode.TEST) throw IOException("测试进程不在。")
+        val task = manager.appTasks.singleOrNull {
+            it.taskInfo.baseIntent.component?.className == GameActivity::class.java.name
+        } ?: throw IOException("测试任务不在。")
+        task.moveToFront()
+        return "返回测试"
+    }
+}
+
+// 设备不允许 run-as 发 SIGKILL。由同一应用的主进程操作指定启动时间的测试会话，保持游戏前台。
+private object TestSessionSignal : BroadcastReceiver() {
+    private var registered = false
+
+    fun register(app: Context) {
+        if (registered) return
+        val filter = IntentFilter("${app.packageName}.TEST_SESSION_SIGNAL")
+        val flags = if (Build.VERSION.SDK_INT >= 33) Context.RECEIVER_EXPORTED else 0
+        app.registerReceiver(this, filter, "android.permission.DUMP", null, flags)
+        registered = true
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val signal = when (intent.getStringExtra("op")) {
+            "kill" -> OsConstants.SIGKILL
+            "stop" -> OsConstants.SIGSTOP
+            else -> return
+        }
+        val files = SessionFiles(context.filesDir, GameMode.TEST)
+        val session = try { readSession(files.session) } catch (_: IOException) { null } ?: return
+        if (session.mode != GameMode.TEST || session.started != intent.getLongExtra("started", 0)) return
+        if (session.state != GameState.MENU) return
+        val manager = context.getSystemService(ActivityManager::class.java)!!
+        val game = manager.runningAppProcesses.orEmpty().singleOrNull {
+            it.uid == Process.myUid() && it.processName == "${context.packageName}:game" && it.pid == session.pid
+        } ?: return
+        Os.kill(game.pid, signal)
+        resultCode = Activity.RESULT_OK
+    }
+}
