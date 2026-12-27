@@ -16,6 +16,7 @@ private func hashFile(_ path: String) throws -> (bytes: Int, sha256: String) {
     defer { try? file.close() }
     var hash = SHA256(), bytes = 0
     while let chunk = try autoreleasepool(invoking: { try file.read(upToCount: 1024 * 1024) }) {
+        try AndroidWork.check()
         bytes += chunk.count
         hash.update(data: chunk)
     }
@@ -33,7 +34,7 @@ package func fingerprint(_ value: JSON) throws -> String {
 @discardableResult
 package func checkPlain(_ path: String) throws -> Bool {
     var info = stat()
-    guard lstat(path, &info) == 0 else { throw ModKitError("\(path): \(String(cString: strerror(errno)))") }
+    guard lstat(path, &info) == 0 else { throw AndroidWork.fileError(path, errno) }
     let kind = info.st_mode & S_IFMT
     guard kind == S_IFREG || kind == S_IFDIR else {
         throw ModKitError("symlink, junction or special file: \(path)")
@@ -46,6 +47,7 @@ package func inventory(_ root: String) throws -> [String] {
     var files = [String]()
     func walk(_ dir: String, _ prefix: String) throws {
         for name in try FileManager.default.contentsOfDirectory(atPath: dir) {
+            try AndroidWork.check()
             let path = (dir as NSString).appendingPathComponent(name)
             if try checkPlain(path) {
                 try walk(path, prefix + name + "/")

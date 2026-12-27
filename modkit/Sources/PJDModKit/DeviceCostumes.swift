@@ -20,7 +20,7 @@ package func convertCostumes(base: URL, folder: URL, out: URL, ledger: JSON, liv
     let facts = try DeviceFacts(base.appendingPathComponent("files"))
     let glyphs = try DeviceBase(base).inputs.chineseFont().tables[18]!
     let result = try convertCostumes(pack, facts: facts, glyphs: glyphs, out: out, ledger: ledger,
-                                     live: Set(live), taken: taken, others: others)
+                                     live: Set(live), taken: taken, others: others, step: AndroidWork.step)
     try result.part?.save(out.appendingPathComponent("part.json").path)
     return result.answer
 }

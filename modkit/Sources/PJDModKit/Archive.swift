@@ -84,14 +84,18 @@ package func extractArchive(_ file: URL, to root: URL, movies: Bool = false,
         let target = root.appendingPathComponent(relative)
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         let fd = open(target.path, O_WRONLY | O_CREAT | O_EXCL, 0o666)
-        guard fd >= 0 else { throw ModKitError("\(relative): \(String(cString: strerror(errno)))") }
+        guard fd >= 0 else { throw AndroidWork.fileError(relative, errno) }
         let out = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         while true {
             let length = archive_read_data(reader, &block, block.count)
             guard length >= 0 else { throw readError() }
             if length == 0 { break }
             try out.write(contentsOf: block[..<length])
+            let before = written
             written += length
+            if written >> 20 != before >> 20 {
+                try member(Int(archive_filter_bytes(reader, -1)), written)
+            }
         }
         try out.close()
     }

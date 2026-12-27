@@ -105,6 +105,16 @@ python -B tools/gate.py check modkit
 
 【实】上游 248 条用例中，5 条收件箱和 3 条影片编解码依赖苹果系统，1 条探针需要未导入的 Python 工具。电脑逐项核对剩余 [239 条](../tests/modkit-portable.txt)，手机再去掉读仓库源码的 1 条。新增用例[单独计算](../pjd/modkit.py)。`python -B tools/make_codepages.py --check` 可复核内置的 932、936 表。
 
+### 编译内核接口
+
+```powershell
+python -B tools/modkit.py build --library --release
+python -B tools/modkit.py build --library --android --release
+python -B tools/gate.py check kit
+```
+
+【实，仅电脑】动态库 `libPJDKit.so` 和同环境的 `pjdmod` 在同一产物目录。编译时由 [modkit.py](../pjd/modkit.py) 将内核摘要传给 C 目标，链接时只公开[接口页](formats/kernel.md)所列的三个函数。做底也使用这个摘要。省去 `--release` 编译调试版。独立 C 用例由 WSL2 中的 GCC 编译，读表、参数错误、缺文件、取消、回调重入及多次调用均有核对。
+
 ### 从镜像做原版底
 
 先按下文核对 28 份镜像。在 Windows 的项目根目录执行以下命令。WSL2 中的 `/usr/bin/time` 用来记录耗时和峰值内存。

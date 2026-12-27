@@ -18,7 +18,8 @@ package func convertResources(base: URL, folder: URL, out: URL, taken: JSON, cos
     let (config, roots) = try sources(folder)
     let pack = try DevicePackFiles(folder, config: config, roots: roots)
     let facts = try DeviceFacts(base.appendingPathComponent("files"))
-    let (answer, part) = try convertResources(pack, facts: facts, out: out, taken: taken, costumes: costumes)
+    let (answer, part) = try convertResources(pack, facts: facts, out: out, taken: taken, costumes: costumes,
+                                             step: AndroidWork.step)
     try part?.save(out.appendingPathComponent("part.json").path)
     return answer
 }

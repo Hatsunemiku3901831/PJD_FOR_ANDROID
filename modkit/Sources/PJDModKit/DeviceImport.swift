@@ -14,7 +14,11 @@ extension DeviceLibrary {
             let directory = try checkPlain(source.path)
             let size = try deviceSize(source, directory: directory)
             let unit = 1 << 20
-            try require(available >= size * 3, "剩余空间不足：需要 \((3 * size + unit - 1) / unit) MB，可用 \(available / unit) MB")
+            if available < size * 3 {
+                let message = "剩余空间不足：需要 \((3 * size + unit - 1) / unit) MB，可用 \(available / unit) MB"
+                if AndroidWork.active { throw AndroidFailure.space(message) }
+                throw ModKitError(message)
+            }
             let folder: URL
             if directory {
                 folder = source
@@ -23,41 +27,45 @@ extension DeviceLibrary {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
                 try extractArchive(source, to: folder, movies: true) { bytes, count in
                     written = count
-                    progress("解包", bytes ?? size, size, written)
+                    progress("解包", min(bytes ?? size, size), size, written)
                     try require(!cancelled(), "已取消")
                 }
             }
             packages = try deviceFolders(folder, name: name)
             origin = try ["name": .string(name), "bytes": .int(size),
                           "sha256": directory ? .null : .string(digest(source.path))]
-        } catch let error as ModKitError where error.message == "已取消" {
-            throw error
         } catch {
+            if AndroidWork.active && !(error is ModKitError) { throw error }
+            try AndroidWork.propagate(error)
             return ["source": .string(name), "rejected": .string(importReason(error)), "packs": .array([])]
         }
         var facts: DeviceFacts?
+        var batch = try AndroidBatch(self, work: work)
         for folder in packages {
+            try require(!cancelled(), "已取消")
             var pack = DevicePackage(folder: folder)
             do {
                 let songs = try pack.read()
                 let result = try receive(songs, pack: &pack, origin: origin, media: media, imported: imported,
-                                         facts: &facts, written: &written, progress: progress, cancelled: cancelled)
+                                         batch: &batch, facts: &facts, written: &written,
+                                         progress: progress, cancelled: cancelled)
                 reports.append(try pack.report.merging(["result": .string(result)]))
-            } catch let error as ModKitError where error.message == "已取消" {
-                throw error
             } catch {
+                try AndroidWork.propagate(error)
                 reports.append(try pack.report.merging(["result": .string("rejected"), "reason": .string(importReason(error))]))
             }
         }
+        try require(!cancelled(), "已取消")
+        try batch.publish(self)
         return ["source": .string(name), "rejected": .null, "packs": .array(reports)]
     }
 
     private func receive(_ songs: [DeviceTrack], pack: inout DevicePackage, origin: JSON, media: URL,
-                         imported: String, facts: inout DeviceFacts?, written: inout Int,
+                         imported: String, batch: inout AndroidBatch, facts: inout DeviceFacts?, written: inout Int,
                          progress: DeviceProgress, cancelled: () -> Bool) throws -> String {
-        let work = try temporary()
-        defer { try? FileManager.default.removeItem(at: work) }
-        let previous = try ledger(), all = try packages()
+        let work = batch.work.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: false)
+        let previous = batch.ledger, all = batch.packs
         let old = try all.first { try $0["id"].text == pack.id }
         let others = try all.filter { try $0["id"].text != pack.id }
         let request: [JSON] = songs.map { ["id": .string($0.id), "original": .int($0.original)] }
@@ -80,7 +88,7 @@ extension DeviceLibrary {
             }
             if parts.isEmpty {
                 (parts, costumes) = try convertParts(files, resources: songs.isEmpty, pack: &pack, others: others,
-                                                     facts: data, work: work, written: &written,
+                                                     facts: data, batch: batch, work: work, written: &written,
                                                      progress: progress, cancelled: cancelled)
             }
         }
@@ -109,11 +117,13 @@ extension DeviceLibrary {
                 let revision = try entry["revision"].text
                 if let other = revisions[revision] { throw ModKitError("\(song.id) 与 \(other) 的谱面完全重复") }
                 progress("试合并", index, songs.count, written)
+                try require(!cancelled(), "已取消")
                 try trial([entry], work: work, sources: [song.id:work], written: &written)
                 revisions[revision] = "\(song.id)/pv-\(song.original)"
                 sources[song.id] = work
                 pack.rows.append(entry)
             } catch {
+                try AndroidWork.propagate(error)
                 pack.rows.append(try row.merging(["status": .string("rejected"), "reason": .string(importReason(error))]))
             }
         }
@@ -132,7 +142,9 @@ extension DeviceLibrary {
         }
         if !sources.isEmpty {
             progress("试合并", songs.count, songs.count, written)
-            try trial(enabledSongs(others) + pack.rows, work: work, sources: sources, written: &written)
+            try require(!cancelled(), "已取消")
+            let prepared = batch.sources.merging(sources) { _, new in new }
+            try trial(enabledSongs(others) + pack.rows, work: work, sources: prepared, written: &written)
         }
         try require(!cancelled(), "已取消")
         let accepted = try pack.rows.filter { try $0["status"].text == "ok" }
@@ -141,12 +153,7 @@ extension DeviceLibrary {
         var doc = try pack.report.merging(["format": .string("pjdios-device-pack/1"), "source": origin,
                                            "kit": base.doc["kit"], "imported": .string(imported)])
         if !parts.isEmpty { doc = try doc.merging(["parts": .object(parts)]) }
-        try edit { update in
-            try store(doc, replacing: old, ledger: ledger, costumes: costumes, work: work, update: &update)
-            for name in ["ledger.json", "mods.json", "Packs/" + pack.id + "/pack.json"] {
-                written += try deviceSize(root.appendingPathComponent(name), directory: false)
-            }
-        }
+        try batch.stage(doc, old: old, ledger: ledger, costumes: costumes, work: work, sources: sources)
         let count = pack.rows.count + pack.costumes.count + pack.items.count + pack.resources.count
             + pack.scenes.reduce(0) { $0 + $1.1 }
         progress("入库", count, count, written)
@@ -156,7 +163,7 @@ extension DeviceLibrary {
             let sceneFacts = try SceneFacts(base.files, facts)
             var taken = [JSON]()
             for other in others where other.get("parts")?.get("scenes") != nil {
-                let path = try root.appendingPathComponent("ready/scenes/\(other["id"].text)/part.json")
+                let path = try batch.part("scenes", id: other["id"].text)
                 taken.append(try JSON.read(path.path)["numbers"])
             }
             let out = work.appendingPathComponent("scenes")
@@ -207,13 +214,13 @@ extension DeviceLibrary {
     }
 
     private func convertParts(_ files: DevicePackFiles, resources: Bool, pack: inout DevicePackage, others: [JSON],
-                              facts: DeviceFacts, work: URL, written: inout Int,
+                              facts: DeviceFacts, batch: AndroidBatch, work: URL, written: inout Int,
                               progress: DeviceProgress, cancelled: () -> Bool) throws -> ([(String, JSON)], JSON?) {
         var items = [JSON](), sets = [JSON](), textures = [JSON](), owners = [(String, JSON)]()
         for other in others {
             let id = try other["id"].text
             for key in ["costumes", "resources"] where other.get("parts")?.get(key) != nil {
-                let part = try JSON.read(root.appendingPathComponent("ready/\(key)/\(id)/part.json").path)
+                let part = try JSON.read(batch.part(key, id: id).path)
                 let numbers = try part["numbers"]
                 textures.append(try numbers["textures"])
                 if key == "costumes" {
@@ -241,7 +248,7 @@ extension DeviceLibrary {
         }
         if files.costumes {
             let path = root.appendingPathComponent("costumes.json")
-            let ledger = try exists(path) ? JSON.read(path.path) : .null
+            let ledger = try batch.costumes ?? (exists(path) ? JSON.read(path.path) : .null)
             let live = try Set(others.map { try $0["id"].text })
             let taken: JSON = ["items": .array(items), "sets": .array(sets), "textures": .array(textures)]
             let out = work.appendingPathComponent("costumes")
@@ -323,7 +330,7 @@ func importReason(_ error: Error) -> String {
     (error as? ModKitError)?.message ?? error.localizedDescription
 }
 
-private func deviceSize(_ url: URL, directory: Bool) throws -> Int {
+func deviceSize(_ url: URL, directory: Bool) throws -> Int {
     let files = directory ? try inventory(url.path).map { url.appendingPathComponent($0) } : [url]
     return try files.reduce(0) { try $0 + $1.resourceValues(forKeys: [.fileSizeKey]).fileSize! }
 }

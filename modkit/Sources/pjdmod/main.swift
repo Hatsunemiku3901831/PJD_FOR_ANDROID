@@ -3,11 +3,14 @@ import Android
 #endif
 import Foundation
 import PJDModKit
+import PJDKit
+import PJDFCases
 import zlib
 
 typealias Operation = (JSON) throws -> JSON
 
 let primitives: [String: Operation] = [
+    "device-check": deviceCheck,
     "version": { _ in ["tables": .string(tablesDigest), "zlib": .string(String(cString: zlibVersion()))] },
     "json-canonical": { request in
         try JSON.read(request["in"].text).save(request["out"].text)
@@ -33,14 +36,19 @@ let primitives: [String: Operation] = [
 
 let operations = Dictionary(uniqueKeysWithValues:
     [primitives, catalogCommands, chartCommands, mediaCommands, artCommands, songCommands, mergeCommands, presetCommands,
-     deviceCommands, libraryCommands, overlayCommands, resourceCommands, costumeCommands].flatMap { $0 })
+     androidOperations].flatMap { $0 })
 
 do {
     let name = CommandLine.arguments.dropFirst().first ?? ""
-    guard let operation = operations[name] else { throw ModKitError("unknown operation \(name)") }
-    let input = FileHandle.standardInput.readDataToEndOfFile()
-    let request: JSON = input.isEmpty ? [:] : try JSON.parse(input, name: "stdin")
-    try FileHandle.standardOutput.write(operation(request).canonical())
+    if name == "call" {
+        let operation = CommandLine.arguments.dropFirst(2).first ?? ""
+        FileHandle.standardOutput.write(androidResponse(operation, FileHandle.standardInput.readDataToEndOfFile()))
+    } else {
+        guard let operation = operations[name] else { throw ModKitError("unknown operation \(name)") }
+        let input = FileHandle.standardInput.readDataToEndOfFile()
+        let request: JSON = input.isEmpty ? [:] : try JSON.parse(input, name: "stdin")
+        try FileHandle.standardOutput.write(operation(request).canonical())
+    }
 } catch {
     let message = (error as? ModKitError)?.message ?? error.localizedDescription
     FileHandle.standardError.write(Data((message + "\n").utf8))
@@ -50,9 +58,5 @@ do {
 extension JSON {
     var input: Data {
         get throws { try Data(contentsOf: URL(fileURLWithPath: self["in"].text)) }
-    }
-
-    var output: URL {
-        get throws { try URL(fileURLWithPath: self["out"].text) }
     }
 }

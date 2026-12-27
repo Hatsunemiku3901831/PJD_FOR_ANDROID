@@ -12,6 +12,12 @@ public struct DeviceLibrary {
 extension DeviceLibrary {
     public init(mods: URL, base: URL) throws {
         let tables = try DeviceBase(base)
+        #if DEBUG
+        if let fixture = try androidWorkFixture(tables) {
+            self.init(root: mods, base: tables, catalog: fixture)
+            return
+        }
+        #endif
         try self.init(root: mods, base: tables, catalog: DeviceCatalog(tables))
     }
 
@@ -100,9 +106,12 @@ extension DeviceLibrary {
         try edit { update in
             var keep = mounted, next = names.compactMap(Int.init).max() ?? 0
             var current: JSON = [:]
+            let total = selected.choices.filter { !$0.isEmpty }.count
+            var done = 0, written = 0
             for (index, key) in ["songs", "scenes", "costumes", "resources"].enumerated() {
                 let choices = selected.choices[index]
                 if choices.isEmpty { continue }
+                try AndroidWork.step("应用", done, total, written)
                 let selection = try fingerprint(.array(choices))
                 let record: JSON
                 if let old = previous[index], try old.get("selection")?.text == selection {
@@ -129,13 +138,16 @@ extension DeviceLibrary {
                         let compose = key == "costumes" ? costumeLayer : resourceLayer
                         hash = try compose(folders, output, catalog.manifest)
                     }
+                    if AndroidWork.active { written += try deviceSize(output, directory: true) }
                     try update.move(output, to: "Layers/\(next)")
                     record = ["layer": .string(String(next)), "manifest": .string(hash),
                               "selection": .string(selection)]
                 }
                 current = try key == "songs" ? record : current.merging(.object([(key, record)]))
                 keep.append(try record["layer"].text)
+                done += 1
             }
+            try AndroidWork.step("应用", done, total, written)
             if current.truth { try update.save(current, as: "current") } else { try update.remove("current") }
             for name in names where !keep.contains(name) { try update.remove("Layers/" + name) }
             try update.remove("boot-error.txt")
@@ -273,6 +285,7 @@ extension DeviceLibrary {
     }
 
     func edit(_ body: (inout DeviceUpdate) throws -> Void) throws {
+        try AndroidWork.check()
         var update = try DeviceUpdate(root: root, work: temporary())
         defer { try? FileManager.default.removeItem(at: update.work) }
         do {
@@ -365,7 +378,7 @@ struct DeviceUpdate {
 
     private func replace(_ source: URL, _ target: URL) throws {
         if rename(source.path, target.path) != 0 {
-            throw ModKitError("\(target.path): \(String(cString: strerror(errno)))")
+            throw AndroidWork.fileError(target.path, errno)
         }
     }
 }

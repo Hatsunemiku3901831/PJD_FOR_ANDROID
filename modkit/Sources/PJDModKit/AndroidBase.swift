@@ -2,6 +2,7 @@ import Foundation
 
 /// 只选实装的镜像。键与本机路径、输入顺序、制作时间无关。
 package func buildAndroidBase(images: URL, profile: URL, selected: [String], kit: String, out: URL) throws -> JSON {
+    try AndroidWork.step("做底", 0, 1, 0)
     let mounts = try AndroidImages(images, manifest: profile.appendingPathComponent("images.tsv"), selected: selected)
     let key = try fingerprint(["images": .string(mounts.digest), "kit": .string(kit)])
     let result: JSON = ["key": .string(key)]
@@ -23,6 +24,7 @@ package func buildAndroidBase(images: URL, profile: URL, selected: [String], kit
     defer { try? manager.removeItem(at: staged) }
     try writeBase(staged, mounts, rules, profile, kit)
     _ = try DeviceBase(staged)
+    if AndroidWork.active { try AndroidWork.step("做底", 1, 1, deviceSize(staged, directory: true)) }
     try manager.moveItem(at: staged, to: destination)
     return result
 }

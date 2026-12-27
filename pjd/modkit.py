@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 from xml.etree import ElementTree
 
+from pjd import manifest
 from pjd.elf import check_elf
 from pjd.toolchain import TOOLS, wsl_command
 
@@ -25,6 +26,11 @@ EXTRA = {
     "AndroidRomImageTests/directoriesAndRanges", "AndroidRomImageTests/corruptIndexNamesFile",
     "AndroidRomImageTests/selectedManifest", "DeviceBaseTests/japaneseParent",
     "AndroidFactsTests/officialNumbersAndInstalledScenes", "AndroidFactsTests/readsOnlyTheDirectory",
+    "AndroidKitTests/canonicalResponses", "AndroidKitTests/callbackLifetime",
+    "AndroidKitTests/archiveCancellation", "AndroidKitTests/stagedImport",
+    "AndroidKitTests/cancelBeforePublish", "AndroidKitTests/chunkCancellation",
+    "AndroidKitTests/fixtureBoundaries", "AndroidKitTests/cancelApply",
+    "AndroidWorkFixtureTests/exportsWorkFixture",
 }
 
 
@@ -49,10 +55,29 @@ def check_portable(path, *, android):
     print(f"上游逐项通过 {required}/248 条，另外通过 {len(EXTRA)} 条")
 
 
+def kernel_digest(cfg):
+    """只收内核源码和会改变底的版本事实。镜像由 Swift 按实际选择的清单行另算。"""
+    root = cfg.root / "modkit"
+    files = [root / "Package.swift", cfg.profile / "game.tsv", cfg.profile / "modkit.json"]
+    for sub in ("Sources", "Vendor", "include"):
+        files.extend(p for p in (root / sub).rglob("*") if p.is_file())
+    sha = hashlib.sha256()
+    for path in sorted(files, key=lambda p: p.relative_to(cfg.root).as_posix()):
+        sha.update(path.relative_to(cfg.root).as_posix().encode() + b"\0")
+        sha.update(bytes.fromhex(manifest.digest(path)))
+    return sha.hexdigest()
+
+
 def build(cfg, android, release, product="pjdmod"):
     target = "android" if android else "linux"
     mode = "release" if release else "debug"
     options = ("--product", product, "--configuration", mode)
+    if product == "PJDKit":
+        version = kernel_digest(cfg)
+        exports = cfg.root / "modkit/include/pjd_kit.map"
+        script = subprocess.check_output(wsl_command(cfg.tools, "wslpath", "-a", exports.as_posix()),
+                                         timeout=10, encoding="utf-8").strip()
+        options += ("-Xcc", f"-DPJD_KIT_VERSION={version}", "-Xlinker", f"--version-script={script}")
     swift(cfg, "build", *options, android=android)
     folder = swift(cfg, "build", *options, "--show-bin-path", android=android, capture=True)
     binary = "pjdmod" if product == "pjdmod" else f"lib{product}.so"
@@ -65,7 +90,7 @@ def build(cfg, android, release, product="pjdmod"):
     return out
 
 
-def swift(cfg, action, *args, android=False, capture=False):
+def swift(cfg, action, *args, android=False, capture=False, fixture=None):
     # 每份副本独占一套 Linux 文件系统中的构建缓存。路径作为独立参数传入。
     workspace = hashlib.sha256(str(cfg.root).encode()).hexdigest()[:16]
     ndk = cfg.tools["ndkSwift"]
@@ -77,7 +102,8 @@ def swift(cfg, action, *args, android=False, capture=False):
         scratch="$HOME/.cache/pjdfa/$3"
         action=$4
         cxx=$5
-        shift 5
+        if [ -n "$6" ]; then export PJD_WORK_FIXTURE_OUT="$6"; fi
+        shift 6
         if [ -n "$cxx" ]; then
             mkdir -p "$scratch/link"
             cp "$cxx/libc++.a" "$scratch/link/libc++.so"
@@ -90,9 +116,12 @@ def swift(cfg, action, *args, android=False, capture=False):
     # 真实镜像门编译优化版，电脑单测编译调试版。分开目录，两个门可同时工作。
     linux = "/linux-release" if "release" in args else "/linux"
     name = workspace + ("/android-tests" if tests else "/android" if android else linux)
+    if "PJDKit" in args:
+        name += "-kit" + ("-release" if android and "release" in args else "")
     sdk = ("--swift-sdk", ANDROID, "-Xlinker", "-z", "-Xlinker", "common-page-size=16384") if android else ()
     command = wsl_command(cfg.tools, "sh", "-c", script, "swift", cfg.executable("swift").parent,
-                          ndk.parent.parent, name, action, cxx if android and not tests else "", *sdk, *args)
+                          ndk.parent.parent, name, action, cxx if android and not tests else "", fixture or "",
+                          *sdk, *args)
     result = subprocess.run(command, cwd=cfg.root, check=True, timeout=290,
                             stdout=subprocess.PIPE if capture else None)
     if capture:

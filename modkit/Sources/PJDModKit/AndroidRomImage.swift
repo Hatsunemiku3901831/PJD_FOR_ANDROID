@@ -77,6 +77,7 @@ private struct ImageFile {
 
     func read(_ offset: Int, _ count: Int) throws -> Data {
         if count == 0 { return Data() }
+        try AndroidWork.check()
         let bytes: Data
         do {
             try handle.seek(toOffset: UInt64(offset))

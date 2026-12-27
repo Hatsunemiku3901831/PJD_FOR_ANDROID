@@ -30,6 +30,7 @@ python -B tools/gate.py check index delta diff py doctor
 | `modkit` | 在 WSL2 编译并运行内核用例，逐项核对上游 239 条和新增用例，见[安装说明](docs/SETUP.md) |
 | `modkit-phone` | 交叉编译并在已授权测试机运行上游 238 条和新增用例，核验 1 GiB 文件摘要 |
 | `base` | 用四组真实镜像分别做两次原版底，核对资源数、号池、挂载表和精灵登记表 |
+| `kit` | 编译两端内核动态库，核对[三个导出函数](docs/formats/kernel.md)，用独立 C 程序对照命令行应答 |
 | `native-build` | 用运行层 NDK 编译宿主库和独立的 arm64 测试程序 |
 | `native` | 自动先跑一次 `native-build`，成功才在已授权的 Mate X3 上执行，结束后清理临时文件 |
 

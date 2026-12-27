@@ -1,0 +1,65 @@
+# 内核调用接口
+
+【静】[公开头文件](../../modkit/include/pjd_kit.h)只在调用方和内核之间传 UTF-8、整数、回调和上下文指针。动态库名为 `libPJDKit.so`。游戏进程不调用内核。
+
+## 1. 调用和所有权
+
+| 函数 | 约定 |
+| --- | --- |
+| `pjd_call(operation, json, progress, cancelled, context)` | 同步调用，前两项是以零字节结尾的 UTF-8 操作名和请求对象。后面三项均可传空指针。返回以零字节结尾的 UTF-8 JSON |
+| `pjd_free(response)` | 调用方读完每一份应答后释放一次。可以先发起下一次调用再释放上一份 |
+| `pjd_kit_version()` | 返回构建时的内核 SHA-256，小写十六进制。字符串随库有效，调用方不释放。做[原版底](dmromfs1.md)时传给 `kit` |
+
+- `progress(context, stage, done, total, written)` 的阶段名只在回调内有效。后三项是有符号 64 位数，表示当前进度、阶段总量和累计写入字节。解包进度按压缩包字节，处理各项时按件数。两次通知至少相隔 100 毫秒。短操作可能没有进度通知，结束以应答为准。
+- `cancelled(context)` 返回有符号 32 位整数，非零请求取消。两个回调都在发起操作的线程同步执行。回调里再次调用返回 `busy`。函数返回之后内核不再访问回调和上下文。
+- 【实，仅电脑】`pjdmod call <操作>` 从标准输入读同一请求，输出同一应答。原来的 `pjdmod <操作>` 保留命令行的成功结果和退出码。两者都经[共用操作表](../../modkit/Sources/pjdmod/AndroidKit.swift)分派。原跨端试验用的 `device-check` 只在原命令行里。
+
+## 2. 应答
+
+成功只有 `{"ok":结果}`。下表“空对象”是 `{}`。失败只有 `{"error":{"code":"invalid","message":"不支持这项操作"}}` 这一种结构。界面用中文 `message`，分支用 `code`。接口不打印错误，不退出进程。
+
+| code | 含义 |
+| --- | --- |
+| `invalid` | 未知操作、请求字段类型不对、文件格式或规则不符 |
+| `io` | 文件打不开、读写失败 |
+| `space` | 空间预估不足或写入时空间用尽 |
+| `cancelled` | 调用方取消，暂存清掉，保留原库 |
+| `busy` | 在同一线程的回调里重入 |
+
+所有操作的请求和路径错误都按上表处理，检查到取消时返回 `cancelled`。有写入的操作可能返回 `space`。包内容被拒收的理由还会出现在成功应答内，不能把 `ok` 当成每一项都已导入。
+
+## 3. 库
+
+【静】本节每个请求都带两个路径字符串。`base` 指向含 `base.json` 的底目录，`mods` 指向设备内的库目录。路径由宿主提供，目录的组成见[规格](../SPEC.md)。表内列的是其他必填字段。
+
+| 操作 | 另传什么 | 成功结果 |
+| --- | --- | --- |
+| `device-list` | 无 | `packs` 按当前次序列出包，含 `id` 和 `enabled`。`pending` 表示有变更待应用。`pv` 是歌曲身份到背景状态的表，`bootError` 是启动错误文字或 null |
+| `device-import` | `source` 文件夹或包路径，`available` 可用字节数，`media` 媒体目录，`imported` 导入时间字符串 | `source` 是来源名，整份拒收时 `rejected` 为原因，其余为 null。`packs` 逐包列出 `result` 及各项报告 |
+| `device-enable` | `id` 包身份 | 空对象 |
+| `device-disable` | `id` 包身份 | 空对象 |
+| `device-delete` | `id` 包身份 | 空对象 |
+| `device-order` | `order` 包身份字符串数组 | 空对象 |
+| `device-apply` | `mounted` 当前挂载的层标识字符串数组，无挂载时传空数组 | 空对象 |
+
+一次导入可以有多个包。结果 `imported` 为新收，`updated` 为更新，`rejected` 的原因在 `reason` 里。每首歌再看 `songs` 中的 `status`。同一来源的结果先暂存，最后一道取消检查通过后一起入库。
+
+## 4. 文件和合表
+
+【静】以下操作供做底、格式对照和设备合表。路径均为字符串，`out` 表示输出路径。数组和对象沿用内核产出的内容，不转换成另一套键名。
+
+| 操作 | 请求 | 成功结果 |
+| --- | --- | --- |
+| `device-inspect` | `files` 文件路径数组 | `files` 同次序列出每份的 `kind`、表行或归档成员和校验记录 |
+| `device-chart` | `source` 谱面路径，`movie` 是否影片，`out` 输出文件 | 空对象 |
+| `device-base` | `images` 镜像目录，`profile` 版本目录，`selected` DLC 编号字符串数组，`kit` 内核版本，`out` 根目录 | `key` 成品子目录名 |
+| `device-allocate` | `base`、`ledger` 已发号数组，`songs` 含 `id`、`original` 的歌曲数组 | `songs` 含分配的 `slot`，`ledger` 返回新账本 |
+| `device-convert` | `pending` 待转制条目，`songs` 已发号条目，`scratch`、`media`、`movies` 目录 | `choices`、`bindings`、`labels`，交给合并 |
+| `device-compose` | `base`、`scratch`、`out` 和上行三个结果字段 | `sha256` 合并结果摘要 |
+| `device-movie` | `source`、`out` 影片文件 | `codec`、`width`、`height`、`frames`、`milliseconds` |
+| `device-costumes` | `base`、`folder` 包目录、`out`、`ledger` 账本、`live` 身份数组、`taken` 占号、`others` 归属 | `costumes`、`items`、`ledger` |
+| `device-resources` | `base`、`folder`、`out`、`taken`、`costumes` 是否含衣装 | `resources`、`notes`、`skipped`，跳过项含 `reason` 和 `paths` |
+| `device-costume-layer` | `parts` 部件目录数组，`mod` 含清单的目录，`out` | `sha256` 层摘要 |
+| `device-resource-layer` | 同上 | `sha256` 层摘要 |
+
+【实，仅电脑】`python -B tools/gate.py check kit` 构建 Linux 和安卓优化库，核对导出符号和版本，编译[独立 C 调用方](../../tests/kit/call.c)，用自制表对照命令行应答。工作进程、手机导入与进程被杀后的行为另验。

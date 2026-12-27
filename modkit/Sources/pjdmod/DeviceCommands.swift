@@ -1,11 +1,15 @@
 import Foundation
-import PJDFCases
 import PJDModKit
 
 let deviceCommands: [String: Operation] = [
-    "device-check": deviceCheck,
     "device-inspect": { request in
-        try ["files": .array(request["files"].strings.map { try inspectFormat(URL(fileURLWithPath: $0)) })]
+        let files = try request["files"].strings
+        try AndroidWork.step("检查", 0, files.count, 0)
+        return try ["files": .array(files.enumerated().map { index, path in
+            let result = try inspectFormat(URL(fileURLWithPath: path))
+            try AndroidWork.step("检查", index + 1, files.count, 0)
+            return result
+        })]
     },
     "device-chart": { request in
         try backgroundChart(Data(contentsOf: request.url("source")), movie: request["movie"].boolean)

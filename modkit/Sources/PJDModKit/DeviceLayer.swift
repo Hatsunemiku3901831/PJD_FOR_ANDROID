@@ -29,6 +29,7 @@ extension DeviceCatalog {
 
     func compose(_ root: URL, out: URL, choices: [JSON], bindings: JSON, labels: [String:String],
                  sources: [String:URL] = [:]) throws -> String {
+        try AndroidWork.check()
         let layer = try DeviceLayer(out, base: manifest, files: product.doc["files"])
         var merged = product
         let sorted = try choices.sorted { try $0["slot"].integer < $1["slot"].integer }
@@ -38,8 +39,10 @@ extension DeviceCatalog {
         if sorted.isEmpty {
             plan = FontPlan(raw: nil, cells: [], extra: [])
         } else {
+            try AndroidWork.check()
             let patch = try inputs.mergedTables(merged, additions, wide: true)
             try layer.write(patch, media: additions.media, romfs: romfs)
+            try AndroidWork.check()
             plan = try font.plan(out, catalog: merged.songs)
             try layer.localize(self, product: merged, choices: sorted, font: plan)
             _ = try checkExtension(out.appendingPathComponent("romfs"), slots: additions.identities.map(\.slot), wide: true, fromJP: true, stills: additions.stills)
