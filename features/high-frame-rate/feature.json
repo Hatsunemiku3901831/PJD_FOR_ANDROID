@@ -1,0 +1,51 @@
+{
+  "id": "high-frame-rate",
+  "name": "High Frame Rate",
+  "kind": "function",
+  "version": "1.4.7",
+  "target": {
+    "title": "0100F3100DA46000",
+    "versions": ["1.0.8", "1.0.9"]
+  },
+  "provides": {
+    "High Frame Rate": "1.4.7"
+  },
+  "replaces": [
+    "High Frame Rate",
+    "HighFrameRate",
+    "HighFrameRateMod"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "params": {
+    "vsync": [
+      true
+    ],
+    "framerate": [
+      60,
+      120
+    ]
+  },
+  "sources": {},
+  "gates": [],
+  "env": {
+    "DM_PRESENT_LINK": {
+      "param": "framerate",
+      "values": {
+        "60": 1,
+        "120": 2
+      }
+    },
+    "DM_PRESENT_HZ": {
+      "param": "framerate",
+      "values": {
+        "60": 60,
+        "120": 120
+      }
+    },
+    "DM_PRESENT_INTERVAL": "display",
+    "DM_PRESENT_FIFO": 1,
+    "DM_FPS_TARGET": 0,
+    "DM_FRAMEGEN": 0
+  }
+}

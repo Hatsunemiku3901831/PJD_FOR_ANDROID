@@ -1,0 +1,28 @@
+{
+  "id": "chart-unlock",
+  "name": "ExPatch",
+  "kind": "function",
+  "version": "2.2",
+  "target": {
+    "title": "0100F3100DA46000",
+    "versions": ["1.0.8", "1.0.9"]
+  },
+  "provides": {},
+  "replaces": [
+    "ExPatch"
+  ],
+  "requires": [
+    "song-limit"
+  ],
+  "conflicts": [],
+  "params": {},
+  "sources": {},
+  "gates": [
+    4114
+  ],
+  "env": {},
+  "order": 3,
+  "rules": {
+    "chartAccess": "jp108-expatch-2.2-all-volatile-v1"
+  }
+}

@@ -5,8 +5,8 @@
 | 来源 | 用在哪里 | 许可 | 状态 |
 | --- | --- | --- | --- |
 | [NX2Android](https://github.com/shirai91/nx2android) `edb8b502185bb4a67af652296adb93d1d669654f` | `native/runtime` | [MIT](native/runtime/nxnative/LICENSE)，另见[随附组件](native/runtime/nxnative/dm/third_party/README.md)、[libadrenotools](native/runtime/nxnative/dm/third_party/libadrenotools/LICENSE)、[linkernsbypass](native/runtime/nxnative/dm/third_party/libadrenotools/lib/linkernsbypass/LICENSE)、[SGSR](native/runtime/nxnative/dm/android/shaders/sgsr1.LICENSE) | 【实】A1 已导入 |
-| [PJDIOS](https://github.com/Hatsunemiku3901831/PJDIOS-C2Research) `ba4bea40bd6b` | `modkit`、`features`、`profiles`、`native/eden`、`native/devmods` | MIT，© 2026 PJDIOS contributors | A1 导入 |
-| libarchive、liblzma、stb_vorbis、TOMLDecoder | `modkit/Vendor`，随 PJDIOS 一起来 | 见它带的 `THIRD-PARTY.md` | A1 导入 |
+| [PJDIOS](https://github.com/Hatsunemiku3901831/PJDIOS-C2Research) `ba4bea40bd6b255aa9754108d58f9a48461c6633` | `modkit`、`features`、`profiles`、`native/eden`、`native/devmods` | MIT，© 2026 PJDIOS contributors，全文见下 | 【实】A1 已导入 |
+| libarchive、liblzma、stb_vorbis、TOMLDecoder、DSC 参数表 | 随 PJDIOS 导入 `modkit` | [来源、版本和许可](modkit/THIRD-PARTY.md) | 【实】A1 已导入 |
 
 ## 只参考、不搬代码
 

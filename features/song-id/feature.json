@@ -1,0 +1,34 @@
+{
+  "id": "song-id",
+  "name": "SongIDPatch",
+  "kind": "function",
+  "version": "1.0",
+  "target": {
+    "title": "0100F3100DA46000",
+    "versions": ["1.0.8", "1.0.9"]
+  },
+  "provides": {
+    "SongIDPatch": "1.0"
+  },
+  "replaces": [
+    "SongIDPatch"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "params": {},
+  "sources": {},
+  "gates": [],
+  "env": {},
+  "options": {
+    "maxSourcePV": 2147483647
+  },
+  "reservedSlots": [
+    67,
+    68,
+    207,
+    700,
+    701,
+    861,
+    999
+  ]
+}

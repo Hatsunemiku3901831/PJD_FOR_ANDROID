@@ -1,0 +1,22 @@
+{
+  "id": "touch-pad",
+  "name": "Touch pad",
+  "kind": "host",
+  "version": "1",
+  "target": {
+    "title": "0100F3100DA46000",
+    "versions": ["1.0.8", "1.0.9"]
+  },
+  "provides": {},
+  "replaces": [],
+  "requires": [],
+  "conflicts": [],
+  "params": {},
+  "sources": {
+    "native/PJDPad.h": "dm/ios/Sources/PJDPad.h",
+    "native/PJDPadEditor.h": "dm/ios/Sources/PJDPadEditor.h",
+    "native/PJDPadHost.h": "dm/ios/Sources/PJDPadHost.h"
+  },
+  "gates": [],
+  "env": {}
+}
