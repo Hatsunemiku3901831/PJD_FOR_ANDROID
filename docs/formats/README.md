@@ -12,6 +12,7 @@
 | [贴图和图集](texture.md) | 图集成员、TXP、BC3、小图格 |
 | [FArc 归档](farc.md) | 三种归档的目录和压缩 |
 | [DMROMFS1](dmromfs1.md) | 单文件镜像 |
+| [模块改写配方](recipe.md) | 三类记录、来源偏移和完整性核对 |
 
 表里“补单页”的意思是还没有单页，做那张卡时要补一页，并从上面这张表链接。
 
@@ -172,5 +173,5 @@
 | --- | --- | --- |
 | `DMROMFS1` 镜像 28 份，清单 `images.tsv` | A3、B3，[单页](dmromfs1.md) | 本体一份，DLC 27 份 |
 | NSP、XCI、NCA、CNMT、RomFS、ExeFS | E1，补单页 | 不能按文件名判断齐不齐。日志和界面不许出现密钥 |
-| 代码改写配方 | S3、E3，补单页 | 不含原游戏指令，见[规格](../SPEC.md)第 5 节。只产出改写后的模块、`fixups`、`gates`，不带 `cuts`、`obs`、`sites` |
+| [代码改写配方](recipe.md) | S3、E3 | 不含原游戏指令，见[规格](../SPEC.md)第 5 节。只产出改写后的模块、`fixups`、`gates`，不带 `cuts`、`obs`、`sites` |
 | 着色器任务表、`shaders.dmsv` | B2、E4 | NX2Android 的工具生成，见它的 `nxnative/dm/android/tools/dmsv.py` |

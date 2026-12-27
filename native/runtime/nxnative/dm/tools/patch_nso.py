@@ -70,11 +70,16 @@ else:
 #     FPSLocker config, porter/fpslocker.py); an overlap with a registered cut fails that cut's original-bytes assert
 PATCH_FILES = [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sdk_patches.py')] + sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../games/*/patches.py')))
 EXTRA_PATCH_FILES = [p for p in os.environ.get('DM_PATCHES_EXTRA', '').split(os.pathsep) if p]
+trace = None
+if os.environ.get('EXT_RECIPE'):
+    from ext_recipe import Origins
+    trace = Origins(os.environ['EXT_RECIPE'], d[0x40:0x50].hex())
 def load_patches():
     tables, where = {'CUTS': {}, 'OBS': {}, 'FRAME_STEP': {}}, {}
     for n, path in enumerate(PATCH_FILES + EXTRA_PATCH_FILES):
         spec = importlib.util.spec_from_file_location(f'patches_{n}', path); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
         extra = path in EXTRA_PATCH_FILES
+        if trace: trace.register(m, path)
         assert not extra or not getattr(m, 'OBS', None) and not getattr(m, 'FRAME_STEP', None), f'{path}: DM_PATCHES_EXTRA files hold CUTS only'
         for kind, table in tables.items():
             for bid, v in getattr(m, kind, {}).items():
@@ -93,6 +98,7 @@ cuts = list(PATCHES['CUTS'].get(BUILD_ID, []))
 for off, ob, nb, why in cuts:
     ob, nb = bytes.fromhex(ob), bytes.fromhex(nb)
     assert len(ob) == len(nb) and IMG[off:off + len(ob)] == ob, f'cut original bytes mismatch {off:#x}: {bytes(IMG[off:off + len(ob)]).hex()}'
+    if trace: trace.cut(off, len(nb), why)
     IMG[off:off + len(nb)] = nb
 # Key page indices are fixed; the key page content is written by the loader as "actual key number × 8".
 KEYS = {'K18': 508, 'KTLS': 509, 'KTLR': 510, 'KGATE': 511}
@@ -103,6 +109,7 @@ patch = bytearray(); fix = []; gates = []; stats = {}
 def stat(k): stats[k] = stats.get(k, 0) + 1
 def here(): return PATCH_OFF + len(patch)
 def emit(w, kind=None):
+    if trace: trace.emitted += 4
     if kind: fix.append((len(patch), kind))
     patch.extend(struct.pack('<I', w & 0xFFFFFFFF))
 
@@ -171,6 +178,7 @@ def site_plain(ins):
     assert dlt == 0 or dlt >= -96, f'sp delta {dlt} at {ins.address:x}'
     start = here()
     emit(STP(S, T, 31, save)); emit_tp(T); emit_slot_addr(T, S, 'K18'); emit(LDRX(S, T))
+    if trace: trace.relocate(here(), ins.address)
     emit(subst(ins, S))
     emit(STRX(S, T))                 # Always write back: capstone can miss reporting a write (the adds w18 instance)
     emit(LDP(S, T, 31, save - dlt)); emit(B(here(), ins.address + 4))
@@ -183,6 +191,7 @@ def site_sp(ins):
     start = here()
     emit(STP(S, T, 31, -16)); emit_tp(T); emit_slot_addr(T, S, 'K18'); emit(LDRX(S, T))
     emit(ADDI(T, 31, 0))             # mov T, sp (in add immediate, 31 is sp)
+    if trace: trace.relocate(here(), ins.address)
     emit(subst(ins, S))
     emit(LDP(S, T, T, -16)); emit(B(here(), ins.address + 4))
     return start
@@ -194,6 +203,7 @@ def site_sp_align(ins, n):
     there it changes nothing; of the 22 games' modules on hand only Paper Mario's main has the form"""
     start = here()
     emit(ADDI(n, n, 15)); emit(0x927CEC00 | n << 5 | n)   # add xN, xN, #15; and xN, xN, #~15
+    if trace: trace.relocate(here(), ins.address)
     emit(struct.unpack('<I', ins.bytes)[0]); emit(B(here(), ins.address + 4))
     return start
 
@@ -207,6 +217,7 @@ def site_cond(ins):
     taken = here() + 4 * 3
     off = (taken - here()) >> 2
     nw = ((w & 0xFF000000) | ((off & 0x7FFFF) << 5) | S) if m in ('cbz', 'cbnz') else ((w & 0xFFF80000) | ((off & 0x3FFF) << 5) | S)
+    if trace: trace.relocate(here(), ins.address)
     pc = here(); emit(nw)
     dd = dis(nw, pc); assert dd.mnemonic == m and dd.operands[-1].imm == taken
     emit(LDP(S, T, 31, -16)); emit(B(here(), ins.address + 4))
@@ -219,6 +230,7 @@ def site_pcrel(ins):
     S, T = pick(set())
     start = here()
     emit(STP(S, T, 31, -16)); emit_tp(T); emit_slot_addr(T, S, 'K18')   # S first serves as a temporary for the key page offset; the next instruction then loads the target value
+    if trace: trace.relocate(here(), ins.address)
     pc = here(); emit(ADRP(S, pc, tgt))
     if ins.mnemonic == 'adr': emit(ADDI(S, S, tgt & 0xFFF))
     emit(STRX(S, T))
@@ -341,6 +353,7 @@ def site_obs(off, oid, word):
     emit(BLR(30))
     ret = here()
     emit(LDP_POST(29, 30, 31, 16))
+    if trace: trace.relocate(here(), off)
     emit(word)
     emit(B(here(), off + 4))
     gates.append((ret, 'obs', oid, off))
@@ -403,6 +416,7 @@ def site_window(seg):
         else:
             assert m not in ('adr', 'adrp', 'b', 'bl', 'br', 'blr', 'ret') and not (m == 'ldr' and '[' not in x.op_str), hex(x.address)
         words.append(w)
+    if trace: trace.window(here(), seg)
     for w in words: emit(w)
     for t in [hi] + ex_targets:   # fall-through first
         emit(STRX(S, T)); emit(LDP(S, T, 31, -16)); emit(B(here(), t)); emit(NOP)
@@ -453,6 +467,7 @@ def site_retry_window(parts):
                 dd = dis(w, pc); assert dd.operands[-1].imm == newt and dd.mnemonic == m
             else:
                 assert m not in ('adr', 'adrp', 'b', 'bl', 'br', 'blr', 'ret') and not (m == 'ldr' and '[' not in x.op_str), hex(x.address)
+            if trace: trace.relocate(here(), x.address)
             emit(w)
         emit(STRX(S, T)); emit(LDP(S, T, 31, -16)); emit(B(here(), ft)); emit(NOP)
     for t in ex_targets:
@@ -1069,6 +1084,7 @@ if far_into:   # functions analysed in pieces (pieces above): their far b / bl, 
     for at, tgt in tabjumps.items(): assert not any(t in win_mid or t in rmid_all for t in tgt), f'jump table target into a window or retry block {at:x}'
 
 def put_branch(at, to): struct.pack_into('<I', IMG, at, B(at, to))
+if trace: put_branch = trace.branch(put_branch)
 for wseg in windows:
     st, lo, hi = site_window(wseg); stat('window'); put_branch(lo, st)
 for parts in retries:
@@ -1095,6 +1111,7 @@ for a in sorted(kinds):
     elif k == 'sp_align': st = site_sp_align(ins, arg); stat(k)
     elif k == 'ctr':   # replaced in place by a constant: DminLine = 4 (64-byte lines); movz xN, #4, lsl #16
         assert arg != 18, f'{a:x} mrs x18, ctr_el0'
+        if trace: trace.direct[a] = 4, None
         struct.pack_into('<I', IMG, a, 0xD2A00080 | arg); stat(k); continue
     put_branch(a, st)
 
@@ -1220,6 +1237,7 @@ def spin_rmw(a):
     return spin_norm(l[0].reg_name(base.base)), k, {spin_norm(r(l[0], 0)), spin_norm(r(l[1], 0)), spin_norm(r(l[2], 0))} - {None}, l
 def spin_rebranch(ins, pc, tgt):
     """the direct branch ins re-encoded at pc with target tgt"""
+    if trace: trace.relocate(pc, ins.address)
     w = struct.unpack('<I', ins.bytes)[0]; off = tgt - pc
     if ins.mnemonic == 'b': return B(pc, tgt)
     if ins.mnemonic in ('tbz', 'tbnz'):
@@ -1331,7 +1349,9 @@ def spin_emit(g):
     cpy, fixes, tramp = {}, [], {}
     for i, a in enumerate(R):
         n = nodes[a]; cpy[a] = here(); x = n['ins'][0]
+        if trace and n['kind'] in ('ok', 'pc'): trace.relocate(here(), x.address)
         if n['kind'] == 'rmw':
+            if trace: trace.window(here(), n['ins'][:3])
             for y in n['ins'][:3]: emit(struct.unpack('<I', y.bytes)[0])
             fixes.append((len(patch), n['ins'][3], a)); emit(0)         # retry: the copy's exclusive load
         elif n['kind'] == 'pc':
@@ -1406,5 +1426,6 @@ with open(P('cuts.tsv'), 'w') as f:
 with open(P('obs.tsv'), 'w') as f:
     f.write(f'# BUILD_ID\t{BUILD_ID}\n')
     for off, oid, ow, why in obs: f.write(f'{off:#x}\t{oid}\t{ow}\t{why}\n')
+if trace: trace.finish(PATCH_OFF, len(patch))
 print(NAME, stats, 'cuts', len(cuts), 'obs', len(obs), 'patch', len(patch), 'PATCH_OFF', hex(PATCH_OFF), 'slot_refs', len(fix), 'gates', len(gates))
 if DATA_BLOCKS: print(NAME, 'data blocks left alone:', ', '.join(f'{s:#x}..{e:#x}' for s, e in DATA_BLOCKS))

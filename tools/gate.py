@@ -22,6 +22,7 @@ GATES = {
     "py": [*PYTHON, "tools/unittests.py"],
     "doctor": [*PYTHON, "tools/doctor.py"],
     "inputs": [*PYTHON, "tools/build.py", "inputs", "--check"],
+    "recipe": [*PYTHON, "-m", "pjd.recipe_build"],
     "modkit": [*PYTHON, "tools/modkit.py", "test"],
     "native-build": [*PYTHON, "-m", "pjd.ctest", "build"],
     "native": [*PYTHON, "-m", "pjd.ctest", "run"],

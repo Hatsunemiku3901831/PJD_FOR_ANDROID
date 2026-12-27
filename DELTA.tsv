@@ -33,4 +33,5 @@ native/runtime/nxnative/dm/host/ext_unity.c	新增	B1	有扩展源码清单时�
 native/runtime/nxnative/dm/host/hle.c	插行	B1	识别和分派可写观察门	可
 native/runtime/nxnative/dm/host/main.c	插行	B1	模块装好后调用可选的会话入口	可
 native/runtime/nxnative/dm/tools/ext_hooks.py	新增	B1	核对外部观察点并生成独立门记录	可
-native/runtime/nxnative/dm/tools/patch_nso.py	插行	B1	在查找自旋等待前挂入外部观察点	可
+native/runtime/nxnative/dm/tools/patch_nso.py	插行	B1、S3	挂入外部观察点，在生成位置记录原指令来源	可
+native/runtime/nxnative/dm/tools/ext_recipe.py	新增	S3	记录原位写入和搬移的来源，检查外部改写登记	可
