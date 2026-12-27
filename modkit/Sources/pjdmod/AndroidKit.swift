@@ -14,8 +14,15 @@ package func androidResponse(_ name: String, _ input: Data, work: AndroidWork = 
                 return failure("invalid", "请求必须是有效的 JSON 对象")
             }
             try AndroidWork.check()
-            let result: JSON = try ["ok": operation(request)]
-            return try result.canonical()
+            do {
+                let result: JSON = try ["ok": operation(request)]
+                return try result.canonical()
+            } catch where AndroidFailure.noSpace(error) {
+                let target = (try? request.url("mods")) ?? (try? request.url("out")) ?? (try? request.url("scratch"))
+                guard let target else { throw error }
+                let folder = FileManager.default.fileExists(atPath: target.path) ? target : target.deletingLastPathComponent()
+                throw AndroidWork.space(at: folder)
+            }
         }
     } catch AndroidFailure.busy {
         return failure("busy", "回调期间不能再次调用内核")

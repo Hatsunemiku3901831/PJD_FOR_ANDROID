@@ -26,6 +26,9 @@ package final class AndroidWork {
     private static var current: AndroidWork? { Thread.current.threadDictionary[key] as? AndroidWork }
     private let progress: DeviceProgress
     private let poll: () -> Bool
+    #if DEBUG
+    var beforeWrite: ((URL) throws -> Void)?
+    #endif
     private var next: TimeInterval = 0
     package private(set) var stopped = false
 
@@ -49,7 +52,30 @@ package final class AndroidWork {
         return ModKitError("\(path): \(String(cString: strerror(code)))")
     }
 
+    static func write<Bytes: DataProtocol>(_ bytes: Bytes, to file: FileHandle,
+                                           target: URL, remaining: Int) throws {
+        do {
+            #if DEBUG
+            try current?.beforeWrite?(target)
+            #endif
+            try file.write(contentsOf: bytes)
+        } catch where active && AndroidFailure.noSpace(error) {
+            throw space(at: target.deletingLastPathComponent(), remaining: remaining)
+        }
+    }
+
+    package static func space(at folder: URL, remaining: Int? = nil) -> AndroidFailure {
+        var fs = statvfs()
+        guard statvfs(folder.path, &fs) == 0 else {
+            return .space("剩余空间不足，无法读取存储空间")
+        }
+        let free = UInt64(fs.f_bavail) * UInt64(fs.f_frsize)
+        let needed = remaining.map { "本次写入需要 \($0) 字节" } ?? "至少需要再分配 \(fs.f_frsize) 字节"
+        return .space("剩余空间不足，\(needed)，可用 \(free) 字节")
+    }
+
     static func propagate(_ error: Error) throws {
+        if case AndroidFailure.space = error { throw error }
         if (error as? ModKitError)?.message == "已取消" { throw error }
         if current?.stopped == true { throw ModKitError("已取消") }
         if active && AndroidFailure.noSpace(error) { throw error }

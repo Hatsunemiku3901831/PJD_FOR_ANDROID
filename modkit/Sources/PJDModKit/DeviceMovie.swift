@@ -10,7 +10,7 @@ package func deviceMovie(_ source: URL, to out: URL) throws -> JSON {
     if !bytes.starts(with: "CRID".utf8) {
         try require(bytes.dropFirst(4).starts(with: "ftyp".utf8), "不是 USM 或 MP4")
         let info = try checkMP4(bytes)
-        try FileManager.default.copyItem(at: source, to: out)
+        try writeMovie([bytes], to: out, replacing: false)
         return info
     }
     let (rate, units) = try videoChunks(bytes)
@@ -21,16 +21,14 @@ package func deviceMovie(_ source: URL, to out: URL) throws -> JSON {
         try require(units[0].starts(with: [0, 0, 1]) || units[0].starts(with: [0, 0, 0, 1]), "加密了，或者编码不认识")
         movie = try mp4(units, rate: rate)
     }
-    try Data().writeFile(out)
-    let file = try FileHandle(forWritingTo: out)
-    for part in movie.parts { try autoreleasepool { try file.write(contentsOf: part) } }
-    try file.close()
+    try writeMovie(movie.parts, to: out, replacing: true)
     return movie.info
 }
 
 private func videoChunks(_ bytes: Data) throws -> (Int, [Data]) {
     var at = 0, rate = 0, units = [Data]()
     while at + 32 <= bytes.count {
+        try AndroidWork.check()
         let size = try bytes.big(at + 4, 4)
         if try bytes.part(at, 4).elementsEqual("@SFV".utf8) && bytes.big(at + 15, 1) & 3 == 0 {
             if units.isEmpty { rate = try bytes.big(at + 20, 4) }
@@ -57,6 +55,7 @@ private func webm(_ units: [Data]) throws -> Remuxed {
     try require((180...4096).contains(width) && (180...2304).contains(height), "画面是 \(width)×\(height)，大小放不了")
     var times = [Int](), clusters = [(time: Int, size: Int, parts: [Data])]()
     for (i, unit) in units.enumerated() {
+        if i.isMultiple(of: 128) { try AndroidWork.check() }
         let start = i == 0 ? 32 : 0
         let size = try unit.little(start, 4)
         // Python rounds half to even as well. The times are written in whole milliseconds.
@@ -90,9 +89,10 @@ private func webm(_ units: [Data]) throws -> Remuxed {
         return element(0x114d9b74, element(0x4dbb, target))
     }
     for i in clusters.indices { clusters[i].size = clusters[i].parts.reduce(0) { $0 + $1.count } }
-    func cues(_ start: Int) -> Data {
+    func cues(_ start: Int) throws -> Data {
         var at = start, points = Data()
         for cluster in clusters {
+            try AndroidWork.check()
             let position = element(0xf7, 1) + element(0xf1, bigBytes(at, 8))
             points += element(0xbb, element(0xb3, cluster.time) + element(0xb7, position))
             at += 12 + cluster.size
@@ -100,7 +100,7 @@ private func webm(_ units: [Data]) throws -> Remuxed {
         return element(0x1c53bb6b, points)
     }
     let before = seekHead(0).count + middle.count
-    let front = seekHead(before) + middle + cues(before + cues(0).count)
+    let front = try seekHead(before) + middle + cues(before + cues(0).count)
     let size = clusters.reduce(front.count) { $0 + 12 + $1.size }
     let ebml = element(0x4286, 1) + element(0x42f7, 1) + element(0x42f2, 4) + element(0x42f3, 8)
         + element(0x4282, "webm") + element(0x4287, 2) + element(0x4285, 2)
@@ -133,8 +133,9 @@ private func mp4(_ chunks: [Data], rate: Int) throws -> Remuxed {
     let (scale, delta) = [2397: (24000, 1001), 2997: (30000, 1001), 5994: (60000, 1001)][rate] ?? (rate * 10, 1000)
     guard scale <= Int(UInt32.max) else { throw unusualMovie }
     let count = units.count, total = count * delta, delay = shown.enumerated().map { $0.offset - $0.element }.max()!
-    let samples = units.map { unit in
-        unit.filter { [1, 5, 6].contains($0.kind) }.flatMap { [bigBytes($0.data.count, 4), $0.data] }
+    let samples = try units.map { unit in
+        try AndroidWork.check()
+        return unit.filter { [1, 5, 6].contains($0.kind) }.flatMap { [bigBytes($0.data.count, 4), $0.data] }
     }
     let sizes = samples.map { $0.reduce(0) { $0 + $1.count } }
     let matrix = [65536, 0, 0, 0, 65536, 0, 0, 0, 1 << 30], length = total * 1000 / scale
@@ -144,7 +145,8 @@ private func mp4(_ chunks: [Data], rate: Int) throws -> Remuxed {
     let entry = box("avc1", Data(count: 6), bigBytes(1, 2), Data(count: 16), bigBytes(picture.width, 2),
                     bigBytes(picture.height, 2), words([0x480000, 0x480000, 0]), bigBytes(1, 2), Data(count: 32),
                     bigBytes(24, 2), Data([255, 255]), avcC)
-    func moov(_ start: Int) -> Data {
+    func moov(_ start: Int) throws -> Data {
+        try AndroidWork.check()
         var at = start
         let offsets = sizes.map { size in defer { at += size }; return at }
         let ctts = shown.enumerated().flatMap { [1, ($0.element + delay - $0.offset) * delta] }
@@ -164,7 +166,7 @@ private func mp4(_ chunks: [Data], rate: Int) throws -> Remuxed {
         return box("moov", mvhd, box("trak", tkhd, box("edts", elst), box("mdia", mdhd, hdlr, minf)))
     }
     let ftyp = box("ftyp", Data("isom\0\0\u{2}\0isomiso2avc1mp41".utf8))
-    let front = ftyp + moov(ftyp.count + moov(0).count + 8)
+    let front = try ftyp + moov(ftyp.count + moov(0).count + 8)
     let parts = [front + bigBytes(sizes.reduce(8, +), 4) + Data("mdat".utf8)] + samples.joined()
     return (parts, movieInfo("h264", picture.width, picture.height, count, length))
 }
@@ -180,11 +182,28 @@ private typealias NAL = (kind: Int, reference: Bool, data: Data)
 
 private func nals(_ unit: Data) throws -> [NAL] {
     let code = Data([0, 0, 1])
-    var found = unit.range(of: code), result = [NAL]()
+    // 单个视频块也可能很大。保留窗口末尾两字节，避免漏掉跨界的起始码。
+    func find(_ start: Int) throws -> Range<Int>? {
+        var at = start
+        while at < unit.endIndex {
+            try AndroidWork.check()
+            let end = min(unit.endIndex, at + (1 << 20))
+            if let marker = unit.range(of: code, in: at..<end) { return marker }
+            if end == unit.endIndex { break }
+            at = end - 2
+        }
+        return nil
+    }
+    var found = try find(unit.startIndex), result = [NAL]()
     while let start = found?.upperBound {
-        found = unit.range(of: code, in: start..<unit.endIndex)
+        found = try find(start)
         var nal = try unit.part(start - unit.startIndex, (found?.lowerBound ?? unit.endIndex) - start)
-        if found != nil { while nal.last == 0 { nal.removeLast() } }
+        if found != nil {
+            while nal.last == 0 {
+                if nal.count.isMultiple(of: 65536) { try AndroidWork.check() }
+                nal.removeLast()
+            }
+        }
         let header = try nal.big(0, 1)
         result.append((header & 31, header & 0x60 != 0, nal))
     }
@@ -204,6 +223,7 @@ private func displayOrder(_ units: [[NAL]], _ numberBits: Int, _ orderBits: Int)
         period = []
     }
     for (i, unit) in units.enumerated() {
+        if i.isMultiple(of: 128) { try AndroidWork.check() }
         let slices = unit.filter { [1, 5].contains($0.kind) }
         guard slices.count == 1 else { throw unusualMovie }
         let slice = slices[0]
@@ -310,6 +330,7 @@ private func checkMP4(_ bytes: Data) throws -> JSON {
     let times = try table.first("stts")
     var frames = 0, ticks = 0
     for i in 0..<(try times.big(4, 4)) {
+        if i.isMultiple(of: 1024) { try AndroidWork.check() }
         let count = try times.big(8 + 8 * i, 4)
         frames &+= count
         ticks &+= try count &* times.big(12 + 8 * i, 4)
@@ -351,6 +372,7 @@ private extension Data {
     func boxes() throws -> [Box] {
         var at = 0, result = [Box]()
         while at + 8 <= count {
+            if result.count.isMultiple(of: 128) { try AndroidWork.check() }
             var size = try big(at, 4), head = 8
             if size == 1 { (size, head) = (try big(at + 8, 8), 16) }
             else if size == 0 { size = count - at }

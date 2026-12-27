@@ -44,6 +44,8 @@ EXTRA = {
     "AndroidKitTests/cancelBeforePublish", "AndroidKitTests/chunkCancellation",
     "AndroidKitTests/fixtureBoundaries", "AndroidKitTests/cancelApply",
     "AndroidWorkFixtureTests/exportsWorkFixture", "AndroidKitTests/waitAtImportStage",
+    "DeviceMovieTests/cancelMovieWrites", "DeviceMovieTests/cancelMovieParsing",
+    "DeviceMovieTests/cancelMovieBackground", "AndroidSpaceTests/fullDuringImport",
 }
 
 

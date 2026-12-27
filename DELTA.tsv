@@ -4,7 +4,7 @@ modkit/Package.swift	edit	S1、S2、K2	注册跨端试验、设备操作和独�
 modkit/Sources/CDigest/Digest.c	new	S1、K1	复用 liblzma 流式摘要，arm64 整块交给 SHA-2 指令	否
 modkit/Sources/CDigest/include/CDigest.h	new	S1	隔离 liblzma 内部状态和 Swift 调用	否
 modkit/Sources/PJDModKit/AndroidPlatform.swift	new	S1、K1	接上摘要、匿名映射和无 Objective-C 的闭包，移除影片占位	否
-modkit/Sources/PJDModKit/Archive.swift	edit	S1、S2、K1、K2	按块检查解包取消及写满错误，保留平台与 bzip2 提示	是
+modkit/Sources/PJDModKit/Archive.swift	edit	S1、S2、K1、K2	分块解包检查取消，写满时报所需和可用字节，保留平台与 bzip2 提示	是
 modkit/Sources/PJDModKit/DeviceCovers.swift	edit	S1、K1	保留内置小图，非苹果系统使用自绘斜切小图	是
 modkit/Sources/PJDModKit/DeviceFormats.swift	edit	S1	仅在有 CryptoKit 时导入	是
 modkit/Sources/PJDModKit/DeviceInbox.swift	edit	S1	保留清单数据，隔开苹果文件协调和克隆	是
@@ -65,7 +65,7 @@ modkit/Sources/PJDModKit/DeviceCharts.swift	edit	K1	按静图模式去掉 67 和
 modkit/Sources/PJDModKit/DeviceImport.swift	edit	K1、K2、K4	只对转制成功项发号，同谱分开记录，与批次登记一起发布，支持进度取消	否
 modkit/Sources/PJDModKit/DeviceLayer.swift	edit	K1、K3、K2	合并日版原表及图集的过程中检查取消	否
 modkit/Sources/PJDModKit/DeviceSceneLayer.swift	edit	K1	切换到场景时去掉静态背景字段	否
-modkit/Sources/PJDModKit/DeviceSongFields.swift	edit	K1	导入时由内核生成静态背景字段	否
+modkit/Sources/PJDModKit/DeviceSongFields.swift	edit	K1、K2	内核生成静态背景，取消与写盘空间不足时中止导入	否
 modkit/Sources/PJDModKit/LoadPack.swift	edit	K1	核对静图资源，隔开苹果解码检查	否
 modkit/Sources/PJDModKit/MergeInputs.swift	edit	K1、K3	核对静图引用，支持不含共用小图的日版底	否
 modkit/Sources/PJDModKit/PackChecks.swift	edit	K1	按静图标记检查背景谱	否
@@ -78,7 +78,7 @@ modkit/Tests/PJDModKitTests/AndroidMixedArchive.swift	new	K1	用两个自制歌�
 modkit/Tests/PJDModKitTests/AndroidStillTests.swift	new	K1	核对静态图、能力顺序、合表和成绩身份	否
 modkit/Tests/PJDModKitTests/CatalogTests.swift	edit	K1	为长曲号的影片断言提供自制的缓存影片	否
 modkit/Tests/PJDModKitTests/DeviceChartsTests.swift	edit	K1	为原影片路径补自制 MP4 夹具	否
-modkit/Tests/PJDModKitTests/DeviceMovieTests.swift	edit	K1	复用现有自制 MP4 构造器	否
+modkit/Tests/PJDModKitTests/DeviceMovieTests.swift	edit	K1、K2	复用自制 MP4，验证解析、写出和背景导入取消与成品保护	否
 modkit/Tests/PJDModKitTests/MediaTests.swift	edit	K1	非苹果系统只排除影片解码用例	否
 modkit/Tests/PJDModKitTests/StaticMovieTests.swift	edit	K1	非苹果系统只排除两条编码器用例	否
 modkit/Sources/PJDModKit/JSON.swift	edit	K1	固定使用日版表，不再读取环境变量	否
@@ -109,11 +109,11 @@ native/runtime/nxnative/dm/host/hle_misc.c	插行	B3	枚举同号追加内容时
 modkit/Sources/CKitSupport/include/CKitSupport.h	new	K2	声明回调类型和构建摘要入口	否
 modkit/Sources/CKitSupport/version.c	new	K2	由构建时的内核摘要返回版本字符串	否
 modkit/Sources/PJDModKit/AndroidBatch.swift	new	K2、K4	同一来源共用发号登记，依照试合并顺序暂存整批，最后统一发布	否
-modkit/Sources/PJDModKit/AndroidWork.swift	new	K2	同步回调、限制进度频率、检查取消和空间不足	否
+modkit/Sources/PJDModKit/AndroidWork.swift	new	K2	同步回调、限频、检查取消，按写入目标的文件系统报告空间	否
 modkit/Sources/PJDModKit/AndroidWorkFixture.swift	new	K2	仅在调试版接受与固定清单和文件摘要一致的自制底	否
 modkit/Sources/PJDModKit/DeviceCostumes.swift	edit	K2	在衣装转换中传递取消和空间错误	否
 modkit/Sources/PJDModKit/DeviceResources.swift	edit	K2	在资源转换中传递取消和空间错误	否
-modkit/Sources/pjdmod/AndroidKit.swift	new	K2	统一命令行和 C 接口的应答，调试操作只在调试构建可见	否
+modkit/Sources/pjdmod/AndroidKit.swift	new	K2	命令行和 C 共用应答，写入失败报告空间，调试操作仅调试版可见	否
 modkit/Sources/pjdmod/CatalogCommands.swift	edit	K2	与设备入口共用 JSON 路径读取方法	否
 modkit/Tests/PJDModKitTests/AndroidKitTests.swift	new	K2	核对错误、重入、限频、取消、回滚和三个调试阶段	否
 modkit/Tests/PJDModKitTests/AndroidWorkFixtureTests.swift	new	K2	从自制夹具准备可供工作进程重复导入的一首歌和底	否
@@ -129,3 +129,6 @@ modkit/Tests/PJDModKitTests/AndroidIdentityTests.swift	new	K4	核对包身份向
 modkit/Tests/PJDModKitTests/AndroidNumberLedgerTests.swift	new	K4	损坏登记保留、兼容旧行、回滚和重载用例	否
 modkit/Tests/PJDModKitTests/AndroidNumberModelTests.swift	new	K4	用独立小模型穷举两包五歌的三步发号状态	否
 modkit/Tests/PJDModKitTests/AndroidNumberTests.swift	new	K4	曲号保留、回收次序、原号边界和衣装物品共池用例	否
+modkit/Sources/PJDModKit/AndroidMovieOutput.swift	new	K2	影片分块写入同目录暂存，最后检查取消并切换目标	否
+modkit/Sources/PJDModKit/DeviceMovie.swift	edit	K2	解析及换封装分段响应取消，写入成功才更换目标	否
+modkit/Tests/PJDModKitTests/AndroidSpaceTests.swift	new	K2	解压与影片写满时核对应答、原库与暂存	否

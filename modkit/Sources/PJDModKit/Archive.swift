@@ -83,14 +83,22 @@ package func extractArchive(_ file: URL, to root: URL, movies: Bool = false,
         if !movies && relative.lowercased().hasSuffix(".usm") { continue }
         let target = root.appendingPathComponent(relative)
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let size = Int(archive_entry_size(entry)), start = written
         let fd = open(target.path, O_WRONLY | O_CREAT | O_EXCL, 0o666)
-        guard fd >= 0 else { throw AndroidWork.fileError(relative, errno) }
+        guard fd >= 0 else {
+            let code = errno
+            if code == ENOSPC && AndroidWork.active {
+                throw AndroidWork.space(at: target.deletingLastPathComponent(), remaining: size)
+            }
+            throw AndroidWork.fileError(relative, code)
+        }
         let out = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         while true {
             let length = archive_read_data(reader, &block, block.count)
             guard length >= 0 else { throw readError() }
             if length == 0 { break }
-            try out.write(contentsOf: block[..<length])
+            try AndroidWork.write(block[..<length], to: out, target: target,
+                                  remaining: max(length, size - (written - start)))
             let before = written
             written += length
             if written >> 20 != before >> 20 {

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PJDModKit
+@testable import PJDKit
 
 struct DeviceMovieTests {
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -57,6 +58,104 @@ struct DeviceMovieTests {
         }
     }
 
+    @Test func cancelMovieWrites() throws {
+        let fm = FileManager.default, root = self.root
+        defer { try? fm.removeItem(at: root) }
+        let large = mp4() + box("free", Data(count: 3 << 20))
+        let frame = Data.words([3 << 20, 40000, 0]) + Data(repeating: 0x86, count: 3 << 20)
+        let movies = [large, vp9() + chunk("@SFV", frame), h264()]
+        for (index, bytes) in movies.enumerated() {
+            try bytes.writeFile(source)
+            let old = Data("上次的影片".utf8)
+            for exists in [false, true] {
+                let out = root.appendingPathComponent("movie-\(index)-\(exists)")
+                if exists { try old.write(to: out) }
+                let before = Set(try fm.contentsOfDirectory(atPath: root.path))
+                // 只在暂存文件已经写了一部分时取消。入口和检查格式时一律继续。
+                try cancel(out) {
+                    guard let files = try? fm.contentsOfDirectory(atPath: root.path),
+                          let temp = files.first(where: { !before.contains($0) }),
+                          let attrs = try? fm.attributesOfItem(atPath: root.appendingPathComponent(temp).path),
+                          let count = attrs[.size] as? Int else { return false }
+                    return index == 2 ? (1..<775).contains(count) : ((1 << 20)..<(3 << 20)).contains(count)
+                }
+                #expect(try Set(fm.contentsOfDirectory(atPath: root.path)) == before)
+                if exists { #expect(try Data(contentsOf: out) == old) }
+                #expect(try Data(contentsOf: source) == bytes)
+            }
+        }
+        // 再次发起同样的请求必须能正常完成，跨过多个写入块的原 MP4 也要逐字一致。
+        let bytes = try convert(large, ["codec": .string("h264"), "width": .int(64), "height": .int(64),
+                                        "frames": .int(3), "milliseconds": .int(119)])
+        #expect(bytes == large)
+        let out = root.appendingPathComponent("out"), sentinel = Data("原件".utf8)
+        try sentinel.write(to: out)
+        #expect(throws: (any Error).self) { try deviceMovie(source, to: out) }
+        #expect(try Data(contentsOf: out) == sentinel)
+    }
+
+    @Test func cancelMovieParsing() throws {
+        let fm = FileManager.default, root = self.root
+        defer { try? fm.removeItem(at: root) }
+        let out = root.appendingPathComponent("movie")
+        let padding = Array(repeating: chunk("@SFA", Data()), count: 2048)
+        for bytes in [mp4() + Data(Array(repeating: box("free", Data()), count: 2048).joined()),
+                      vp9() + Data(padding.joined()), h264() + Data(padding.joined())] {
+            try bytes.writeFile(source)
+            var polls = 0
+            try cancel(out) {
+                polls += 1
+                return polls >= 4 && (try? fm.contentsOfDirectory(atPath: root.path)) == ["source"]
+            }
+            #expect(try fm.contentsOfDirectory(atPath: root.path) == ["source"])
+        }
+        // 填充单元不进 MP4。下一单元的 00 00 01 分两种方式横跨扫描窗口，输出应与原样本逐字相同。
+        for gap in [4, 5] {
+            let movie = h264(padding: (1 << 20) - gap)
+            let bytes = try convert(movie, ["codec": .string("h264"), "width": .int(64), "height": .int(64),
+                                            "frames": .int(3), "milliseconds": .int(120)])
+            #expect(sha256(bytes) == "bb25d3ba6a51444c92f131694e4e8a6fae8e996061cd632e820b86c3e78135fb")
+        }
+    }
+
+    @Test func cancelMovieBackground() throws {
+        let f = try DeviceFixture()
+        let folder = try f.pack("movie", charts: [1])
+        let movie = mp4() + box("free", Data(count: 3 << 20))
+        try movie.writeFile(folder.appendingPathComponent("rom/movie/pv_101.mp4"))
+        let song = try #require(discoverSongs(folder, device: true).first)
+        let files = try DevicePackFiles(folder, config: song.config, roots: song.roots)
+        let out = f.root.appendingPathComponent("background"), fm = FileManager.default
+        let work = AndroidWork(cancelled: {
+            guard let name = try? fm.contentsOfDirectory(atPath: out.path).first,
+                  let attrs = try? fm.attributesOfItem(atPath: out.appendingPathComponent(name).path),
+                  let size = attrs[.size] as? Int else { return false }
+            return size > 0 && size < movie.count
+        })
+        // 影片本身没坏，取消不能被当成换用封面的理由。
+        let error = #expect(throws: ModKitError.self) {
+            try work.run { try deviceBackground(song, files: files, out: out) }
+        }
+        #expect(work.stopped)
+        #expect(error?.message == "已取消")
+        #expect(try fm.contentsOfDirectory(atPath: out.path).isEmpty)
+    }
+
+    private func cancel(_ out: URL, when stop: @escaping () -> Bool) throws {
+        let request: JSON = ["source": .string(source.path), "out": .string(out.path)]
+        var requested: TimeInterval?
+        let work = AndroidWork(cancelled: {
+            guard stop() else { return false }
+            requested = ProcessInfo.processInfo.systemUptime
+            return true
+        })
+        let reply = try androidResponse("device-movie", request.canonical(), work: work)
+        let elapsed = ProcessInfo.processInfo.systemUptime
+        #expect(String(decoding: reply, as: UTF8.self) == #"{"error":{"code":"cancelled","message":"已取消"}}"#)
+        #expect(requested != nil)
+        if let start = requested { #expect(elapsed - start < 2) }
+    }
+
     private func convert(_ bytes: Data, _ expected: JSON) throws -> Data {
         let out = root.appendingPathComponent("out")
         try bytes.writeFile(source)
@@ -88,9 +187,10 @@ struct DeviceMovieTests {
         return movie
     }
 
-    private func h264(first: UInt8 = 0x65) -> Data {
+    private func h264(first: UInt8 = 0x65, padding: Int = 0) -> Data {
         let start = Data([0, 0, 0, 1])
-        let parameters = start + sps + start + Data([0x68, 0xce, 0x38, 0x80])
+        var parameters = start + sps + start + Data([0x68, 0xce, 0x38, 0x80])
+        if padding > 0 { parameters += start + Data([0x0c]) + Data(repeating: 0xff, count: padding) + Data([0x80]) }
         var movie = chunk("CRID", Data()) + chunk("@SFV", parameters + start + Data([first, 0x88, 0x84, 0x20]))
         movie += chunk("@SFV", start + Data([0x41, 0x9a, 0x29]))
         movie += chunk("@SFV", start + Data([0x01, 0x9e, 0x45]))

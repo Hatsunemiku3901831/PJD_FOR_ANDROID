@@ -149,6 +149,7 @@ func deviceBackground(_ item: DMLSong, files: DevicePackFiles, out: URL) throws
         do {
             return ((movie, try deviceMovie(source, to: movie)), [])
         } catch {
+            try AndroidWork.propagate(error)
             notes.append("影片放不了：\(importReason(error))")
         }
     }

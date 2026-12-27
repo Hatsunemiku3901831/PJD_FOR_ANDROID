@@ -1,6 +1,7 @@
 package dev.pjdfa.game.work
 
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -132,6 +133,81 @@ class WorkTest {
         assertEquals("上次的导入没有做完", nextLaunch.response.field("message"))
         assertNull(journal.recover({ false }, { _, _ -> true }))
         assertFalse(temp.exists())
+        assertEquals("原件", old.readText())
+    }
+
+    @Test fun removalWhileCheckingTheLibraryIsReportedOnce() {
+        baseline()
+        stage()
+        val run = task("checking")
+        val queue = WorkQueue({}, {})
+        queue.submit(run)
+        val preparing = WorkJournal(files.root) { file ->
+            queue.onTaskRemoved(gameTask = false)
+            file.inputStream()
+        }
+        val result = preparing.execute(run, 35) { error("核对期间已滑掉管理页") }
+        assertEquals("interrupted", result.field("code"))
+        val previous = journal.recover({ true }, { _, _ -> true })!!
+        assertEquals("上次的导入没有做完", previous.response.field("message"))
+        assertNull(journal.recover({ false }, { _, _ -> true }))
+        assertEquals("原件", old.readText())
+        assertEquals("正在转制", temp.resolve("part").readText())
+    }
+
+    @Test fun cancellationWhileCheckingDoesNotLeaveAnInterruption() {
+        baseline()
+        stage()
+        val run = task("checking")
+        val queue = WorkQueue({}, {})
+        queue.submit(run)
+        val preparing = WorkJournal(files.root) { file ->
+            queue.cancel(run.id)
+            file.inputStream()
+        }
+        val result = preparing.execute(run, 35) { error("核对期间已取消") }
+        assertEquals("cancelled", result.field("code"))
+        assertNull(journal.recover({ false }, { _, _ -> true }))
+        assertEquals("原件", old.readText())
+        assertEquals("正在转制", temp.resolve("part").readText())
+    }
+
+    @Test fun killedWhileCheckingDoesNotClaimAnUnverifiedLibraryIsUnchanged() {
+        baseline()
+        stage()
+        val preparing = WorkJournal(files.root) { throw ProcessDied() }
+        assertThrows(ProcessDied::class.java) {
+            preparing.execute(task("checking"), 35) { error("未完成核对") }
+        }
+        assertNull(journal.recover({ it == 35 }, { _, _ -> true }))
+        val previous = journal.recover({ false }, { _, _ -> true })!!
+        assertEquals("checking", previous.id)
+        assertEquals("interrupted", previous.response.field("code"))
+        assertEquals("上次的导入没有做完", previous.response.field("message"))
+        assertNull(journal.recover({ false }, { _, _ -> true }))
+        assertEquals("原件", old.readText())
+        assertEquals("正在转制", temp.resolve("part").readText())
+    }
+
+    @Test fun removalBeforeTheWorkerStartsIsAlsoReportedOnce() {
+        baseline()
+        val run = task("starting")
+        val queue = WorkQueue({}, {})
+        queue.submit(run)
+        queue.onTaskRemoved(gameTask = false)
+        val result = journal.execute(run, 35) { error("调用前已滑掉管理页") }
+        assertEquals("interrupted", result.field("code"))
+        assertEquals("starting", journal.recover({ true }, { _, _ -> true })!!.id)
+        assertNull(journal.recover({ false }, { _, _ -> true }))
+    }
+
+    @Test fun libraryReadErrorIsNotReportedAgainAsAnInterruption() {
+        baseline()
+        val preparing = WorkJournal(files.root) { throw IOException("原文件无法读取") }
+        assertThrows(IOException::class.java) {
+            preparing.execute(task("checking"), 35) { error("未完成核对") }
+        }
+        assertNull(journal.recover({ false }, { _, _ -> true }))
         assertEquals("原件", old.readText())
     }
 
