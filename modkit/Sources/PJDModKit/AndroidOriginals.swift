@@ -21,6 +21,15 @@ struct AndroidOriginals {
     let hash: String
     let omitted: [String]
 
+    init(merged: AndroidUpdate, omitted: [String]) throws {
+        files = try merged.index
+        hash = try fingerprint(files)
+        var total = AndroidBudget()
+        for item in merged.originals { try total.include(item.row) }
+        budget = total
+        self.omitted = omitted
+    }
+
     init(folder: URL, into staged: URL, skipChildren: [URL], skippedInArchive: [String] = [], move: Bool = false,
          step: (Int) throws -> Void = { _ in }) throws {
         let prefix = folder.path + "/"

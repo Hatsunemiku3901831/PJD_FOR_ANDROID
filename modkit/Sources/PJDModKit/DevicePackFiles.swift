@@ -6,6 +6,7 @@ struct DevicePackFiles {
     let id: String, title: String, keys: [String]
     let files: [String: (path: String, url: URL)]
     private(set) var registrations = [String: [URL]]()
+    private(set) var thumbnails = [URL]()
     private(set) var notes = [String]()
     var movieRecords = [String: JSON]()
     var originals: URL?
@@ -15,13 +16,7 @@ struct DevicePackFiles {
     }
 
     init(_ folder: URL, config: JSON, roots: [URL], chinese: Bool = true) throws {
-        id = packagePrefix(folder, config: config)
-        if let name = config.get("name"), name.truth {
-            title = name.pythonString
-        } else {
-            title = folder.lastPathComponent.precomposedStringWithCanonicalMapping
-        }
-        var found = [String: (path: String, url: URL)]()
+        var ordered = [(String, URL)](), notes = [String]()
         for dir in try AndroidRoots.content(roots, chinese: chinese) {
             for path in try inventory(dir.path) {
                 if path.split(separator: "/").contains(where: { $0.hasPrefix(".") || $0 == "__MACOSX" }) { continue }
@@ -30,11 +25,28 @@ struct DevicePackFiles {
                     notes.append("文字表请放在 rom/lang2 下")
                     continue
                 }
-                if found[key] == nil { found[key] = (path, file) }
-                if file.lastPathComponent.lowercased().hasPrefix("mod_") {
-                    registrations[key, default: []].append(file)
-                }
+                ordered.append((path, file))
             }
+        }
+        self.init(folder, config: config, ordered: ordered)
+        self.notes = notes
+    }
+
+    init(_ folder: URL, config: JSON, ordered: [(String, URL)]) {
+        id = packagePrefix(folder, config: config)
+        if let name = config.get("name"), name.truth {
+            title = name.pythonString
+        } else {
+            title = folder.lastPathComponent.precomposedStringWithCanonicalMapping
+        }
+        var found = [String: (path: String, url: URL)]()
+        for (path, file) in ordered {
+            let key = path.lowercased()
+            if found[key] == nil { found[key] = (path, file) }
+            if file.lastPathComponent.lowercased().hasPrefix("mod_") {
+                registrations[key, default: []].append(file)
+            }
+            if key.hasPrefix("2d/spr_sel_pvtmb"), key.hasSuffix(".farc") { thumbnails.append(file) }
         }
         files = found
         keys = found.keys.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }

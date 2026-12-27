@@ -5,6 +5,14 @@ let dingzhen = try! repairs["DINGZHEN"].text
 let doatz = try! repairs["DOATZ"].text
 
 extension DMLSong {
+    private func sourceFile(_ path: String) throws -> URL {
+        guard let indexed else { return try resolve(roots, path) }
+        guard let file = indexed.files[path.dropFirst(4).lowercased()] else {
+            throw ModKitError("missing dependency: " + path)
+        }
+        return file.url
+    }
+
     func imported(_ bindings: [String:Int]) throws -> (Data, Properties, [String:URL], [JSON]) {
         let (data, names, changes) = try reviewedFields()
         let (part, refs) = try extractSong(data, pv, pv, source: pid, bindings: bindings)
@@ -14,7 +22,7 @@ extension DMLSong {
         for (source, dest) in refs.sorted(by: { $0.key.utf8.lexicographicallyPrecedes($1.key.utf8) })
             where dest != song["movie_file_name"] {
             let name = names[dest] ?? source
-            files[dest] = try audioSources[name] ?? resolve(roots, name)
+            files[dest] = try audioSources[name] ?? sourceFile(name)
         }
         if let expected = try repair("CHARTS") {
             guard let ref = song["difficulty.extreme.0.script_file_name"], let chart = files[ref],
@@ -26,8 +34,8 @@ extension DMLSong {
             try require(digest(files[track]!.path) == repairs["SHIKIURA"].text, "\(pid): 未核验的式浦。另唱文件")
         }
         let art = sourceHash == doatz ? "rom/2D" : "rom/2d"
-        files["cover"] = try resolve(roots, "\(art)/spr_sel_pv\(String(format: "%03d", pv)).farc")
-        files["thumbs"] = try resolve(roots, "\(art)/spr_sel_pvtmb.farc")
+        files["cover"] = try sourceFile("\(art)/spr_sel_pv\(String(format: "%03d", pv)).farc")
+        files["thumbs"] = try sourceFile("\(art)/spr_sel_pvtmb.farc")
         return (part, uniqueKeys(parsed.rows).map { ($0,song[$0]!) }, files, changes)
     }
 
@@ -64,7 +72,7 @@ extension DMLSong {
         } else if sourceHash == doatz {
             switch pv {
             case 3339:
-                if try existingFile(roots, song[track]!).isEmpty {
+                if try indexed.map({ $0.files[song[track]!.dropFirst(4).lowercased()] == nil }) ?? existingFile(roots, song[track]!).isEmpty {
                     try change(track, "rom/sound/song/pv_3339_shikiura.ogg", "式浦。Self Cover 与包内 OGG 标题对应")
                 }
             case 3355:

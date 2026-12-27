@@ -48,7 +48,7 @@ struct DeviceSong {
         kept["movie_file_name"] = "rom/movie/\(name).mp4"
         kept["movie_surface"] = "FRONT"
         kept["movie_pv_type"] = "ONLY"
-        let art = try deviceArt(item.roots, pv: item.pv)
+        let art = try deviceArt(files, pv: item.pv)
         try art.cover.writeFile(out.appendingPathComponent("rom/2d/spr_sel_\(name.replacing("_", with: "")).farc"))
         try art.thumbs.writeFile(out.appendingPathComponent("rom/2d/spr_sel_pvtmb.farc"))
         let keys = kept.keys.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }

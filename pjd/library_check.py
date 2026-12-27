@@ -527,7 +527,7 @@ def _worker(request):
                     real_case(call, Path(request["mods"]) / case, work, base, request["import_only"])
 
 
-def kernel_check(cfg, cases, *, import_only=False):
+def kernel_request(cfg, *, with_mods):
     from pjd import inputs, modkit
     from pjd.toolchain import wsl_command
 
@@ -540,11 +540,15 @@ def kernel_check(cfg, cases, *, import_only=False):
     library = cfg.build / "modkit/linux/release/libPJDKit.so"
     if not library.is_file() or version.encode() + b"\0" not in library.read_bytes():
         modkit.build(cfg, False, True, "PJDKit")
-    payload = dict(images=linux(cfg.images), mods=linux(cfg.mods) if cases != ["benchmark"] else "",
-                   selected=selected, kit=version, import_only=import_only)
+    payload = dict(images=linux(cfg.images), mods=linux(cfg.mods) if with_mods else "", selected=selected, kit=version)
     runtime = cfg.executable("swift").parent.parent / "lib/swift/linux"
-    command = wsl_command(cfg.tools, "env", f"LD_LIBRARY_PATH={runtime}", "python3", "-B", "-m",
-                          "pjd.library_check", "_worker")
+    return payload, wsl_command(cfg.tools, "env", f"LD_LIBRARY_PATH={runtime}", "python3", "-B", "-m")
+
+
+def kernel_check(cfg, cases, *, import_only=False):
+    payload, args = kernel_request(cfg, with_mods=cases != ["benchmark"])
+    payload["import_only"] = import_only
+    command = [*args, "pjd.library_check", "_worker"]
     failed = []
     for case in cases:
         data = json.dumps(dict(payload, cases=[case])).encode()

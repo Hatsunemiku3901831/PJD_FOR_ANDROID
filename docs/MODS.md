@@ -370,8 +370,6 @@ DML 新版提案里的 include 条件表、单独的翻唱表还没发布，不�
 | P28 | 不处理 `mod_sp_skp_db.txt` | `DeviceCostumes` | K10 |
 | P30、F01 | 文字表只读找到的第一份，会先读语言目录里的。只有衣装包才读，没有衣装的文字包被当成空包 | `DeviceCostumes`、`DevicePackFiles` | K10 |
 | R05 | 两个根里的封面内容不同，就报冲突，拒收 | `DML` | K7 |
-| U04、U05 | 没有增量更新，总是整份换 | `DeviceLibrary` | K12 |
-| U06、U07 | 不列出少了哪些歌 | `DeviceLibrary` | K12 |
 | U13 | 能认出上次启动出错，不逐个点名坏文件。一个操作改好几处，进程被杀时来不及撤回 | `DeviceLibrary` | K13 |
 | S01、S02 | 一行格式不对、同一个键写了两个值，整包拒收 | `Catalog` | K6 |
 | S03 | 只要求 `song_name` 和 `song_file_name`，另外三个键不查 | `Catalog` | K6 |

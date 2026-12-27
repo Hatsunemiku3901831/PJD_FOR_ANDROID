@@ -5,11 +5,16 @@ import Foundation
 
 /// The song's cover and tile, rewritten into the two archives the merge code accepts. pv is the original number.
 func deviceArt(_ roots: [URL], pv: Int) throws -> (cover: Data, thumbs: Data) {
+    try deviceArt(DevicePackFiles(roots[0], config: [:], roots: roots), pv: pv)
+}
+
+func deviceArt(_ files: DevicePackFiles, pv: Int) throws -> (cover: Data, thumbs: Data) {
     let code = String(format: "%03d", pv)
-    let file = try resolve(roots, "rom/2d/spr_sel_pv\(code).farc")
+    let name = "2d/spr_sel_pv\(code).farc"
+    guard let file = files.files[name]?.url else { throw ModKitError("missing dependency: rom/" + name) }
     guard let cover = try? normalCover(file, code) else { throw ModKitError("封面图的格式不认识") }
     // Losing the tile is no reason to lose the song.
-    let tile = try (try? packedThumbnail(roots, code)) ?? drawnThumbnail(Jacket(cover))
+    let tile = try (try? packedThumbnail(files.thumbnails, code)) ?? drawnThumbnail(Jacket(cover))
     return (cover, try thumbnailArchive(tile, code))
 }
 
@@ -41,19 +46,15 @@ private func squared(_ row: Data, _ images: DeviceTextures) throws -> Data {
     return row
 }
 
-private func packedThumbnail(_ roots: [URL], _ code: String) throws -> Data? {
-    for root in roots {
-        for name in try inventory(root.path) {
-            let key = name.lowercased()
-            guard key.hasPrefix("rom/2d/spr_sel_pvtmb"), key.hasSuffix(".farc") else { continue }
-            let set = try spriteSet(root.appendingPathComponent(name))
-            guard set.names.contains(code) else { continue }
-            let one = try set.arranged([code])
-            let fixed = try DeviceSprites(textures: one.textures, names: one.names, images: one.images,
-                                          rows: [squared(one.rows[0], one.images)], modes: one.modes)
-            let (w, h, pixels) = try Artwork(farcPack("tile.bin", Data(fixed.parts.joined()))).decode(code)
-            return w == 128 && h == 64 ? pixels : nil
-        }
+private func packedThumbnail(_ files: [URL], _ code: String) throws -> Data? {
+    for file in files {
+        let set = try spriteSet(file)
+        guard set.names.contains(code) else { continue }
+        let one = try set.arranged([code])
+        let fixed = try DeviceSprites(textures: one.textures, names: one.names, images: one.images,
+                                      rows: [squared(one.rows[0], one.images)], modes: one.modes)
+        let (w, h, pixels) = try Artwork(farcPack("tile.bin", Data(fixed.parts.joined()))).decode(code)
+        return w == 128 && h == 64 ? pixels : nil
     }
     return nil
 }

@@ -44,15 +44,20 @@ func androidPackageName(_ folder: URL, root: URL, name: String, archive: Bool) -
 }
 
 // P11。网页字段不参与身份，也不向网站请求任何内容。
-func androidMetadata(_ folder: URL, supplied: JSON?) throws -> JSON {
+func androidMetadata(_ folder: URL, supplied: JSON?, view: AndroidUpdate? = nil) throws -> JSON {
+    func file(_ name: String) throws -> URL? {
+        guard let view else { return try existingFile([folder], name).first }
+        let path = view.files.keys.filter { $0.lowercased() == name }.sorted().first
+        return (view.files[name] ?? path.flatMap { view.files[$0] })?.url
+    }
     var fields = [(String, JSON)]()
     if let supplied, supplied.truth {
         fields.append(("source", supplied))
-    } else if let file = try existingFile([folder], "mod.json").first,
+    } else if let file = try file("mod.json"),
               let metadata = try? JSON.read(file.path), let source = androidOrigin(metadata) {
         fields.append(("source", source))
     }
-    if let image = try existingFile([folder], "preview.png").first {
+    if let image = try file("preview.png") {
         fields.append(("preview", .string(image.lastPathComponent)))
     }
     return .object(fields)

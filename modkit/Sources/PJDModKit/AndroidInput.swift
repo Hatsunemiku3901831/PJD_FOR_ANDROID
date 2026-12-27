@@ -8,20 +8,16 @@ struct AndroidInput {
     let unnamed: Bool
     let invalid: [JSON]
 
-    init(folder: URL, name: String, records: JSON) throws {
-        self.folder = folder
-        let raw: JSON
-        do { raw = try toml(Data(contentsOf: resolve([folder], "config.toml"))) }
-        catch let e as ModKitError { throw ModKitError("config.toml 格式错误，\(e.message)") }
-        unnamed = raw.get("id")?.truth != true && raw.get("name")?.truth != true
-        config = try raw.get("name")?.truth == true ? raw : raw.merging(["name": .string(name)])
+    init(_ view: AndroidUpdate, name: String, originals: URL) throws {
+        folder = view.folder
+        unnamed = view.config.get("id")?.truth != true && view.config.get("name")?.truth != true
+        config = try view.config.get("name")?.truth == true ? view.config : view.config.merging(["name": .string(name)])
         id = packagePrefix(folder, config: config)
-        roots = try AndroidRoots(folder, config: config)
-        var index = try DevicePackFiles(folder, config: config, roots: roots.includes)
-        index.originals = folder
-        let prefix = folder.path.count + 1
-        for (key, file) in index.files where ["usm", "mp4"].contains(file.url.pathExtension.lowercased()) {
-            index.movieRecords[key] = records.get(String(file.url.path.dropFirst(prefix)))
+        roots = view.roots
+        var index = DevicePackFiles(folder, config: config, ordered: view.active.map { ($0.name, $0.file.url) })
+        index.originals = originals
+        for item in view.active where item.file.row.get("originalSha256") != nil && index.movieRecords[item.key] == nil {
+            index.movieRecords[item.key] = item.file.row
         }
         files = index
         var bad = [JSON]()

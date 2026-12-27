@@ -50,9 +50,10 @@ extension DeviceLibrary {
                 }
                 if directory { written += original.bytes }
                 required += original.budget.extra
-                let input = try AndroidInput(folder: data, name: title, records: original.files)
-                try original.files.save(payload.appendingPathComponent("index.json").path)
-                try batch.accept(input, original: original, payload: payload, supplied: supplied, imported: imported,
+                let choice = try batch.prepare(original, folder: data, name: title)
+                let input = try AndroidInput(choice.view, name: title, originals: data)
+                try choice.original.files.save(payload.appendingPathComponent("index.json").path)
+                try batch.accept(input, choice: choice, payload: payload, supplied: supplied, imported: imported,
                                  folder: relative, origin: origin, omitted: original.omitted, nested: androidNested(package, among: packages)) {
                     stage, done, total, bytes in
                     progress(stage, done, total, written + bytes)

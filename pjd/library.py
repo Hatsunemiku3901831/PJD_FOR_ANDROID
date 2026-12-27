@@ -11,7 +11,8 @@ from xml.etree.ElementTree import ParseError
 from pjd import config, library_check, modkit
 from pjd.toolchain import wsl_command
 
-LABELS = {"intake": "收包", "plans": "方案", "order": "次序", "songs": "同号", "apply": "应用"}
+LABELS = {"intake": "收包", "plans": "方案", "order": "次序", "songs": "同号", "apply": "应用",
+          "ordinary": "普通文件", "tables": "歌曲表", "text": "文字表"}
 
 # 每片包含对应的新增固定用例和需要重验的原有用例。
 SHARDS = {
@@ -52,7 +53,8 @@ SHARDS = {
 
 def shard(cfg, runner, name):
     start = time.monotonic()
-    cases = SHARDS[name]
+    cases = (SHARDS | modkit.UPDATE)[name]
+    label = LABELS[name]
     folder = None
     if name == "apply":
         folder = cfg.logs / "library" / f"results-{time.time_ns()}"
@@ -61,7 +63,7 @@ def shard(cfg, runner, name):
     report.parent.mkdir(parents=True, exist_ok=True)
     report.unlink(missing_ok=True)
     match = r"^PJDModKitTests\.(?:" + "|".join(map(re.escape, sorted(cases))) + r")\("
-    # 直接运行编好的 Swift Testing 程序，五片不争 SwiftPM 的目录锁。
+    # 直接运行编好的 Swift Testing 程序，各片不争 SwiftPM 的目录锁。
     env = ("env", "PJD_LIBRARY_RESULTS=" + folder.relative_to(cfg.root).as_posix()) if folder else ()
     command = wsl_command(cfg.tools, "timeout", "-k", "1s", "59s", *env, runner,
                           "--testing-library", "swift-testing", "--filter", match,
@@ -72,20 +74,24 @@ def shard(cfg, runner, name):
         if error.stdout:
             print(error.stdout.decode("utf-8", "replace"))
         if isinstance(error, subprocess.TimeoutExpired) or error.returncode == 124:
-            raise ValueError(f"{LABELS[name]}分片触发 60 秒时限") from error
-        raise ValueError(f"{LABELS[name]}用例失败，退出码 {error.returncode}") from error
+            raise ValueError(f"{label}分片触发 60 秒时限") from error
+        raise ValueError(f"{label}用例失败，退出码 {error.returncode}") from error
     count = modkit.check_report(report, len(cases), required=cases)
     if folder:
         library_check.fixtures(folder)
     elapsed = time.monotonic() - start
     if elapsed > 60:
-        raise ValueError(f"{LABELS[name]}分片触发 60 秒时限")
-    return f"{LABELS[name]}通过 {count} 项，耗时 {elapsed:.1f} 秒"
+        raise ValueError(f"{label}分片触发 60 秒时限")
+    return f"{label}通过 {count} 项，耗时 {elapsed:.1f} 秒"
 
 
 def run(cfg, selected=None):
     library_check.fixed_cases()
-    targets = (selected,) if selected else tuple(SHARDS)
+    run_shards(cfg, SHARDS, selected)
+
+
+def run_shards(cfg, groups, selected=None):
+    targets = (selected,) if selected else tuple(groups)
     # 保留 DEBUG 的自制底和中断用例。优化后六种排列的 48 次实际应用能在同一片内跑完。
     args = ("--build-tests", "--jobs", "6", "-Xswiftc", "-O")
     modkit.swift(cfg, "build", *args, library=True)

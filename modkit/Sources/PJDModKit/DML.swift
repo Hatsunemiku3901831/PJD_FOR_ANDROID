@@ -125,6 +125,7 @@ package struct DMLSong {
     let config: JSON, roots: [URL], sourceHash: String, fragment: Data, keys: [String]
     var audioSources: [String: URL] = [:]
     var inspection: JSON?
+    var indexed: DevicePackFiles?
 }
 
 func packagePrefix(_ folder: URL, config: JSON) -> String {
@@ -161,8 +162,9 @@ package func discoverSongs(_ folder: URL, metadata: (JSON,String)? = nil, device
 // R06。先按根序收齐同号登记。仅有冲突时才需在列歌阶段读谱，普通文件沿用 R05 的整包索引。
 func songRegistrations(_ config: JSON, prefix: String, included: [URL],
                        index: @autoclosure () throws -> DevicePackFiles, invalidID: ((String) -> Void)?) throws -> [DMLSong] {
-    let roots = try AndroidRoots.content(included).map { $0.deletingLastPathComponent() }
-    let files = try existingFile(roots, "rom/mod_pv_db.txt")
+    let lookup = try index()
+    let roots = try lookup.originals == nil ? AndroidRoots.content(included).map { $0.deletingLastPathComponent() } : []
+    let files = lookup.registrations["mod_pv_db.txt"] ?? []
     try require(!files.isEmpty, "missing rom/mod_pv_db.txt")
     var order = [Int](), groups = [Int: [DMLSong]]()
     for file in files {
@@ -181,14 +183,14 @@ func songRegistrations(_ config: JSON, prefix: String, included: [URL],
             let id = androidSongID(pack: prefix, author: config.get("author"), original: pv)
             if groups[pv] == nil { order.append(pv) }
             groups[pv, default: []].append(DMLSong(pid: id, pv: pv, song: parsed.songs[pv]!, config: config,
-                                                  roots: roots, sourceHash: hash, fragment: fragment, keys: uniqueKeys(pvRows)))
+                                                  roots: roots, sourceHash: hash, fragment: fragment, keys: uniqueKeys(pvRows),
+                                                  indexed: lookup.originals == nil ? nil : lookup))
         }
     }
-    let shared = try groups.values.contains { $0.count > 1 } ? index() : nil
     return try order.map { pv in
         let candidates = groups[pv]!
-        guard candidates.count > 1, let shared else { return candidates[0] }
-        return try AndroidInput.firstValid(candidates, files: shared)
+        guard candidates.count > 1 else { return candidates[0] }
+        return try AndroidInput.firstValid(candidates, files: lookup)
     }
 }
 

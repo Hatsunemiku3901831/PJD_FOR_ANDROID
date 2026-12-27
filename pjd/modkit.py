@@ -91,7 +91,22 @@ LIBRARY = {
         "DeviceScenesTests/recognizedFilesAndUnknownFilesAreReportedSeparately",
     },
 }
+UPDATE = {
+    "ordinary": {
+        "AndroidUpdateMatrixTests/ordinary", "AndroidUpdateTests/otherAndPlain", "AndroidUpdateTests/media",
+        "AndroidUpdateTests/nestedAndBatch", "DeviceLibraryTests/updatePreservesPartsWithoutTable",
+    },
+    "tables": {
+        "AndroidUpdateMatrixTests/songs", "AndroidUpdateTests/full", "AndroidUpdateTests/references",
+        "AndroidUpdateTests/replaceAndReselect", "AndroidUpdateTests/shadow",
+    },
+    "text": {
+        "AndroidUpdateMatrixTests/text", "AndroidUpdateTests/rerankAndAppend",
+        "AndroidUpdateTests/emptyAndMissing", "AndroidUpdateTests/textAndBackups",
+    },
+}
 EXTRA = {
+    *set.union(*UPDATE.values()),
     *set.union(*LIBRARY.values()), *IDENTITIES, "AndroidEdenTests/sourceIdentity",
     "DigestTests/nistSHA256", "DigestTests/fragmentedSHA256",
     "AndroidCodePageTests/cp932", "AndroidCodePageTests/gbk",

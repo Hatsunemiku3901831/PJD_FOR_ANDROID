@@ -6,15 +6,17 @@ struct AndroidIntake {
     var packs: [JSON], ledger: AndroidLedger
     var notes = [String](), reports = [JSON]()
     var facts: DeviceFacts?
-    private var changes = [String: (payload: URL, index: Int)]()
+    var storage: AndroidStorage
+    private var changes = [String: (sources: Set<String>, index: Int)]()
 
     init(_ library: DeviceLibrary) throws {
         self.library = library
+        storage = AndroidStorage(library)
         packs = try library.orderedPackages()
         ledger = try library.ledger()
     }
 
-    mutating func accept(_ input: AndroidInput, original: AndroidOriginals, payload: URL, supplied: JSON?, imported: String,
+    mutating func accept(_ input: AndroidInput, choice: AndroidChoice, payload: URL, supplied: JSON?, imported: String,
                          folder: String, origin: JSON, omitted: [String], nested: Bool, step: DeviceStep) throws {
         let songs = try input.songRows { try step("转制", $0, input.tracks.count, 0) }
         let files = input.files
@@ -25,7 +27,7 @@ struct AndroidIntake {
             notes.append("找到了里面的包，已跳过外层空目录 \(folder)")
             return
         }
-        let old = try packs.firstIndex { try $0["id"].text == input.id }
+        let old = choice.old, original = choice.original
         let enabled = try old.map { try packs[$0]["enabled"].boolean } ?? input.roots.enabled
         var messages = try packNotes(input.folder, input.config) + input.roots.notes + files.notes + parts["notes"].strings
         if input.unnamed { messages.append("这个包没有写名字，换了文件名再导入会当成另一个包") }
@@ -36,6 +38,9 @@ struct AndroidIntake {
                 messages.append("PC 插件 \(name) 不会运行，靠它的效果会没有")
             }
         }
+        if let old {
+            messages += try choice.messages(packs[old], title: files.title, enabled: enabled, songs: songs)
+        }
         let info: JSON = [
             "format": .string("pjdfa-pack/1"), "id": .string(input.id),
             "name": .string(files.title), "author": .string(input.config.get("author")?.pythonString ?? ""),
@@ -44,15 +49,23 @@ struct AndroidIntake {
             "imported": .string(imported), "songs": .array(songs), "base": .string(library.catalog.manifest),
             "notes": .strings(messages), "omitted": .strings(omitted),
         ]
-        let metadata = try androidMetadata(input.folder, supplied: supplied)
+        let metadata = try androidMetadata(input.folder, supplied: supplied, view: choice.view)
         let doc = try parts.merging(info).merging(metadata).merging(["kit": library.base.doc["kit"]])
-        let row = try doc.merging(["enabled": .bool(enabled)])
+        var row = try doc.merging(["enabled": .bool(enabled)])
+        if let rule = choice.rule { row = try row.merging(["updateRule": .string(rule)]) }
+        // 重导不刷新时间，不丢失第一次更新时的减少项和提示。
+        if let old, try packs[old]["input"].text == original.hash,
+           try packs[old]["source"].matches(row["source"]), try packs[old]["base"].matches(row["base"]) {
+            row = packs[old]
+        }
         var next = packs
         if let old { next[old] = row } else { next.append(row) }
         let plan = try AndroidSongPlan(base: library.base, previous: ledger, packs: next)
         let selected = plan.packs[old ?? packs.count]
         let result = try selected.merging(["result": .string(old == nil ? "imported" : "updated")])
-        changes[input.id] = (payload, reports.count)
+        storage.staged[original.hash] = payload
+        let sources = Set(choice.view.originals.map { $0.from ?? original.hash })
+        changes[input.id] = (sources, reports.count)
         reports.append(result)
         packs = next
         ledger = plan.ledger
@@ -65,18 +78,25 @@ struct AndroidIntake {
         try updateReports(plan)
         var plans = try library.plans()
         try library.edit { update in
+            try publishFiles(&update)
             for row in packs {
                 let id = try row["id"].text
-                guard let change = changes[id] else { continue }
+                guard changes[id] != nil else { continue }
                 try plans.add(id, enabled: row["enabled"].boolean)
-                let contents = try "files/" + row["input"].text
-                try update.remove(contents)
-                try update.move(change.payload, to: contents)
                 let doc = try JSON.object(row.pairs.filter { $0.0 != "enabled" })
                 try update.save(doc, as: "Packs/\(id)/pack.json")
             }
             try ledger.save(to: &update)
             try update.save(plans.doc, as: "mods.json")
+        }
+    }
+
+    private func publishFiles(_ update: inout DeviceUpdate) throws {
+        for hash in Set(changes.values.flatMap(\.sources)).sorted() {
+            guard let payload = storage.staged[hash] else { continue }
+            let contents = "files/" + hash
+            try update.remove(contents)
+            try update.move(payload, to: contents)
         }
     }
 

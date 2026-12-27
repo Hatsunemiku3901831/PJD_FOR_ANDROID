@@ -311,7 +311,11 @@ struct DeviceLibraryTests {
         try f.library.apply(mounted: [])
         let before = try cacheRoot()
         #expect(exists(before.appendingPathComponent("ready/costumes/" + id)))
-        try importResource("change")
+        // U02。完整替换包含自己的登记表。原来只有资源的输入按 U05 在下一个用例验证。
+        let full = try f.folder("change")
+        try f.addFiles(["light_param/a.txt"], to: full)
+        try Data().writeFile(full.appendingPathComponent("rom/mod_hand_item_data.txt"))
+        _ = try receive(full)
         try f.library.apply(mounted: [])
         let newer = try cacheRoot()
         #expect(!exists(newer.appendingPathComponent("ready/costumes/" + id)))
@@ -323,6 +327,27 @@ struct DeviceLibraryTests {
         #expect(restored == before)
         #expect(!exists(restored.appendingPathComponent("ready/resources/" + id)))
         #expect(exists(restored.appendingPathComponent("ready/costumes/" + id)))
+        #expect(try f.library.order() == [id])
+    }
+
+    @Test func updatePreservesPartsWithoutTable() throws {
+        // U05。与 updateReplacesParts 的旧输入相同，回到完整包以后也要撤销补丁资源。
+        let id = identityPrefix("change")
+        try importCostume("change")
+        try f.library.apply(mounted: [])
+        let before = try cacheRoot()
+        try importResource("change")
+        try f.library.apply(mounted: [])
+        let merged = try cacheRoot()
+        #expect(merged != before)
+        #expect(exists(merged.appendingPathComponent("ready/costumes/" + id)))
+        #expect(exists(merged.appendingPathComponent("ready/resources/" + id)))
+        #expect(try f.library.list()["packs"].items[0]["updateRule"].text == "U05")
+        try importCostume("change")
+        try f.library.apply(mounted: [])
+        let restored = try cacheRoot()
+        #expect(restored == before)
+        #expect(!exists(restored.appendingPathComponent("ready/resources/" + id)))
         #expect(try f.library.order() == [id])
     }
 

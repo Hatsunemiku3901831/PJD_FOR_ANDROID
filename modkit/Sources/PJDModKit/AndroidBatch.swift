@@ -8,22 +8,26 @@ struct AndroidPack {
         self.doc = doc
         let name = try displayName(doc)
         let hash = try doc["input"].text
-        let directory = library.root.appendingPathComponent("files/" + hash)
-        data = directory.appendingPathComponent("data")
+        let storage = AndroidStorage(library)
+        let view: AndroidUpdate
         var checking = "index.json"
         do {
-            files = try JSON.read(directory.appendingPathComponent(checking).path)
-            try require(fingerprint(files) == hash, "清单摘要不符")
-            for (path, row) in try files.pairs {
-                checking = path
-                let url = data.appendingPathComponent(path)
-                try require(!checkPlain(url.path) && deviceSize(url, directory: false) == row["bytes"].integer, "大小不符")
+            view = try storage.load(hash)
+            let originals = view.originals
+            data = originals.contains(where: { $0.from != hash }) ? storage.root : view.folder
+            let prefix = data.path.count + 1
+            var paths = [(String, JSON)]()
+            for file in originals {
+                checking = file.path
+                try require(!checkPlain(file.url.path) && deviceSize(file.url, directory: false) == file.row["bytes"].integer, "大小不符")
+                paths.append((String(file.url.path.dropFirst(prefix)), file.row))
             }
+            files = .object(paths)
         } catch {
             try AndroidWork.propagate(error)
             throw ModKitError("《\(name)》的 \(checking) 不完整，请重新导入")
         }
-        input = try AndroidInput(folder: data, name: doc["name"].text, records: files)
+        input = try AndroidInput(view, name: doc["name"].text, originals: data)
     }
 }
 
