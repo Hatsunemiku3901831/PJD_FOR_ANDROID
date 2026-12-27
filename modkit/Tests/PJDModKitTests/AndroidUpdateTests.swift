@@ -426,3 +426,193 @@ struct AndroidUpdateTests {
         }
     }
 }
+
+// 整批重导。首次按路径顺序逐份生效，随后按每个身份实际收到的清单顺序认同批。
+extension AndroidUpdateTests {
+    private func batch(_ f: DeviceFixture, _ root: URL, _ time: String, library: DeviceLibrary? = nil) throws -> [JSON] {
+        let report = try (library ?? f.library).importSource(root, available: .max, media: f.media, imported: time)
+        return try report["packs"].items
+    }
+
+    private func hidden(_ f: DeviceFixture, table: Bool) throws -> URL {
+        let old = try roots(f), root = f.root.appendingPathComponent("bundle")
+        _ = try send(f, old)
+        try config(root.appendingPathComponent("01"), ["a", "b"])
+        let second = root.appendingPathComponent("02")
+        try config(second, ["new"])
+        try put(second, "new/README.md", "root")
+        let input = try table ? old.appendingPathComponent("b/" + db)
+            : source(f, "variant", charts: [2]).appendingPathComponent(chart)
+        try Data(contentsOf: input).writeFile(second.appendingPathComponent("a/" + (table ? db : chart)))
+        return root
+    }
+
+    private func stableBatch(_ f: DeviceFixture, _ root: URL, check: (JSON) throws -> Void) throws {
+        var before = JSON.object([])
+        for time in ["A", "B", "C"] {
+            let rows = try batch(f, root, time)
+            try #require(rows.count == 2)
+            #expect(try rows.map { try $0["folder"].text } == ["01", "02"])
+            #expect(try rows[1]["result"].text == "updated")
+            if time == "A" {
+                try f.library.apply(mounted: [])
+                before = try payloadFiles(f.mods.path)
+            } else {
+                #expect(try before.matches(payloadFiles(f.mods.path)), "第 \(time) 次改动了库")
+            }
+            try check(rows[1])
+            #expect(try !f.library.list()["pending"].boolean)
+        }
+    }
+
+    @Test(arguments: [false, true]) func replayHidden(_ table: Bool) throws {
+        // GROUP-CHART、GROUP-TABLE、GROUP-SINGLE。固定修订和应用谱实物来自首次独立对照。
+        let f = try DeviceFixture(), root = try hidden(f, table: table)
+        let original = "e9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818"
+        let variant = "c49d107cdd9e3f3974d338f04eee68bdaa9551c29682a9076625ec2e3e19b82c"
+        try stableBatch(f, root) { pack in
+            #expect(try numbers(pack) == [40, 41, 42])
+            #expect(try pack["songs"].items.first?["revision"].text == original)
+            let active = try f.library.list()["packs"].items[0]
+            #expect(try numbers(active) == [40, 41, 42])
+            #expect(try active["songs"].items.first?["revision"].text == original)
+            let actual = try appliedFile(f.mods, "rom_switch/rom/script/pv_983_easy.dsc")
+            #expect(try digest(actual.path) == "216bcf7ef0fb50e3314df14666428a85238f6709d7de49caa058516d6541d19f")
+        }
+        let first = f.root.appendingPathComponent("standalone")
+        try config(first, ["a", "b"])
+        let fresh = try send(f, first)
+        #expect(try numbers(fresh) == (table ? [41, 42] : [40, 41, 42]))
+        if !table { #expect(try fresh["songs"].items.first?["revision"].text == variant) }
+        #expect(try f.library.list()["pending"].boolean)
+    }
+
+    @Test(arguments: [false, true]) func replayLedger(_ patch: Bool) throws {
+        // GROUP-WHOLE、GROUP-PATCH。01 不能从上次最终版补到 40 的音轨再领号。
+        let f = try DeviceFixture(), root = f.root.appendingPathComponent("bundle")
+        let first = try source(f, "bundle/01", charts: [1, 2])
+        let second = try source(f, "bundle/02", first: 41, charts: [2])
+        try FileManager.default.moveItem(at: first.appendingPathComponent(audio), to: second.appendingPathComponent(audio))
+        if patch { try FileManager.default.removeItem(at: second.appendingPathComponent("rom/script/pv_041_easy.dsc")) }
+        try stableBatch(f, root) { pack in
+            #expect(try numbers(pack) == [41])
+            #expect(pack.get("updateRule")?.pythonString == (patch ? "U04" : nil))
+            let rows = try f.library.ledger().songs
+            #expect(try rows.map { try $0["original"].integer } == [41])
+            #expect(try rows.map { try $0["slot"].integer } == [983])
+        }
+    }
+
+    @Test func replayMixed() throws {
+        // GROUP-MIX、GROUP-EDIT。另一身份夹在中间。先只改乙，再只改甲的 02。
+        let f = try DeviceFixture(), root = try hidden(f, table: false)
+        let b = try f.pack("bundle/015", charts: [1], first: 80)
+        let reports = try batch(f, root, "A")
+        try #require(reports.count == 3)
+        #expect(try reports.map { try $0["folder"].text } == ["01", "015", "02"])
+        let prior = try f.library.orderedPackages()[0], ledger = try f.library.ledger().doc
+        let other = try f.pack("other", charts: [2], first: 80).appendingPathComponent("rom/script/pv_080_easy.dsc")
+        try Data(contentsOf: other).write(to: b.appendingPathComponent("rom/script/pv_080_easy.dsc"))
+        try put(b, "README.md", "新说明")
+        let changed = try batch(f, root, "B")
+        #expect(try f.library.orderedPackages()[0].matches(prior))
+        #expect(try f.library.ledger().doc.matches(ledger))
+        #expect(try changed[1]["songs"].items[0]["revision"].text != reports[1]["songs"].items[0]["revision"].text)
+        try f.library.apply(mounted: [])
+        let location = root.appendingPathComponent("02/a/" + chart)
+        let newChart = try source(f, "new", charts: [3]).appendingPathComponent(chart)
+        let bytes = try Data(contentsOf: newChart)
+        #expect(try bytes.count == Data(contentsOf: location).count)
+        try bytes.write(to: location)
+        let last = try batch(f, root, "C")[2]
+        #expect(try last["input"].text != prior["input"].text)
+        #expect(try last["songs"].items[0]["revision"].text != prior["songs"].items[0]["revision"].text)
+        #expect(try f.library.list()["pending"].boolean)
+    }
+
+    @Test func replayRejected() throws {
+        // GROUP-REJECT。末份配置可以读出身份，但依赖字段非法。两份原始摘要都要记下，收下的是第一份。
+        let f = try DeviceFixture(), root = f.root.appendingPathComponent("bundle")
+        let first = try source(f, "bundle/01"), second = try source(f, "bundle/02", first: 41)
+        let config = second.appendingPathComponent("config.toml")
+        let text = try String(contentsOf: config, encoding: .utf8) + "dependencies=7\n"
+        try Data(text.utf8).write(to: config)
+        let hashes = try [first, second].map { try sha256(payloadFiles($0.path).canonical()) }
+        var before = JSON.object([])
+        for time in ["A", "B"] {
+            let result = try batch(f, root, time)
+            try #require(result.count == 2)
+            #expect(try result.map { try $0["folder"].text } == ["01", "02"])
+            #expect(try result[1]["result"].text == "rejected")
+            #expect(try numbers(result[0]) == [40])
+            let current = try f.library.orderedPackages()[0]
+            #expect(try current["inputs"]["hashes"].strings == hashes)
+            #expect(try current["inputs"]["accepted"].integer == 1)
+            if time == "A" {
+                try f.library.apply(mounted: [])
+                before = try payloadFiles(f.mods.path)
+            } else {
+                #expect(try before.matches(payloadFiles(f.mods.path)))
+                #expect(try !f.library.list()["pending"].boolean)
+            }
+        }
+    }
+
+    @Test(arguments: ["来源", "目录", "底"]) func replayMetadata(_ change: String) throws {
+        // GROUP-META。即使外部信息有变化，内容仍是第一次的合成结果。
+        let f = try DeviceFixture(), other = try DeviceFixture(images: "another")
+        var root = try hidden(f, table: false)
+        let old = try batch(f, root, "A")[1]
+        let ledger = try f.library.ledger().doc
+        var library = f.library
+        if change == "来源" {
+            let renamed = f.root.appendingPathComponent("renamed")
+            try FileManager.default.moveItem(at: root, to: renamed)
+            root = renamed
+        } else if change == "目录" {
+            try FileManager.default.moveItem(at: root.appendingPathComponent("02"), to: root.appendingPathComponent("03"))
+        } else {
+            library = DeviceLibrary(root: f.mods, base: other.library.base, catalog: other.library.catalog)
+        }
+        let pack = try batch(f, root, "B", library: library)[1]
+        #expect(try pack["source"]["name"].text == root.lastPathComponent)
+        #expect(try pack["folder"].text == (change == "目录" ? "03" : "02"))
+        #expect(try pack["base"].text == library.catalog.manifest)
+        #expect(try pack["input"].matches(old["input"]))
+        #expect(try pack["updateRule"].text == "U05")
+        #expect(try pack["songs"].items[0]["revision"].text == old["songs"].items[0]["revision"].text)
+        #expect(try library.ledger().doc.matches(ledger))
+        let latest = try library.orderedPackages()[0]
+        #expect(try latest["input"].matches(old["input"]))
+        let files = try AndroidPack(latest, library: library).input.files
+        #expect(try files.read("label") == Data("a/rom_steam_cn".utf8))
+        let tables = try #require(files.registrations["mod_pv_db.txt"])
+        #expect(try tables.map { try parsePV(Data(contentsOf: $0), "table").rows[0].number } == [41, 40, 42])
+    }
+
+    @Test func replayRepair() throws {
+        // GROUP-REPAIR。完整包的输入摘要没变，损坏的库内原件也要修复。
+        let f = try DeviceFixture(), folder = try source(f, "full")
+        let pack = try send(f, folder)
+        let stored = try f.mods.appendingPathComponent("files/\(pack["input"].text)/data/" + chart)
+        let bytes = try Data(contentsOf: stored)
+        try Data(bytes.prefix(5)).write(to: stored)
+        _ = try send(f, folder, time: "B")
+        #expect(try Data(contentsOf: stored) == bytes)
+        try f.library.apply(mounted: [])
+        #expect(try !f.library.list()["pending"].boolean)
+    }
+
+    @Test func replayOrder() throws {
+        // GROUP-ORDER。新顺序和中间导入过的另一版都要重新处理。
+        let f = try DeviceFixture(), root = f.root.appendingPathComponent("bundle")
+        let first = try source(f, "bundle/01")
+        _ = try source(f, "bundle/02", first: 41)
+        #expect(try numbers(batch(f, root, "A")[1]) == [41])
+        try FileManager.default.moveItem(at: first, to: root.appendingPathComponent("03"))
+        #expect(try numbers(batch(f, root, "B")[1]) == [40])
+        _ = try send(f, source(f, "third", first: 42))
+        #expect(try numbers(batch(f, root, "C")[1]) == [40])
+        #expect(try f.library.ledger().songs.map { try $0["original"].integer } == [40, 41, 42])
+    }
+}

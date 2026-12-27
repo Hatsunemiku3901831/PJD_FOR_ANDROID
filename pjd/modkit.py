@@ -95,16 +95,19 @@ UPDATE = {
     "ordinary": {
         "AndroidUpdateMatrixTests/ordinary", "AndroidUpdateTests/otherAndPlain", "AndroidUpdateTests/media",
         "AndroidUpdateTests/movieAlternatives",
+        "AndroidUpdateTests/replayLedger", "AndroidUpdateTests/replayRepair",
         "AndroidUpdateTests/nestedAndBatch", "DeviceLibraryTests/updatePreservesPartsWithoutTable",
     },
     "tables": {
         "AndroidUpdateMatrixTests/songs", "AndroidUpdateTests/full", "AndroidUpdateTests/references",
         "AndroidUpdateTests/repeatedBatch",
+        "AndroidUpdateTests/replayMixed", "AndroidUpdateTests/replayOrder", "AndroidUpdateTests/replayRejected",
         "AndroidUpdateTests/replaceAndReselect", "AndroidUpdateTests/shadow",
     },
     "text": {
         "AndroidUpdateMatrixTests/text", "AndroidUpdateTests/rerankAndAppend",
         "AndroidUpdateTests/sharedLanguageRoot",
+        "AndroidUpdateTests/replayHidden", "AndroidUpdateTests/replayMetadata",
         "AndroidUpdateTests/emptyAndMissing", "AndroidUpdateTests/textAndBackups",
     },
 }
