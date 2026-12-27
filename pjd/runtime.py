@@ -10,7 +10,8 @@ from pjd.config import ROOT
 
 RUNTIME = ROOT / "native/runtime"
 DM = RUNTIME / "nxnative/dm"
-HOST_SOURCES = (ROOT / "native/ext/hooks.c", ROOT / "native/session/pjd_host.c")
+HOST_SOURCES = (ROOT / "native/ext/hooks.c", ROOT / "native/session/pjd_host.c",
+                ROOT / "native/session/keyboard.c")
 
 
 def shader_inventory(path, report):
@@ -37,6 +38,8 @@ def app_assets(profile):
 
 
 def build_host(config, profile, out, sources=(), *, release=False, adrenotools=False):
+    from pjd.generate import input_headers
+    input_headers(profile, out / "gen" / profile.name)
     write_sources(out, profile.name, (*HOST_SOURCES, *sources))
     command = [config.executable("python"), "-B", DM / "android/build.py", "--lib", "--game", profile.name,
                "--ndk", config.tools["ndkRuntime"], "--out", out]

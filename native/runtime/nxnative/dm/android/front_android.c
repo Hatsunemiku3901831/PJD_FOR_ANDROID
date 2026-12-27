@@ -11,6 +11,7 @@
 #include "dm_input.h"
 #include "locale_android.h"
 #include "pad_slots.h"
+#include "../../../../ext/overlay.h"
 #include "overlay_layout.h"
 #include "stick_axis.h"
 #include "pixel_font.h"
@@ -200,6 +201,7 @@ static int fps_opt_press(int item) {   // a menu item of the Counter or Style ta
 // FPS_OPTS_END
 int dm_fps_opts(void) { return atomic_load(&g_fps_opts); }   // gfx_vk_present.c: the counter's options, packed (fpso_*)
 static void settings_load(void) {
+    if (EXT_PAD) atomic_store(&g_set_zone, 1);
     char p[600]; snprintf(p, sizeof p, "%s/settings.txt", g_root); FILE *f = fopen(p, "r"); char line[128]; int seen_overlay = 0, seen_touch = 0;
     while (f && fgets(line, sizeof line, f)) { int v; if (sscanf(line, "overlay=%d", &v) == 1) { atomic_store(&g_set_overlay, v != 0); seen_overlay = 1; } else if (sscanf(line, "rumble=%d", &v) == 1) atomic_store(&g_set_rumble, v != 0);
         else if (sscanf(line, "touch=%d", &v) == 1) { atomic_store(&g_set_touch, v != 0); seen_touch = 1; }
@@ -487,9 +489,11 @@ static uint64_t pad_axis_buttons(const float axes[8]) {
     if (axes[7] > 0.5f) b |= DM_BTN_DOWN;
     return b;
 }
+#include "../../../../ext/keyboard.h"
 static void pad_publish(int p) {   // caller holds g_slot_mu
     uint64_t b = g_btn[p] | (p ? 0 : g_shake_btn) | pad_axis_buttons(g_ax[p]);
     int32_t lx, ly, rx, ry; dm_stick_xy(g_ax[p][0], g_ax[p][1], &lx, &ly); dm_stick_xy(g_ax[p][2], g_ax[p][3], &rx, &ry);
+    if (!p) ext_mix_keys(&b, &lx, &ly, &rx, &ry);
     dm_pad_set_player(p, b, lx, -ly, rx, -ry);   // Android's y grows downward, the Switch's upward
 }
 static const void *pad_owner(int id) { return (const void *)((uintptr_t)(uint32_t)id + 1); }   // the slot table's key for a device id (never null)
@@ -601,6 +605,7 @@ float dm_overlay_scale(void) {
         { float y0, bh; if (ov_band((float)ww, (float)h, &y0, &bh)) h = (int)bh; }   // (the band under the picture is the gamepad's window: overlay_layout.h ov_band)
         float face = 0.1f; const ov_ctl *L = OV_CTLS; for (int i = 0; i < OV_N; i++) if (L[i].kind == OV_BUTTON && L[i].btn == DM_BTN_A) face = L[i].w;   // A's width, in window heights
         if (h > 0 && g_dpi > 0 && g_dpi < 0xfffe) { float mm = face * (float)h / (float)g_dpi * 25.4f; s = OV_MIN_MM / mm; if (s < 1) s = 1; if (s > 1.45f) s = 1.45f; s = ov_fit_scale(OV_CTLS, (float)ww, (float)h, s); }   // (no further than the controls fit the window)
+        if (EXT_PAD) s = 1;
         LOG("[overlay] window %dx%d, density %d dpi: face buttons %.1f mm, controls x%.2f", ww, h, g_dpi, h > 0 && g_dpi > 0 && g_dpi < 0xfffe ? face * h / g_dpi * 25.4f : 0, s); }
     return s;
 }
@@ -646,11 +651,13 @@ static int ctl_at(float x, float y, float W, float H) {   // the control under (
     if (!vis) return -1;   // no overlay at all (dm_overlay_visible's weak default without a front end): every touch is the game's
     for (int i = 0; i < OV_N; i++) {
         const ov_ctl *c = &OV_CTLS[i]; if (!shown && c->kind != OV_MENU) continue;   // 2 and touch passthrough (3): only the menu button answers, the rest is the game's
+        if (ext_silent_stick(c)) continue;
         if (ov_off(c)) continue;   // hidden by the player in the layout editor
         float b[4]; ov_box(c, W, H, b);
         float d = ov_sdf(c, b, x - b[0], y - b[1]), reach = ov_reach(c, b, H), m = fminf(b[2], b[3]);
         if (d < reach && (d + m) / (m + reach) < bd) { bd = (d + m) / (m + reach); best = i; }   // between two, the one the touch is deeper into, for its size
     }
+    if (EXT_PAD) return best;
     if (shown && !atomic_load(&g_edit) && (best < 0 || (OV_CTLS[best].kind == OV_BUTTON && (OV_CTLS[best].btn & (DM_BTN_A | DM_BTN_B | DM_BTN_X | DM_BTN_Y))))) {
         uint64_t pair = ov_face_combo(OV_CTLS, x, y, W, H);
         if (pair) for (int i = 0; i < OV_N; i++) if (OV_CTLS[i].kind == OV_BUTTON && (OV_CTLS[i].btn & pair)) return i;
@@ -671,6 +678,7 @@ static void menu_drag(const ov_ctl *m, float x, float y, float W, float H) {   /
     cust_place(0, l, i, fx, fy); atomic_fetch_add(&g_cust_ver, 1);
 }
 
+#include "../../../../ext/input.h"
 // ---- controllers attached: InputDevice's list, read once a second through JNI (a code-less NativeActivity has no InputManager listener). A device counts
 // when it is a gamepad or a joystick and not virtual (the tablet's own keys, touch screen and pen are neither), and once it has sent input: Xiaomi phones
 // keep a system device "uinput-xiaomi" attached for good that says it is a gamepad (issues #22, #210). The count controls vibration routing.
@@ -824,6 +832,7 @@ int dm_overlay_sr(void) { return atomic_load(&g_set_sr); }   // gfx_vk_present.c
 int dm_overlay_sharp(void) { return atomic_load(&g_set_sharp); }   // its Sharpness, percent
 static void menu_open(int hi) {
     if (!atomic_load(&g_running) || atomic_exchange(&g_menu, 1)) return;
+    if (EXT_PAD) ext_release_device(-1);
     atomic_store(&g_menu_hi, hi); atomic_store(&g_menu_scroll, 0); g_menu_ptr = -1;
     if (atomic_load(&g_sv_st) != OVX_BUSY) atomic_store(&g_sv_st, OVX_IDLE);   // the last export's note goes (one still copying stays)
     dm_input_set(0, 0, 0, 0, 0); dm_touch_set(NULL, 0); atomic_store(&g_touch_btn, 0);   // nothing stays pressed in the game
@@ -1349,6 +1358,7 @@ static int overlay_text_input(const char *title, const char *sub, const char *gu
     g_tx.done = g_tx.ok = 0; g_tx.sel = 11; g_tx.shift = g_tx.n == 0; g_tx.ptr = -1;   // the highlight on q; a capital first, as on a phone
     pthread_mutex_unlock(&g_tx_mu);
     dm_input_set(0, 0, 0, 0, 0); dm_touch_set(NULL, 0); atomic_store(&g_touch_btn, 0);   // nothing stays pressed in the game
+    if (EXT_PAD) ext_request_release(-1);
     atomic_store(&g_tx_on, 1); hold_sync(); tx_changed();
     LOG("[text] entry open: \"%s\" (at most %d characters)", g_tx.title, g_tx.max);
     pthread_mutex_lock(&g_tx_mu);
@@ -1398,12 +1408,14 @@ static void touch_event(AInputEvent *e) {
     if (atomic_load(&g_tx_on)) { tx_touch(e, W, H); return; }   // the text entry's keys
     if (atomic_load(&g_menu)) { if (atomic_load(&g_edit)) ed_touch(e, W, H); else if (atomic_load(&g_sp_on)) sp_touch(e, W, H); else menu_touch(e, W, H); return; }
     int act = AMotionEvent_getAction(e) & AMOTION_EVENT_ACTION_MASK, ai = AMotionEvent_getAction(e) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
+    if (EXT_PAD && act == AMOTION_EVENT_ACTION_CANCEL) { ext_cancel_event(e); return; }
     size_t pc = AMotionEvent_getPointerCount(e);
     if (act == AMOTION_EVENT_ACTION_DOWN || act == AMOTION_EVENT_ACTION_POINTER_DOWN) {
         int i = act == AMOTION_EVENT_ACTION_DOWN ? 0 : ai, id = AMotionEvent_getPointerId(e, (size_t)i) & 31;
         // the first finger down: no other is, so every pointer's control is stale (a lift the text entry took, tx_touch), which zone_stick would read as a held stick
         if (act == AMOTION_EVENT_ACTION_DOWN) { for (int k = 0; k < 32; k++) g_ptr_ctl[k] = 0; g_menu_reveal_ptr = -1; }
         float tx = AMotionEvent_getX(e, (size_t)i), ty = AMotionEvent_getY(e, (size_t)i);
+        ext_begin_touch();
         int c = ctl_at(tx, ty, W, H);
         int autohide = atomic_load(&g_set_menu_autohide) && atomic_load(&g_menu_btn);
         int64_t now_t = mono_ns();
@@ -1451,6 +1463,7 @@ static void touch_event(AInputEvent *e) {
         }
         if (c < 0) { if (n < 16) { t[n].id = (uint32_t)id & 15; t[n].x = (x / W - pic[0]) / pic[2]; t[n].y = (y / H - pic[1]) / pic[3]; n++; } continue; }   // relative to the game's picture
         const ov_ctl *k = &OV_CTLS[c];
+        if (ext_finger_button(k, &btn)) continue;
         if (k->kind == OV_MENU) { if (id == g_drag.id) { if (atomic_load(&g_set_menu_autohide)) atomic_store(&g_menu_reveal_until, mono_ns() + MENU_REVEAL_NS); menu_drag(k, x, y, W, H); } continue; }
         float b[4]; ov_box(k, W, H, b);
         float dx = (x - b[0]) / b[2], dy = (y - b[1]) / b[2], m = sqrtf(dx * dx + dy * dy);   // in the control's half widths (a stick's or the d-pad's radius)
@@ -1462,6 +1475,7 @@ static void touch_event(AInputEvent *e) {
         } else {
             float ox = fminf(fmaxf(g_ptr_origin[id][0], b[2]), W - b[2]);
             float oy = fminf(fmaxf(g_ptr_origin[id][1], b[2]), H - b[2]);
+            ext_stick_origin(id, &ox, &oy);
             ov_touch_stick(x - ox, y - oy, b[2], k->kind == OV_STICK_R, &dx, &dy);
             if (atomic_load(&g_set_zone)) { at[k->kind == OV_STICK_R][0] = ox / W; at[k->kind == OV_STICK_R][1] = oy / H; }   // the stick drawn where the finger went down
             kn[k->kind == OV_STICK_R][0] = dx; kn[k->kind == OV_STICK_R][1] = dy; held[k->kind == OV_STICK_R] = 1;   // the knob shows the output
@@ -1483,6 +1497,7 @@ static void touch_event(AInputEvent *e) {
 }
 static void pad_mark_used(int32_t device, int p) {   // p: the player its input goes to (pad_player)
     g_pad_used = 1;
+    ext_note_controller(device);
     atomic_store(&g_pad_in, device);
     // The touch gamepad and the game's rumble are player 1's as the game sees it: player 1's own input, and in a one-player game every player's, which hle_hid.c merges into
     // player 1 (dm_player_seen_as). Another player's input (or a controller's with no player) leaves them as they are: after player 1's controller went, player 1 plays on
@@ -1500,6 +1515,7 @@ static int handle_event(AInputEvent *e) {
             if (down && AKeyEvent_getRepeatCount(e) == 0) { if (atomic_load(&g_menu)) menu_close(); else menu_open(k == AKEYCODE_BACK ? -1 : 0); }
             return 1;
         }
+        if (ext_keyboard(e, src, k, down)) return 1;
         uint64_t bit = key_bit(k);
         if (!bit) {   // the rest: the system's. A controller's key nothing maps is logged once, so a new controller's menu key can be found
             static uint8_t seen[64];
@@ -1719,6 +1735,7 @@ static void *input_thread(void *a) {
     uint64_t prev = 0, latched = 0, sample = 0; int64_t since = 0;
     for (;;) {
         ALooper_pollOnce(latched ? 10 : -1, NULL, NULL, NULL);
+        ext_drain_release();
         ext_touch_drain();
         if (!dm_external_active()) { prev = latched = 0; atomic_store(&g_ext_presses, 0); atomic_store(&g_ext_touch_enabled, 0); continue; }
         if (atomic_load(&g_ext_touch_enabled)) continue;
