@@ -6,7 +6,7 @@
 
 ## 现在有什么
 
-【实】日版输入和镜像已核对。Swift 内核已在 Mate X3 上独立运行。`python -B tools/build.py debug` 生成游戏文件并编译调试包，应用目前仅电脑验证。
+【实】日版输入和镜像已核对。Swift 内核已在 Mate X3 上独立运行。`python -B tools/build.py debug` 生成游戏文件并编译调试包，`python -B tools/build.py run` 部署到测试机并启动。已在 Mate X3 上以 720p 进入选曲和演奏。
 
 ## 现在能用的命令
 

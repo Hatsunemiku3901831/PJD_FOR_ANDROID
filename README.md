@@ -4,7 +4,7 @@
 
 > A personal, offline Android port of the Japanese Nintendo Switch release of *Hatsune Miku: Project DIVA MEGA39's* v1.0.9. This repository holds build tools, host code and configuration only. No game data, keys or songs are included; you must supply your own.
 
-【实】可在 Windows x64 上核对日版输入和制作镜像。Swift 内核使用 WSL2 的 Ubuntu 24.04 构建。环境和命令见[安装说明](docs/SETUP.md)。安卓应用尚未完成。
+【实】可在 Windows x64 上核对日版输入和制作镜像。Swift 内核使用 WSL2 的 Ubuntu 24.04 构建。调试包已在 Mate X3 上进入选曲和演奏。环境和命令见[安装说明](docs/SETUP.md)。
 
 ## 打算做成什么样
 

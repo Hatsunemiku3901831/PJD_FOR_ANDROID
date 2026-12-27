@@ -1,0 +1,174 @@
+"""为本项目的调试包部署已核对的游戏目录和启动文件。"""
+
+import hashlib
+import shlex
+import tarfile
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+
+from pjd import apk, config, generate, inputs, manifest, phone
+
+CHUNK = 64 << 20
+
+
+@dataclass(frozen=True)
+class File:
+    name: str
+    path: Path
+    size: int
+    sha256: str
+
+
+def run(args):
+    start = time.monotonic()
+    cfg = config.load()
+    generated = generate.generate(cfg, args.display, args.framerate)
+    package = apk.build(cfg)
+    target = phone.connect(cfg)
+    deploy(target, package, cfg.build, sources(cfg, generated))
+    print(f"部署和启动共 {time.monotonic() - start:.2f} 秒")
+
+
+def sources(cfg, generated):
+    rows = inputs.image_rows(cfg.profile)
+    dlc, = (r["name"] for r in rows if "Yellow" in r["songs"].split("|"))
+    romfs = inputs.romfs_sources(cfg, rows)
+    return {"game/RomFS": romfs["romfs"], f"game/aoc/{dlc}": romfs[dlc], "generated": generated}
+
+
+def deploy(target, package, work, folders):
+    with target.stage("核对文件和可用空间", 300):
+        with ThreadPoolExecutor(1) as pool:
+            local = pool.submit(inventory, folders)
+            existing = remote_hashes(target, folders)
+            files = local.result()
+        todo = changed(files, existing)
+        required = sum(f.size for f in todo) + package.stat().st_size
+        if todo:
+            required += min(CHUNK, max(f.size for f in todo)) + (1 << 20)
+        free = target.available()
+        if free < required:
+            raise ValueError(f"手机空间不足，需要 {required} 字节，剩余 {free} 字节")
+    with target.stage("安装调试包和创建目录", 180):
+        target.install(package)
+    if todo:
+        with target.stage("推送和核对游戏文件", 2400):
+            push(target, work, todo)
+            remaining = changed(files, remote_hashes(target, folders))
+            if remaining:
+                raise ValueError(f"推送后 SHA-256 不符或缺少文件 {remaining[0].name}")
+    print(f"手机 SHA-256 全部匹配 {len(files)} 份，本次推送 {len(todo)} 份", flush=True)
+    with target.stage("启动游戏", 180):
+        target.launch()
+
+
+def inventory(folders):
+    def describe(pair):
+        name, path = pair
+        return File(name, path, path.stat().st_size, manifest.digest(path))
+
+    records = {}
+    with ThreadPoolExecutor(6) as pool:
+        for prefix, root in folders.items():
+            items = ((f"{prefix}/{p.relative_to(root).as_posix()}", p) for p in root.rglob("*") if p.is_file())
+            group = list(pool.map(describe, items))
+            records.update((f.name, f) for f in group)
+            print(f"{prefix} 共 {len(group)} 个文件，{sum(f.size for f in group)} 字节", flush=True)
+    return records
+
+
+def changed(files, remote):
+    if extra := remote.keys() - files.keys():
+        raise ValueError(f"手机目录多出文件 {min(extra)}，保留现场")
+    return [f for name, f in files.items() if remote.get(name) != f.sha256]
+
+
+def remote_hashes(target, folders):
+    hashes = {}
+    for name in folders:
+        target.cool()
+        folder = shlex.quote(name)
+        # toybox 的 find -exec 在部分系统上超出参数长度会漏文件。限制每批 64 个路径。
+        result = target.shell(f"[ -d {phone.ROOT}/{folder} ] || exit 0; cd {phone.ROOT} && "
+                              f"find {folder} -type f -print0 | xargs -0 -r -n 64 sha256sum", timeout=270)
+        for line in result.splitlines():
+            digest, path = line.split(maxsplit=1)
+            hashes[path] = digest
+    return hashes
+
+
+def push(target, work, todo):
+    total = sum(f.size for f in todo)
+    print(f"需传输 {len(todo)} 个文件，共 {total} 字节", flush=True)
+    done = 0
+    with tempfile.TemporaryDirectory(dir=work) as temp:
+        piece = Path(temp, "piece")
+        for group in batches(todo):
+            if group[0].size > CHUNK:
+                push_large(target, piece, group[0])
+            else:
+                push_tar(target, piece, group)
+            done += sum(f.size for f in group)
+            print(f"推送 {done / 2**20:.1f} / {total / 2**20:.1f} MiB", flush=True)
+
+
+def batches(files):
+    group, size = [], 0
+    for f in files:
+        if f.size > CHUNK:
+            yield [f]
+            continue
+        if group and (size + f.size > CHUNK or len(group) == 1024):
+            yield group
+            group, size = [], 0
+        group.append(f)
+        size += f.size
+    if group:
+        yield group
+
+
+def push_tar(target, piece, files):
+    target.cool()
+    with tarfile.open(piece, "w", format=tarfile.GNU_FORMAT) as bundle:
+        for f in files:
+            info = tarfile.TarInfo(f.name)
+            info.size = f.size
+            with f.path.open("rb") as src:
+                bundle.addfile(info, src)
+    target.push(piece, f"{phone.ROOT}/.pjdfa-transfer.tar")
+    target.shell(f"cd {phone.ROOT} && tar -xf .pjdfa-transfer.tar && rm .pjdfa-transfer.tar", timeout=90)
+
+
+def push_large(target, piece, f):
+    # 分片只占用一个块的额外空间。断线后核实临时文件整段的摘要再续传。
+    partial = f".pjdfa-{f.sha256}.part"
+    dest = shlex.quote(f.name)
+    folder = shlex.quote(Path(f.name).parent.as_posix())
+    base = f"cd {phone.ROOT} && "
+    result = target.shell(base + f"if [ -f {partial} ]; then stat -c %s {partial} && sha256sum {partial}; fi",
+                          timeout=180)
+    with f.path.open("rb") as src:
+        resume = 0
+        if result:
+            size, digest, _ = result.split()
+            if int(size) <= f.size and prefix_hash(src, int(size)) == digest:
+                resume = int(size)
+            else:
+                src.seek(0)
+        for pos in range(resume, f.size, CHUNK):
+            target.cool()
+            piece.write_bytes(src.read(CHUNK))
+            target.push(piece, f"{phone.ROOT}/.pjdfa-chunk")
+            op = ">>" if pos else ">"
+            target.shell(base + f"cat .pjdfa-chunk {op} {partial} && rm .pjdfa-chunk", timeout=90)
+    target.shell(base + f"mkdir -p {folder} && mv {partial} {dest}")
+
+
+def prefix_hash(src, size):
+    sha = hashlib.sha256()
+    for pos in range(0, size, CHUNK):
+        sha.update(src.read(min(CHUNK, size - pos)))
+    return sha.hexdigest()

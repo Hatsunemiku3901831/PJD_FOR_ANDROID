@@ -176,6 +176,18 @@ python -B tools/build.py debug
 
 【实】Gradle 缓存放在 `private/build/gradle-home`，首次构建从 Google Maven 和 Maven Central 解析依赖。用 AGP 的调试身份，留在本机 `private/android-user`。调试包使用系统驱动，只打包 arm64 的 `libdmhost.so`。
 
+## 安装调试包和启动
+
+```powershell
+python -B tools/build.py run
+```
+
+【实】在已授权测试机上增量生成、构建、安装和推送，再启动游戏。要求 API 31 或更新、支持 `arm64-v8a`、骁龙 8 系。多台设备连接时用 `ANDROID_SERIAL` 指定其中一台。启动命令确认游戏进程存在，选曲和进歌另验。
+
+【实】这一步先用本体和含《Yellow》的 DLC 7 散文件。工具在动手机文件前检查剩余空间，按 APK 摘要判断是否覆盖安装。首次运行由应用自己建外部目录。断线后再次执行同一命令，电脑和手机核过 SHA-256 的文件不会重传。小文件合并成批传送，大文件按 64 MiB 分片，续传前复核已有前缀。
+
+【静】推送阶段限 40 分钟。热状态达到 3 或电池达到 42 °C 时暂停，降温时间单独计算。某步超时会收集本应用的诊断信息到 `private/logs/B12/` 并结束本应用。
+
 ## 测试机
 
 在手机上设一次：
@@ -189,6 +201,6 @@ python -B tools/build.py debug
 
 | 内容 | 哪张卡补 |
 | --- | --- |
-| 安装、推送、启动 | B12、B3 |
+| 推送全部镜像和从镜像启动 | B3 |
 | 无人值守测试 | B8 |
 | 从零构建的完整说明 | D5 |

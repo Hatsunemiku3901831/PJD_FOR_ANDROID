@@ -6,7 +6,7 @@
 - [generate.py](generate.py) 按[清单](manifest.py)准备模块与[着色器](shaders.py)，[apk.py](apk.py) 另行编译和检查调试包。
 - 运行层的 Python 工具只经过一个模块引用，别处不写 `native/runtime` 的路径。
 - 镜像、输入、参考的位置只由一个模块从 `local.properties` 读，别处不自己拼。在副本里，它按 `pjd.main` 去主目录找。产物只写进自己这份的 `private/`。
-- 真机步骤都要有总时限。卡住就取证、停掉、往下走。
+- [phone.py](phone.py) 选择设备和安装调试包，[deploy.py](deploy.py) 校验、推送、启动。真机步骤都要有总时限。卡住就取证、停掉、往下走。
 - 遇到不认识的配置行就报错，写明文件和行号，不跳过。
 
 看[工作区卡](../docs/cards/workspace.md)和[安装说明](../docs/SETUP.md)。

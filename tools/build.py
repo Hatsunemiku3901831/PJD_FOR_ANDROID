@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pjd import apk, generate, inputs
+from pjd import apk, deploy, generate, inputs
 
 
 def main():
@@ -20,6 +20,7 @@ def main():
     generate_cmd.set_defaults(run=generate.run)
     sub.add_parser("apk", help="只编译和检查调试包，不读取游戏输入").set_defaults(run=apk.run)
     sub.add_parser("debug", help="准备游戏产物并构建调试包").set_defaults(run=debug, check=False)
+    sub.add_parser("run", help="编译并增量部署到已授权的骁龙 8 系测试机").set_defaults(run=deploy.run)
     parser.set_defaults(display="720p", framerate=60)
     args = parser.parse_args()
     try:
