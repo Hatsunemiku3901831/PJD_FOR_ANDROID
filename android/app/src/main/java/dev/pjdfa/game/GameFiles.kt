@@ -15,7 +15,7 @@ import kotlinx.serialization.json.longOrNull
 
 internal sealed interface GameStatus
 internal data class Unavailable(val reason: String) : GameStatus
-internal data class Ready(val files: GameFiles, val framerate: Int) : GameStatus {
+internal data class Ready(val files: GameFiles, val framerate: Int, val memory: String = "111") : GameStatus {
     fun environment(debug: Boolean) = buildMap {
         put("EXT_APP_MODULES", files.modules.path)
         put("DM_VK_SHADERS", files.shaders.path)
@@ -29,6 +29,10 @@ internal data class Ready(val files: GameFiles, val framerate: Int) : GameStatus
         put("DM_VK_WINDOW_GAME_RATE", "1")
         put("DM_PRESENT_HZ", framerate.toString())
         put("DM_ADAPTIVE_FPS", "0")
+        val stage = if (debug) memory else "111"
+        if (stage[0] == '1') put("DM_VK_ZEROCOPY_LAZY", "2")
+        if (stage[1] == '1') put("DM_VK_IMG_BLOCKS", "0")
+        if (stage[2] == '1') put("PJD_VK_COMPACT_DESCRIPTORS", "1")
         if (debug) put("DM_CTL", files.control.path)
     }
 }
@@ -42,6 +46,7 @@ internal data class GameFiles(val root: File) {
     val romfs = game.resolve("romfs.img")
     val aoc = game.resolve("aoc")
     val control = root.resolve("ctl.txt")
+    val memoryControl = root.resolve("ctl-memory.txt")
 }
 
 private const val FORMAT = 1L
@@ -60,7 +65,9 @@ private val knownImages = BuildConfig.GAME_IMAGES.split(' ').associate {
     name to ImageRecord(bytes.toLong(), index)
 }
 
-internal fun inspectGame(root: File?, images: Map<String, ImageRecord> = knownImages): GameStatus {
+internal fun inspectGame(
+    root: File?, images: Map<String, ImageRecord> = knownImages, debug: Boolean = BuildConfig.DEBUG,
+): GameStatus {
     if (root == null) return Unavailable("无法访问应用的外部文件目录。")
     val files = GameFiles(root)
     if (!files.manifest.isFile) return Unavailable("缺少启动清单 generated/manifest.json，请先传入生成物。")
@@ -68,7 +75,14 @@ internal fun inspectGame(root: File?, images: Map<String, ImageRecord> = knownIm
         val manifest = Json.parseToJsonElement(files.manifest.readText()) as? JsonObject
             ?: return Unavailable("启动清单不是 JSON 对象。")
         val status = inspectManifest(files, manifest)
-        if (status is Ready) checkImages(files, images) ?: status else status
+        if (status !is Ready) return status
+        checkImages(files, images)?.let { return it }
+        if (!debug || !files.memoryControl.isFile) return status
+        val stage = files.memoryControl.readText().removeSuffix("\n").removeSuffix("\r")
+        if (stage !in listOf("000", "100", "110", "111")) {
+            return Unavailable("ctl-memory.txt 只接受 000、100、110 或 111。")
+        }
+        status.copy(memory = stage)
     } catch (_: SerializationException) {
         Unavailable("启动清单不是有效的 JSON，请重新生成。")
     } catch (error: IOException) {

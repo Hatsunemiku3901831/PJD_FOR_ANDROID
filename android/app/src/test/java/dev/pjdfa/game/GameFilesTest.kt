@@ -102,6 +102,35 @@ class GameFilesTest {
         assertEquals(Ready(GameFiles(root), 60), inspectGame(root, images))
     }
 
+    @Test fun memoryStagesOnlyChangeTheThreeStartupSettings() {
+        val lazy = "DM_VK_ZEROCOPY_LAZY" to "2"
+        val imagesAlone = "DM_VK_IMG_BLOCKS" to "0"
+        val compact = "PJD_VK_COMPACT_DESCRIPTORS" to "1"
+        val defaults = mapOf(lazy, imagesAlone, compact)
+        val control = root.resolve("ctl-memory.txt")
+        val initial = (inspectGame(root, images) as Ready).environment(true)
+        val unchanged = initial - defaults.keys
+        assertEquals(unchanged + defaults, initial)
+        for ((stage, expected) in listOf("000" to emptyMap(), "100" to mapOf(lazy),
+                "110" to mapOf(lazy, imagesAlone), "111" to defaults)) {
+            control.writeText(stage + "\n")
+            val debug = (inspectGame(root, images, debug = true) as Ready).environment(true)
+            val release = (inspectGame(root, images, debug = false) as Ready).environment(false)
+            assertEquals(unchanged + expected, debug)
+            assertEquals((unchanged - "DM_CTL") + defaults, release)
+        }
+    }
+
+    @Test fun onlyDebugReadsTheFourMemoryStages() {
+        val control = root.resolve("ctl-memory.txt")
+        for (value in listOf("", "010", "011", "101", "110\nDM_NVN_ASYNC=1")) {
+            control.writeText(value)
+            val status = inspectGame(root, images, debug = true) as Unavailable
+            assertTrue("ctl-memory.txt" in status.reason)
+            assertEquals(Ready(GameFiles(root), 60), inspectGame(root, images, debug = false))
+        }
+    }
+
     @Test fun appSuppliesTheEnvironment() {
         val ready = inspectGame(root, images) as Ready
         val env = ready.environment(debug = false)

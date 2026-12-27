@@ -16,6 +16,8 @@ python -B tools/gate.py check index delta diff py doctor
 
 最后一行是 `ALL PASS` 才算过。`check` 是日志目录名，做任务时换成卡号，日志在 `private/logs/<卡号>/`。
 
+游戏已在测试机上运行时，用 `python -B tools/build.py mem --card B4 --seconds 30` 每秒记录一次[内存和温度](docs/cards/workspace.md)。
+
 | 门 | 查什么 |
 | --- | --- |
 | `index` | 文档链接、篇幅、计划和任务卡对得上 |

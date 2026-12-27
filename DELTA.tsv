@@ -33,6 +33,8 @@ native/runtime/nxnative/dm/android/ext_menu.h	新增	B1、B6	声明游戏页可�
 native/runtime/nxnative/dm/android/front_android.c	插行	B1、B2、B5	分派可选菜单动作，采用应用指定的模块目录和环境，接入触控布局、键盘和输入释放	可
 native/runtime/nxnative/dm/android/build.py	插行	B2	宿主和附带库都按 16 KiB 公共页对齐	可
 native/runtime/nxnative/dm/android/ext_launch.h	新增	B2	应用提供模块目录时跳过外部环境文件	可
+native/runtime/nxnative/dm/android/gfx_vk_core.c	插行	B4	读入描述符池容量，建池和余量判断共用，记录开池数	可
+native/runtime/nxnative/dm/android/ext_descriptor_pool.h	新增	B4	按开关缩放描述符池并报告内存配置与池数	可
 native/runtime/nxnative/dm/android/gfx_vk_present.c	插行	B1、B5	绘制菜单附加行，按外部布局绘制按键，半屏摇杆不画	可
 native/runtime/nxnative/dm/host/hle_hid.c	插行	B5	清理未读的按下沿，调试时记录游戏读取的手柄状态变化	可
 native/runtime/nxnative/dm/android/overlay_layout.h	插行	B1、B6	仅在游戏页空位展示附加行，藏起不含成绩库的存档操作	可

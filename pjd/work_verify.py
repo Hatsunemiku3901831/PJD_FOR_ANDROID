@@ -10,6 +10,7 @@ from pathlib import PurePosixPath
 from zipfile import ZipFile
 
 from pjd.apk import ABI, WORK_LIBRARIES
+from pjd.memory import breakdown
 
 
 def require(ok, detail):
@@ -53,20 +54,9 @@ def reply(data, expected):
 
 
 def memory(meminfo, fdinfo):
-    # API 31 的 TOTAL 依次为 Pss、Private Dirty、Private Clean、SwapPss Dirty、Rss。
-    row = re.search(r"^\s*TOTAL\s+\d+\s+(\d+)\s+(\d+)\s+(\d+)\s+\d+", meminfo, re.M)
-    require(row and "SwapPss" in meminfo, "缺少 dumpsys meminfo 的 TOTAL 或 SwapPss")
-    dirty, clean, swap = map(int, row.groups())
-    files = re.split(r"^pos:\s*", fdinfo, flags=re.M)[1:]
-    require(files, "无法读取工作进程 fdinfo")
-    sizes = {}
-    for info in files:
-        record = dict(re.findall(r"^(ino|size|exp_name):[ \t]*(\S+)", info, re.M))
-        if record.get("exp_name") == "qcom,system":
-            require("ino" in record and "size" in record, "硬件缓冲缺少 inode 或 size")
-            sizes[record["ino"]] = int(record["size"])
-    buffers = (sum(sizes.values()) + 1023) // 1024
-    return dict(dirty=dirty, clean=clean, swap=swap, buffers=buffers, total=dirty + swap + buffers)
+    row = breakdown(meminfo, fdinfo)
+    return dict(dirty=row["private_dirty_kib"], clean=row["private_clean_kib"], swap=row["swap_pss_kib"],
+                buffers=row["dmabuf_kib"], total=row["corrected_kib"])
 
 
 def library_ranges(apk):

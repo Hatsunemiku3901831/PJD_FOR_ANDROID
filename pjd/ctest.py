@@ -8,7 +8,7 @@ from pathlib import Path
 from pjd import config, romfs_image, runtime
 
 REMOTE = "/data/local/tmp/pjdfa-native"
-PROGRAMS = ("observe", "menu", "menu-action", "romfs_image", "input")
+PROGRAMS = ("observe", "menu", "menu-action", "romfs_image", "input", "descriptor_pool")
 FIXTURES = ("fixture.img", "many.img", "files.map")
 
 
@@ -44,6 +44,10 @@ def build(cfg, out):
     subprocess.run([*cc, "-include", "darwin_compat.h", "-I", zstd, session / "romfs_image.c",
                     compat / "darwin_compat.c", zstd / "zstddeclib.c", "-o", out / "romfs_image"],
                    check=True, timeout=30)
+    subprocess.run([*cc, "-DDM_ANDROID=1", "-include", "darwin_compat.h", "-I", dm / "android",
+                    "-I", dm / "gfx/nvn", "-I", dm / "gfx/nvn/include", "-I", dm / "gfx/tex",
+                    "-I", dm / "third_party/vulkan-headers/include", session / "descriptor_pool.c",
+                    "-lm", "-o", out / "descriptor_pool"], check=True, timeout=30)
     romfs_fixtures(out)
     print(f"已构建 {library.name} 和 {len(PROGRAMS)} 个测试程序")
 

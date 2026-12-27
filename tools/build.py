@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pjd import apk, deploy, generate, inputs
+from pjd import apk, deploy, generate, inputs, memory
 
 
 def main():
@@ -21,6 +21,11 @@ def main():
     sub.add_parser("apk", help="只编译和检查调试包，不读取游戏输入").set_defaults(run=apk.run)
     sub.add_parser("debug", help="准备游戏产物并构建调试包").set_defaults(run=debug, check=False)
     sub.add_parser("run", help="编译并增量部署到已授权的骁龙 8 系测试机").set_defaults(run=deploy.run)
+    mem = sub.add_parser("mem", help="记录游戏进程内存、当前界面和温度")
+    mem.add_argument("--card", required=True, help="日志所属卡号，如 B4")
+    mem.add_argument("--seconds", type=int, required=True, help="采样秒数，每秒一次")
+    mem.add_argument("--stage", help="当前阶段，如选曲、加载、演奏。省略时记录当前界面名")
+    mem.set_defaults(run=memory.run)
     parser.set_defaults(display="720p", framerate=60)
     args = parser.parse_args()
     try:
