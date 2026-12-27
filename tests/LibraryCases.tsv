@@ -73,3 +73,10 @@ U11-VIDEO	乙	应用	R08,U02,U08	甲乙有同一原路径的不同自制影片�
 U11-SHARED	乙	应用	R08,U09	两包引用同一份自制影片，应用后删除其中一包，再应用另一包	删除时原结果仍可读，余包的成品和原路径记录完整，再应用后的影片摘要不变
 U12-BASE	乙	应用	U12,R08	同一自制资源包，在缺某可替换路径的底 K1、补齐该路径的 K2、再次缺失的 K1 上逐次应用	不重导包，预览与应用的有效替换数为 0、1、0，结果底键依次 K1、K2、K1，官方保留号不随实装变化
 U13-SHORT	乙	应用	U13,U11	已有成功结果，新选甲的一份待用库文件被截短 1 字节后申请应用	点名甲和坏文件，报告不完整且要求重新导入，不发布坏结果，其他原件和上次成功结果不变
+R06-AUTH-ROOTS	乙	应用	R06,B06,G05	有效 101 的两组动作齐全，首根镜头表为空，次根给 CAMPV101 登记 24 MISSING，归档只有 OTHER.a3da	正常应用，101 保留 3D 和两组动作，不生成机关镜头合表，进程不退出
+R06-AUTH-SINGLE	乙	应用	R06,B06,G05	有效 101 的两组动作齐全，唯一根给 CAMPV101 登记 24 MISSING，归档只有 OTHER.a3da	正常应用，101 保留 3D 和两组动作，不生成机关镜头合表，进程不退出
+R06-AUTH-NEXT	乙	应用	R06,G05	首根 CAMPV101 登记 24 LIVE，归档只有 OTHER.a3da，次根 ITMPV101 也登记 24 LIVE，归档中有 LIVE.a3da	首根不占编号或名字，合表唯一有效项为次根的 LIVE，分类按 101 的新号替换，实物是次根的 LIVE.a3da
+R06-MOTION-ROOTS	乙	应用	R06	首根组 A 的 10 TURN 先胜，次根普通组 SHARED_B 登记 10 DUPLICATE、11 PUBLIC_WAVE，原两段正文依次为字节 16 至 31、0 至 15，101 引用 PUBLIC_WAVE	PUBLIC_WAVE 采用组 SHARED_B 原下标 1 的正文，交给游戏的单项归档正文为 0 至 15，DUPLICATE 不参与按名查找
+R06-MOTION-SINGLE	乙	应用	R06	单根同一张表的组 A 有 10 TURN，普通组 SHARED_B 有 10 DUPLICATE、11 PUBLIC_WAVE，原两段正文依次为字节 16 至 31、0 至 15，101 引用 PUBLIC_WAVE	PUBLIC_WAVE 的单项归档正文为 0 至 15，不能取 16 至 31，DUPLICATE 不参与按名查找
+R06-MOTION-ALL	乙	应用	R06	101 引用整组 PV101_A 的 10 TURN 和整组 PV101_B 的 11 WAVE，B 依次登记 10 OTHER、11 WAVE、10 AGAIN，三段正文可区分	保留 B 的完整正文和 OTHER、WAVE、AGAIN 原次序，分配的三个号从组首依次递增，与 A 不重叠。按名查找只有 TURN、WAVE 可用
+R06-MOTION-SLOT	乙	应用	R06	同组号同组名，首表只有 10 TURN，后表只有 11 JUMP，均在下标 0。分别让 101 引用 TURN 和 JUMP，没有其他来源	引用 TURN 时使用原下标 0 的正文，后表不补入 JUMP。仅引用 JUMP 时提示缺该动作，不取 TURN 的正文

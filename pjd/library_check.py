@@ -600,10 +600,10 @@ def fixed_cases():
         names.add(fields[0])
         shards[fields[1], fields[2]] += 1
     require(shards == {("甲", "收包"): 44, ("乙", "方案"): 5, ("乙", "次序"): 5,
-                       ("乙", "同号"): 4, ("乙", "应用"): 16}, "期望表的 74 项分片不完整")
+                       ("乙", "同号"): 4, ("乙", "应用"): 23}, "期望表的 81 项分片不完整")
     suite = unittest.defaultTestLoader.loadTestsFromName("tests.test_library_check")
     require(unittest.TextTestRunner().run(suite).wasSuccessful(), "Python 库验证用例失败")
-    print("74 条固定期望，独立模型 48 种次序和开关、192 个原号判断，路径表及结果自制用例通过")
+    print("81 条固定期望，独立模型 48 种次序和开关、192 个原号判断，路径表及结果自制用例通过")
 
 
 def main():
