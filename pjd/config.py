@@ -1,7 +1,7 @@
 """工程路径。副本共用主目录的输入、参考和镜像，独立保存其余产物。"""
 
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from pjd.toolchain import TOOLS
 
@@ -18,7 +18,7 @@ class Paths:
     game_root: Path
     mods: Path
     old_images: Path | None
-    tools: dict[str, Path]
+    tools: dict[str, Path | PurePosixPath]
     profile: Path = PROFILE
 
     @property
@@ -54,7 +54,8 @@ def logs(root=ROOT):
 
 
 def locations(root, values):
-    return {name: root / values.get(name, tool.home) for name, tool in TOOLS.items()}
+    return {name: PurePosixPath(values.get(name, tool.home)) if name in ("swift", "ndkSwift")
+            else root / values.get(name, tool.home) for name, tool in TOOLS.items()}
 
 
 def load(root=ROOT):

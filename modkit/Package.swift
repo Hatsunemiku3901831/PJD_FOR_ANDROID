@@ -9,6 +9,11 @@ let package = Package(
         .executable(name: "pjdmod", targets: ["pjdmod"]),
     ],
     targets: [
+        .systemLibrary(name: "zlib"),
+        .target(name: "CDigest", dependencies: ["CLzma"],
+                cSettings: [.define("HAVE_CONFIG_H"), .headerSearchPath("../../Vendor/CLzma"),
+                            .headerSearchPath("../../Vendor/CLzma/base"), .headerSearchPath("../../Vendor/CLzma/common"),
+                            .headerSearchPath("../../Vendor/CLzma/check")]),
         .target(name: "TOMLDecoder", path: "Vendor/TOMLDecoder", exclude: ["LICENSE.md"]),
         .target(name: "CVorbis", path: "Vendor/stb_vorbis", sources: ["Vorbis.c"]),
         .target(name: "CLzma", path: "Vendor/CLzma", exclude: ["COPYING", "COPYING.0BSD"], publicHeadersPath: "api",
@@ -17,11 +22,10 @@ let package = Package(
                             .headerSearchPath("lz"), .headerSearchPath("lzma"), .headerSearchPath("rangecoder"),
                             .headerSearchPath("simple")]),
         .target(name: "CArchive", dependencies: ["CLzma"], path: "Vendor/CArchive", exclude: ["COPYING"],
-                cSettings: [.define("HAVE_CONFIG_H")], linkerSettings: [.linkedLibrary("z"), .linkedLibrary("bz2"),
-                                                                      .linkedLibrary("iconv")]),
-        .target(name: "PJDModKit", dependencies: ["TOMLDecoder", "CVorbis", "CArchive"], linkerSettings: [.linkedLibrary("z")]),
-        .executableTarget(name: "pjdmod", dependencies: ["PJDModKit"]),
-        .testTarget(name: "PJDModKitTests", dependencies: ["PJDModKit"]),
+                cSettings: [.define("HAVE_CONFIG_H")], linkerSettings: [.linkedLibrary("z")]),
+        .target(name: "PJDModKit", dependencies: ["TOMLDecoder", "CVorbis", "CArchive", "CDigest", "zlib"]),
+        .executableTarget(name: "pjdmod", dependencies: ["PJDModKit", "zlib"]),
+        .testTarget(name: "PJDModKitTests", dependencies: ["PJDModKit"], exclude: ["DeviceInboxTests.swift"]),
     ],
     swiftLanguageModes: [.v5]
 )

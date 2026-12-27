@@ -1,4 +1,6 @@
+#if canImport(CryptoKit)
 import CryptoKit
+#endif
 import Foundation
 
 package func inspectFormat(_ file: URL) throws -> JSON {

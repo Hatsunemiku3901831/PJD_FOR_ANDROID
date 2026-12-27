@@ -1,3 +1,4 @@
+#if canImport(CoreVideo)
 import CoreVideo
 import Foundation
 
@@ -101,3 +102,4 @@ func movieFrame(_ bgra: CVPixelBuffer) throws -> (pixels: CVPixelBuffer, maxQP: 
     let remaining = max(0.25, 2 - loss.max() / Float(width * height))
     return (output, 21 + Int(floor(6 * log2(remaining))))
 }
+#endif

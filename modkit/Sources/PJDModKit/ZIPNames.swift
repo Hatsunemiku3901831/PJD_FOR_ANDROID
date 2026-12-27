@@ -1,4 +1,6 @@
+#if canImport(Darwin)
 import CoreFoundation
+#endif
 import Foundation
 import zlib
 
@@ -74,10 +76,12 @@ func zipNames(_ file: FileHandle) throws -> [String] {
 private func zipName(_ bytes: Data, flags: Int, start: Int) throws -> String {
     if let name = String(data: bytes, encoding: .utf8) { return name }
     try require(flags & 0x800 == 0, "无效 ZIP UTF-8 文件名 \(start)")
+    #if canImport(Darwin)
     for page: UInt32 in [932, 936] {
         let encoding = CFStringConvertEncodingToNSStringEncoding(CFStringConvertWindowsCodepageToEncoding(page))
         if let name = String(data: bytes, encoding: .init(rawValue: encoding)) { return name }
     }
+    #endif
     throw ModKitError("无法解码 ZIP 文件名 \(start)")
 }
 

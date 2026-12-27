@@ -7,6 +7,7 @@ public struct DevicePending: Equatable {
     public var name: String { url.lastPathComponent }
 }
 
+#if canImport(Darwin)
 public struct DeviceInbox {
     public let mods: URL
     private let inbox: URL
@@ -134,3 +135,4 @@ private struct Snapshot: Equatable {
         latest = time
     }
 }
+#endif

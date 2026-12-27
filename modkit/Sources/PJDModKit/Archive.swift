@@ -1,4 +1,7 @@
 import CArchive
+#if canImport(Android)
+import Android
+#endif
 import Foundation
 
 package func discoverInbox(_ mods: URL, scratch: URL) throws -> [JSON] {

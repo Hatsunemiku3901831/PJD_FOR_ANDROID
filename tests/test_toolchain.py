@@ -19,7 +19,7 @@ class ToolchainTests(unittest.TestCase):
         self.local.write_text("# pjd.jdk=x\npjd.gameRoot = 游戏\npjd.mods=包=a\n", "utf-8-sig")
         (self.root / "requirements.txt").write_text("lz4==4.4.5\n")
         for name, tool in toolchain.TOOLS.items():
-            if tool.group == "swift":
+            if tool.group == "swift" and name != "wsl":
                 continue
             home = self.root / name
             for file in tool.files:
@@ -39,10 +39,12 @@ class ToolchainTests(unittest.TestCase):
         with self.local.open("a", encoding="utf-8") as out:
             print(line, file=out)
 
-    @staticmethod
-    def fake_process(command, **kwargs):
+    wsl_probe = (b"6.18.58-microsoft-standard-WSL2\nSwift version 6.4.4 (swift-6.4.4-RELEASE)\n"
+                 b"swift-6.4.4-RELEASE_android\nPkg.Revision = 30.0.16248370\n")
+
+    def fake_process(self, command, **kwargs):
         from subprocess import CompletedProcess
-        output = {"dotnet.exe": b"9.0.1 [sdk]\n10.0.405 [sdk]\n",
+        output = {"wsl.exe": self.wsl_probe, "dotnet.exe": b"9.0.1 [sdk]\n10.0.405 [sdk]\n",
                   "javac.exe": b"javac 21.0.1\n", "adb.exe": b"Version 37.0.4-14330000\r\n",
                   toolchain.TOOLS["python"].files[0]: b"Python 3.12.10\n"}
         return CompletedProcess(command, 0, output[Path(command[0]).name], b"")
@@ -59,7 +61,19 @@ class ToolchainTests(unittest.TestCase):
         for name in ("python", "adb", "jdk", "gradle", "dotnet", "platform", "ndkRuntime", "buildTools", "lz4"):
             self.assertIn("有 " + name, text)
         self.assertIn("开发 副本", text)
-        self.assertIn("S1 以后才有", text)
+        for value in ("有 wsl 2", "有 swift 6.4.4", "有 ndkSwift 30.0.16248370"):
+            self.assertIn(value, text)
+
+    def test_wsl_paths_stay_posix_and_ndks_do_not_mix(self):
+        self.add_setting("pjd.swift=/opt/开发 工具")
+        self.add_setting("pjd.ndkSwift=/opt/ndk")
+        cfg = config.load(self.root)
+        self.assertEqual(str(cfg.executable("swift")), "/opt/开发 工具/usr/bin/swift")
+        self.assertEqual(str(cfg.tools["ndkSwift"]), "/opt/ndk")
+        self.wsl_probe = self.wsl_probe.replace(b"30.0.16248370", b"27.2.12479018")
+        self.assertIn("版本不对 ndkSwift", self.run_doctor())
+        self.wsl_probe = self.wsl_probe.replace(b"swift-6.4.4-RELEASE_android", b"")
+        self.assertIn("Android SDK", self.run_doctor())
 
     def test_missing_and_wrong_version(self):
         (self.root / "jdk/bin/javac.exe").unlink()

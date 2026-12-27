@@ -6,13 +6,14 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from importlib import metadata
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 LOCAL = Path(os.environ.get("LOCALAPPDATA", Path.home()))
 NX = Path(os.environ.get("APPDATA", Path.home())) / "nx2android/toolchains"
 SDK = LOCAL / "Android/Sdk"
 LLVM = "toolchains/llvm/prebuilt/windows-x86_64/bin"
 SHADERS = "shader-tools/windows-x86_64"
+WSL_DISTRO = "PJDF-24.04"
 GRADLE_SHA = "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6"
 
 
@@ -20,7 +21,7 @@ GRADLE_SHA = "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6"
 class Tool:
     group: str
     version: str
-    home: Path
+    home: Path | PurePosixPath
     files: tuple[str, ...]
 
 
@@ -38,6 +39,10 @@ TOOLS = {
     "gradle": Tool("app", "8.11.1", Path("android"),
                    ("gradlew.bat", "gradlew", "gradle/wrapper/gradle-wrapper.jar",
                     "gradle/wrapper/gradle-wrapper.properties", "gradle/libs.versions.toml")),
+    "wsl": Tool("swift", "2", Path(os.environ.get("SystemRoot", "")) / "System32", ("wsl.exe",)),
+    "swift": Tool("swift", "6.4.4", PurePosixPath("/opt/swift"), ("usr/bin/swift",)),
+    "ndkSwift": Tool("swift", "30.0.16248370", PurePosixPath("/opt/android-sdk/ndk/30.0.16248370"),
+                     ("source.properties", "toolchains/llvm/prebuilt/linux-x86_64/bin/clang")),
 }
 
 
@@ -83,11 +88,47 @@ def check(name, home):
     return False, f"版本不对 {name}，需要 {need}，检测到 {actual}  {home}"
 
 
+def wsl_command(tools, *args):
+    return [tools["wsl"] / "wsl.exe", "-d", WSL_DISTRO, "--exec", *map(str, args)]
+
+
+def swift_checks(tools):
+    wsl = tools["wsl"] / "wsl.exe"
+    if not wsl.is_file():
+        yield False, f"没有 wsl，需要 WSL2 和 {WSL_DISTRO}，缺少 {wsl}"
+        return
+    swift = tools["swift"] / TOOLS["swift"].files[0]
+    props, clang = (tools["ndkSwift"] / file for file in TOOLS["ndkSwift"].files)
+    # 一次进入发行版。路径只作为位置参数传入，不拼进脚本。
+    script = b'uname -r\n"$1" --version\n"$1" sdk list\ntest -x "$3" && cat "$2"\n'
+    try:
+        result = subprocess.run(wsl_command(tools, "sh", "-s", "--", swift, props, clang),
+                                input=script, capture_output=True, timeout=8)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        yield False, f"无法启动 WSL2 {WSL_DISTRO}，{error}"
+        return
+    output = result.stdout.decode("utf-8", "replace")
+    for name, pattern in (("wsl", r"microsoft-standard-WSL(\d+)"), ("swift", r"Swift version ([\d.]+)"),
+                          ("ndkSwift", r"Pkg.Revision\s*=\s*([\d.]+)")):
+        found = re.search(pattern, output)
+        expected = TOOLS[name].version
+        place = f"{WSL_DISTRO} {tools[name]}"
+        if not found or found[1] != expected:
+            yield False, f"版本不对 {name}，需要 {expected}，检测到 {found[1] if found else '未识别'}  {place}"
+        elif name == "swift" and f"swift-{expected}-RELEASE_android" not in output.splitlines():
+            yield False, f"缺少 Swift Android SDK {expected}  {place}"
+        else:
+            yield True, f"有 {name} {expected}  {place}"
+
+
 def checks(root, tools):
     for name, home in tools.items():
+        if TOOLS[name].group == "swift":
+            continue
         passed, message = check(name, home)
         yield passed, f"[{TOOLS[name].group}] {message}"
-    yield True, "[swift] S1 以后才有"
+    for passed, message in swift_checks(tools):
+        yield passed, f"[swift] {message}"
     for line in (root / "requirements.txt").read_text("utf-8").splitlines():
         package, required = line.split("==")
         try:

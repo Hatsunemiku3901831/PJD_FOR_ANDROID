@@ -1,3 +1,6 @@
+#if canImport(Android)
+import Android
+#endif
 import Foundation
 import zlib
 
@@ -66,7 +69,7 @@ func farcInflate(_ packed: Data, _ plain: Int) throws -> Data {
     }
     defer { inflateEnd(&stream) }
     // Mapped, not allocated: a freed heap block of this size keeps counting against the process.
-    let size = plain + 1, pages = mmap(nil, size, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0)!
+    let size = plain + 1, pages = try anonymousMapping(size)
     var raw = Data(bytesNoCopy: pages, count: size, deallocator: .custom { base, _ in munmap(base, size) })
     let status = packed.withUnsafeBytes { input in
         raw.withUnsafeMutableBytes { output in

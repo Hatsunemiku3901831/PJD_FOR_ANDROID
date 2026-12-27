@@ -1,4 +1,6 @@
+#if canImport(CoreGraphics)
 import CoreGraphics
+#endif
 import Foundation
 
 /// The song's cover and tile, rewritten into the two archives the merge code accepts. pv is the original number.
@@ -58,6 +60,7 @@ private func packedThumbnail(_ roots: [URL], _ code: String) throws -> Data? {
 
 // The game's own tiles are this slanted shape. Corners count from the top left.
 private func drawnThumbnail(_ jacket: Jacket) throws -> Data {
+    #if canImport(CoreGraphics)
     let rgb = CGColorSpaceCreateDeviceRGB()
     guard let provider = CGDataProvider(data: jacket.pixels as CFData),
           let image = CGImage(width: jacket.width, height: jacket.height, bitsPerComponent: 8, bitsPerPixel: 32,
@@ -79,6 +82,9 @@ private func drawnThumbnail(_ jacket: Jacket) throws -> Data {
         for c in i..<(i + 3) { pixels[c] = UInt8(min(255, Int(pixels[c]) * 255 / Int(pixels[i + 3]))) }
     }
     return pixels
+    #else
+    throw ModKitError("本平台没有小图绘制")
+    #endif
 }
 
 // One sprite with two clear pixels around it, the shape cropTile and sheet expect. Texture rows run bottom up.

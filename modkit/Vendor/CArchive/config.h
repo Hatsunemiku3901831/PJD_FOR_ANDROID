@@ -23,14 +23,21 @@
 #define HAVE_WCSLEN 1
 #define HAVE_ZLIB_H 1
 #define HAVE_LIBZ 1
+#if defined(__APPLE__)
 #define HAVE_BZLIB_H 1
 #define HAVE_LIBBZ2 1
+#endif
 #define HAVE_LZMA_H 1
 #define HAVE_LIBLZMA 1
+#if defined(__APPLE__)
 #define HAVE_ICONV 1
 #define HAVE_ICONV_H 1
 #define HAVE_LANGINFO_H 1
 #define HAVE_NL_LANGINFO 1
+#elif !defined(__ANDROID__)
+#define HAVE_LOCALCHARSET_H 1
+#define HAVE_LOCALE_CHARSET 1
+#endif
 #define HAVE_TIMEGM 1
 #define HAVE_LOCALTIME_R 1
 #define HAVE_GMTIME_R 1
@@ -43,7 +50,9 @@
 #define HAVE_SNPRINTF 1
 #define HAVE_STRNLEN 1
 #define HAVE_EILSEQ 1
+#if defined(__APPLE__)
 #define HAVE_EFTYPE 1
+#endif
 #define HAVE_DECL_SIZE_MAX 1
 #define HAVE_DECL_SSIZE_MAX 1
 #define HAVE_DECL_UINT32_MAX 1
@@ -59,4 +68,6 @@
 #define SIZEOF_INT 4
 #define SIZEOF_LONG 8
 #define SIZEOF_WCHAR_T 4
+#if defined(__APPLE__)
 #define ICONV_CONST
+#endif

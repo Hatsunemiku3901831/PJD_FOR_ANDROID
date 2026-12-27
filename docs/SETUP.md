@@ -29,10 +29,11 @@ python -B tools/gate.py check index delta diff py doctor
 | Android SDK Platform | 36 | 应用 | 有 | 已装，未核摘要 |
 | Android Build Tools | 36.0.0 | 应用 | 有 | 已装，未核摘要 |
 | Gradle | 8.11.1 | Android 构建 | 已装，未核原安装包 | 配置锁定 `f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6` |
-| MSVC 和 Windows SDK | VS 生成工具 2022 | Swift 在 Windows 上编译 | 有，MSVC 14.44、SDK 10.0.26100 | 已装，未核摘要 |
-| Swift | 6.4.4，不用更低的 | MOD 内核 | **没有** | S1 |
-| NDK r30 | 和 Swift 6.4.4 配套 | 只编 MOD 内核 | **没有** | S1 |
-| WSL2 和 Ubuntu 24.04 | 大概率要装 | 在电脑上跑内核用例；Swift 在 Windows 上编不过时也用它编 | **没有** | S1 |
+| WSL2 | 3.0.5.0 | 编译和运行 Swift 用例 | 已装，内核 6.18.58.1-1 | 已装，未核摘要 |
+| [Ubuntu 24.04.5](https://releases.ubuntu.com/24.04.5/ubuntu-24.04.5-wsl-amd64.wsl) | amd64，WSL | Linux 环境 | 已导入 | `bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e` |
+| [Swift](https://download.swift.org/swift-6.4.4-release/ubuntu2404/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE-ubuntu24.04.tar.gz) | 6.4.4 | MOD 内核 | 已装，约 3.5 GiB | `d43c5cd756284117b617ffc7a2bfa262073c2777eb13c26ef5f2fc68b6e28ef6` |
+| [Swift Android SDK](https://download.swift.org/swift-6.4.4-release/android-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_android.artifactbundle.tar.gz) | 6.4.4 | 安卓交叉编译 | 已装，约 1.2 GiB | `02cbb6152920de71709c135d21e4b6797ee136825f834ed68396246f4a20f770` |
+| [NDK r30 Linux](https://dl.google.com/android/repository/android-ndk-r30-linux.zip) | 30.0.16248370 | 只编 MOD 内核 | 已装，约 2.3 GiB | `753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2` |
 
 - 两份 NDK 并存。运行层用 r27c，Swift 内核用 r30，互不替换。
 - 【实】r27c 同时传 `-Wl,-z,max-page-size=16384` 和 `-Wl,-z,common-page-size=16384`。只传前者，样品的 LOAD 均已对齐，但 GNU_RELRO 末尾落在 `0x9000`。[检查函数](../pjd/elf.py) 还核对 Android note 的修订名和构建号。
@@ -55,19 +56,54 @@ Python 依赖：`lz4`、`capstone`、`pillow`、`fonttools`、`pyyaml`、`backpo
 | SDK Platform、Build Tools | [Android SDK Manager](https://developer.android.com/tools/sdkmanager)，安装 `platforms;android-36` 和 `build-tools;36.0.0` | |
 | platform-tools | [Google Windows 版](https://dl.google.com/android/repository/platform-tools-latest-windows.zip) | |
 | Gradle | [8.11.1 分发包](https://services.gradle.org/distributions/gradle-8.11.1-bin.zip)，Wrapper 首次运行时获取 | |
-| MSVC、Windows SDK | [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/)、[Windows SDK](https://developer.microsoft.com/windows/downloads/windows-sdk/) | |
 | .NET SDK 10 | [Microsoft](https://dotnet.microsoft.com/download/dotnet/10.0) | |
 | JDK 21 | [Adoptium](https://adoptium.net/temurin/releases/?version=21) | |
-| Swift 6.4.4 | [swift.org](https://www.swift.org/install/windows/) | 约 2.1 GB |
+| WSL2 | [Microsoft](https://learn.microsoft.com/windows/wsl/install)，Ubuntu 与两份 Swift 包见上表 | |
 
-## Swift：Windows 和 WSL2
+## 在 WSL2 中编译 Swift
 
-- 【网】官方教程只写了 macOS 和 Linux，但 Windows 安装包里带着安卓 SDK。没找到别人在 Windows 上完整跑通的记录，S1 来试。
-- 安装时要勾上安卓 arm64。不要用 `swift sdk install`，那份下载包不支持 Windows。
-- 编译目标 `aarch64-unknown-linux-android31`。
-- 就算 Windows 能编出安卓库，内核用例多半跑不了：代码直接用了 `lstat`、`mmap` 这类 Windows 没有的接口【静】。所以大概率要装 WSL2，最好开工前就装好。
-- 装 WSL2 要管理员确认，可能要重启，还可能影响 VMware 的运行方式，由用户来点。
-- S1 定下用 WSL2 的话，**从源码构建的人也要装 WSL2**，README 和这一页都要写明。
+【实】电脑端和安卓端都在同一个 Ubuntu 24.04 环境编译。目标为 `aarch64-unknown-linux-android31`。源码从 Windows 工作区读，编译缓存放在 WSL2 的 Linux 文件系统中。
+
+先确认 `wsl.exe --status` 可用。首次安装 WSL2 可能需要管理员确认和重启。准备好上表中的四个下载包，放到 `%LOCALAPPDATA%\PJD_FOR_ANDROID\downloads`，用 `Get-FileHash -Algorithm SHA256` 逐个核对。下面只需在首次创建专用发行版时运行一次。已有同名发行版时先用 `doctor` 检查。
+
+```powershell
+$tools = "$env:LOCALAPPDATA\PJD_FOR_ANDROID"
+Set-Location "$tools\downloads"
+wsl.exe --import PJDF-24.04 "$tools\Ubuntu" ./ubuntu-24.04.5-wsl-amd64.wsl --version 2
+wsl.exe -d PJDF-24.04
+```
+
+在该发行版的下载目录内执行下列命令。导入的镜像默认使用 root，SDK 随当前 Linux 用户安装。
+
+```bash
+apt-get update
+apt-get install -y --no-install-recommends gcc g++ zlib1g-dev libcurl4t64 libxml2 libsqlite3-0 libedit2 libncurses6 gpg unzip zip
+mkdir -p /opt/swift /opt/android-sdk/ndk
+tar -xf swift-6.4.4-RELEASE-ubuntu24.04.tar.gz --strip-components=1 -C /opt/swift
+unzip -q android-ndk-r30-linux.zip -d /opt/android-sdk/ndk
+mv /opt/android-sdk/ndk/android-ndk-r30 /opt/android-sdk/ndk/30.0.16248370
+export PATH="/opt/swift/usr/bin:$PATH"
+export ANDROID_HOME=/opt/android-sdk
+swift sdk install "$PWD/swift-6.4.4-RELEASE_android.artifactbundle.tar.gz"
+swift sdk list
+exit
+```
+
+回到 Windows 的项目根目录执行 `python -B tools/doctor.py`。其中 `swift` 组核对 WSL2、Swift、对应的 Android SDK 和 Linux 版 NDK。需要改安装目录时，`pjd.swift` 和 `pjd.ndkSwift` 用 Linux 路径，分别指向 Swift 和 NDK 根目录。NDK 目录结构保持为 `<SDK>/ndk/<完整版本号>`。
+
+### 编译和测试内核
+
+```powershell
+python -B tools/modkit.py build
+python -B tools/modkit.py build --release
+python -B tools/modkit.py build --android
+python -B tools/modkit.py build --android --release
+python -B tools/gate.py check modkit
+```
+
+产物在 `private/build/modkit/<linux 或 android>/<debug 或 release>/pjdmod`。Windows 负责调用 WSL2，Linux 版程序在发行版内运行。安卓产物的架构、段对齐和 NDK 标记由 [ELF 检查](../pjd/elf.py)核对。
+
+【静】当前先验交叉编译。非 UTF-8 ZIP 代码页、小图绘制、苹果影片接口和收件箱相关用例暂不运行。需要生成静态封面影片的导入用例也受影响。依赖未导入的外部 Python 包的偏移探针停用。完整列表见[测试入口](../pjd/modkit.py)。测试通过只表示本机验证了这些可运行的用例。
 
 ## 本机设置
 
@@ -117,7 +153,7 @@ python -B tools/build.py inputs --check
 
 | 内容 | 哪张卡补 |
 | --- | --- |
-| 编译内核 | S1、S2 |
+| 内核的真机检查 | S2 |
 | 编译、安装、推送、启动 | B2、B12、B3 |
 | 无人值守测试 | B8 |
 | 从零构建的完整说明 | D5 |

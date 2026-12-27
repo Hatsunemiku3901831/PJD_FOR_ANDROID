@@ -1,3 +1,4 @@
+#if canImport(AVFoundation)
 import AVFoundation
 import Foundation
 
@@ -126,3 +127,4 @@ private func decodeMovie(_ asset: AVAsset, _ track: AVAssetTrack, _ expected: In
     }
     guard reader.status == .completed, index == expected else { throw ModKitError("movie frame count differs") }
 }
+#endif

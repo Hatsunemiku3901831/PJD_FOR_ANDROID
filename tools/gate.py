@@ -22,6 +22,7 @@ GATES = {
     "py": [*PYTHON, "tools/unittests.py"],
     "doctor": [*PYTHON, "tools/doctor.py"],
     "inputs": [*PYTHON, "tools/build.py", "inputs", "--check"],
+    "modkit": [*PYTHON, "tools/modkit.py", "test"],
 }
 ALONE = set()
 

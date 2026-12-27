@@ -15,6 +15,10 @@
 | PJDAndroid `96b04b0d55a59750a4d192c6e265ebee44302dbf` | 工具检查、用例、Gradle 版本表、输入检查、镜像清单与读写（源自 PJDIOS） | [MIT](docs/licenses/PJDAndroid.txt) | 【实】从固定提交适配 |
 | [Gradle 8.11.1](https://services.gradle.org/distributions/gradle-8.11.1-bin.zip) | `android/gradlew*` 和 `android/gradle/wrapper` | [Apache-2.0](android/gradle/wrapper/LICENSE)，[声明](android/gradle/wrapper/NOTICE) | 【实】沿用旧工程 Wrapper 和分发包摘要 |
 | [lz4](https://pypi.org/project/lz4/)、[capstone](https://pypi.org/project/capstone/)、[Pillow](https://pypi.org/project/pillow/)、[fonttools](https://pypi.org/project/fonttools/)、[PyYAML](https://pypi.org/project/PyYAML/)、[backports.zstd](https://pypi.org/project/backports.zstd/) | 电脑端 Python 依赖 | 依次为 BSD、BSD、MIT-CMU、MIT、MIT、PSF-2.0 | 【实】版本见[依赖表](requirements.txt)，不随包分发 |
+| [Swift 6.4.4](https://www.swift.org/) 和配套 Android SDK | WSL2 中编译、测试 MOD 内核 | Apache-2.0 及 Swift 运行库例外，详见工具链 `usr/share/swift/LICENSE.txt` | 【实】安装包和摘要见[安装说明](docs/SETUP.md) |
+| [Android NDK](https://developer.android.com/ndk/downloads) r27c、r30 | Windows 运行层、Linux 内核 | 组件许可分别见各 NDK 的 NOTICE | 【实】构建工具 |
+| [Ubuntu 24.04.5](https://releases.ubuntu.com/24.04.5/) 和编译依赖 | WSL2 构建环境 | 每包许可见发行版 `/usr/share/doc/<包名>/copyright` | 【实】仅本机使用 |
+| [XZ Utils 的 liblzma](modkit/THIRD-PARTY.md) | CDigest 复用内核已有的 SHA-256 实现 | [0BSD](modkit/Vendor/CLzma/COPYING.0BSD) | 【静】沿用 PJDIOS 自带版本 |
 
 ## 只参考、不搬代码
 

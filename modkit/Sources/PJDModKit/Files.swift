@@ -1,4 +1,9 @@
+#if canImport(CryptoKit)
 import CryptoKit
+#endif
+#if canImport(Android)
+import Android
+#endif
 import Foundation
 
 package func sha256(_ data: Data) -> String {

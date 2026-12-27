@@ -1,6 +1,9 @@
+#if canImport(AVFoundation)
 import AVFoundation
 import CoreGraphics
+#endif
 import Foundation
+#if canImport(AVFoundation)
 import ImageIO
 import VideoToolbox
 
@@ -8,6 +11,7 @@ private let movieWidth = 1280
 private let movieHeight = 720
 private let clipFrames = 300
 private let frameDuration = CMTime(value: 1, timescale: 30)
+#endif
 
 package struct Jacket {
     package let width: Int, height: Int, pixels: Data, name: String
@@ -21,6 +25,7 @@ package struct Jacket {
         try require(stride(from: 3, to: pixels.count, by: 4).contains { pixels[$0] != 0 }, "transparent cover")
     }
 
+    #if canImport(AVFoundation)
     func render(preview: URL) throws -> (pixels: CVPixelBuffer, maxQP: Int) {
         let rgb = CGColorSpaceCreateDeviceRGB()
         guard let provider = CGDataProvider(data: pixels as CFData),
@@ -51,8 +56,10 @@ package struct Jacket {
         try require(CGImageDestinationFinalize(png), "cannot write preview.png")
         return try movieFrame(pixel)
     }
+    #endif
 }
 
+#if canImport(AVFoundation)
 package func prepareMovie(_ cover: URL, ogg: URL, endTicks: Int, out: URL, repeatStill: Bool) throws -> JSON {
     let archive = try Data(contentsOf: cover), jacket = try Jacket(archive)
     let count = try frameCount(audioDuration(Data(contentsOf: ogg)), endTicks)
@@ -154,3 +161,4 @@ private func repeatClip(_ clip: URL, movie: URL, count: Int) throws {
         return input.append(sample)
     }
 }
+#endif
