@@ -34,13 +34,17 @@
 
 | 操作 | 另传什么 | 成功结果 |
 | --- | --- | --- |
-| `device-list` | 无 | `packs` 按当前次序列出包，含 `id` 和 `enabled`。`pending` 表示有变更待应用。`pv` 是歌曲身份到背景状态的表，`bootError` 是启动错误文字或 null。`shortage` 为差的普通曲号数，`deferred` 列出待用歌曲身份 |
+| `device-list` | 无 | `current` 为当前方案名，`plans` 为方案数组，`packs` 按当前次序列出包，含 `id` 和 `enabled`。`pending` 表示有变更待应用。`pv` 是歌曲身份到背景状态的表，`bootError` 是启动错误文字或 null。`shortage` 为差的普通曲号数，`deferred` 列出待用歌曲身份 |
 | `device-import` | `source` 文件夹或包路径，`available` 可用字节数，`media` 媒体目录，`imported` 导入时间字符串 | `source` 是来源名，整份拒收时 `rejected` 为原因，其余为 null。`packs` 逐包列出 `result` 及各项报告。待分号的歌 `status` 为 `deferred`，`slot` 为空，原因见 `reason`。重新分配曲号时有 `notice` |
 | `device-enable` | `id` 包身份 | 空对象 |
 | `device-disable` | `id` 包身份 | 空对象 |
 | `device-delete` | `id` 包身份 | 空对象 |
-| `device-order` | `order` 包身份字符串数组 | 空对象 |
-| `device-apply` | `mounted` 当前挂载的层标识字符串数组，无挂载时传空数组 | 空对象 |
+| `device-order` | `order` 必须把现有所有包各列一次，含停用的包 | 空对象 |
+| `device-plan-copy` | `name` 新方案名，从当前复制并切换到新方案 | 空对象 |
+| `device-plan-rename` | `name` 现有名称，`to` 新名称 | 空对象 |
+| `device-plan-switch` | `name` 要切到的方案 | 空对象 |
+| `device-plan-delete` | `name` 要删除的方案 | 空对象 |
+| `device-apply` | `mounted` 游戏正在用的结果编号字符串数组，无挂载时传空数组 | `result` 是相对库根的路径，如 `applied/1/result.json` |
 
 一次导入可以有多个包。结果 `imported` 为新收，`updated` 为更新，`rejected` 的原因在 `reason` 里。每首歌再看 `songs` 中的 `status`。同一来源的结果先暂存，最后一道取消检查通过后一起入库。多包应答按来源顺序返回，各歌只报整批最终的状态和曲号。若中间曾收回曲号分给另一首歌，保有该号的新歌带换号提示。
 
@@ -56,13 +60,21 @@
 | `files/<input>/index.json` | 包内原路径到文件记录的对象，按规范化 JSON 计算 SHA-256 得到 `input`。每项有实际存放的 `bytes` 和 `sha256` |
 | `files/<input>/data/` | 与记录同路径的文件。影片成功只存成品，记录有 `movie`。失败存原件，原因在 `movieError`。两种都另记 `originalBytes` 和 `originalSha256`，按单件较大值预留空间 |
 | `mods.json`、`ledger.json` | 当前启用情况和顺序、跨停用与删除保留的[发号登记](identity.md) |
-| `cache/<摘要>/` | 转换结果。摘要包括底的清单、内核版本、生效包身份和原件摘要的有序列表、选中歌和运行号、登记状态。取消或失败不发布刚生成的缓存 |
+| `cache/<摘要>/` | 转换结果。摘要包括底的清单、内核版本、生效包身份和原件摘要的有序列表、选中的歌曲身份及实际运行号。取消或失败不发布刚生成的缓存 |
 
 `device-import` 可另传 `origin` 作为来源。手动导入按 [P11](../MODS.md) 读根下的网页资料。每份报告中的 `folder` 是配置所在的相对目录，`id`、`name`、`author`、`version` 是包资料，`input` 指原件清单，`bytes` 是该包的预留量，`source` 是来源，`preview` 指预览文件。来源和版本均不改变包身份。
 
 - `songs` 逐首列 `original`、`status`、`charts`、`revision` 和背景检查 `pv`。不合格时有 `reason`。运行号 `slot` 按当前状态计算。同一批里由后一个同身份包替换的歌标为 `replaced`，保留该版曲目，运行号为空。
 - `costumes`、`items`、`resources` 和 `scene` 记录衣装、配饰、普通替换与公共场景。`skipped` 说明未采用的文件和原因，`omitted` 列出不留库的文件，`notes` 写提示。整包无可用内容时另有 `reason`。同一来源内有坏配置时，合格包仍可入库。
 - 导入的“转制”进度点表示检查各首歌曲，沿用已有的取消回调名。最终绑定、转制产物和 `lock` 由应用时的生效顺序决定。失败会点名包和原号，上次成功的结果继续保留。
+
+## 3.2 方案和生效次序
+
+【实，仅电脑】`mods.json` 的 `format` 为 `pjdfa-plans/1`。初次只有“默认”。每项包含 `name`、`order` 和 `disabled`。名称不能空白或重名。删除当前方案会切到剩余的第一项，最后一个方案不能删。新包在当前方案按自身开关排到最后，在别的方案末尾停用。重导整包保留各方案的位置和开关。删除包时从所有方案移去，不移除发号登记。所有包都停用即为空方案。
+
+【实，仅电脑】每次列包和应用都重算同一份预览。按启用顺序选第一首有效的同原号歌曲，另外的有效歌标 `covered`，`winner` 是胜者包身份。被盖住、未启用、无效或待分配的歌曲没有在用号。普通文件的 `winner` 同样标明采用哪个包。歌曲 `recommended` 中写明推荐衣装来源，找不到时使用默认号 1。换底后用库中原件重查可替换文件，不用重新导入。
+
+【实，仅电脑】开关、次序和方案变动不覆盖库根的 `current`。应用完成后，`current.result` 指向[本次结果](tables.md)，`cache` 记对应的转换摘要，另有 `messages` 和 `pv`。仍在 `mounted` 中的编号保留。当前应用的结果只在点“应用更改”成功后更换，失败、取消时撤回本次写入。
 
 ## 4. 文件和合表
 

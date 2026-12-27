@@ -133,8 +133,8 @@ struct AndroidIdentityTests {
             "\(slot)\tmods-demo-alice-8ce45ac7-\(pv)/pv-\(pv)\t\(ordinary.4)\t0\n"
         }.joined()
         #expect(table == expected)
-        let layer = try JSON.read(f.mods.appendingPathComponent("current").path)["layer"].text
-        let file = f.mods.appendingPathComponent("Layers/\(layer)/romfs/" + databasePath)
+        // U11。按发布的路径表读游戏实际使用的合表，保留官方号和新增号的歌名检查。
+        let file = try appliedFile(f.mods, databasePath)
         let merged = try parsePV(Data(contentsOf: file), "pv_db").songs
         #expect(merged[1]?["song_name"] == "乙")
         #expect(merged[983]?["song_name"] == "甲")
@@ -332,10 +332,9 @@ struct AndroidIdentityTests {
         #expect(id == "mods-song-5176eb41-33")
         #expect(try roster(library) == "983\t\(id)/pv-33\t\(ordinary.4)\t0\n")
         try #require(library.list()["pv"][id]["shown"].text == "3d")
-        let active = try JSON.read(f.mods.appendingPathComponent("current").path)
-        let scene = try active["scenes"]["layer"].text
-        let patch = f.mods.appendingPathComponent("Layers/\(scene)/romfs/rom_switch_dlc/dlc_patch/rom")
-        let field = try String(contentsOf: patch.appendingPathComponent("dlc_patch_pv_field.txt"), encoding: .utf8)
+        // U11。改查真实挂载的舞台字段表，退号后同一路径也须从本次应用结果消失。
+        let path = "rom_switch_dlc/dlc_patch/rom/dlc_patch_pv_field.txt"
+        let field = try String(contentsOf: appliedFile(f.mods, path), encoding: .utf8)
         #expect(field.contains("pv_983.field.0.stage=STG_DEMO"))
         // U01、U02。先到的资源包更新后排在 Song 之前，原有 3D 歌让出 983。
         let first = try source(f, name: "Demo", author: "Alice", originals: [10, 2])
@@ -345,8 +344,9 @@ struct AndroidIdentityTests {
         let table = try roster(library)
         #expect(table.split(separator: "\n").count == 2)
         #expect(!table.contains(id))
-        let current = try JSON.read(f.mods.appendingPathComponent("current").path)
-        #expect(current.get("scenes") == nil)
+        let map = try String(contentsOf: appliedFolder(f.mods).appendingPathComponent("files.map"), encoding: .utf8)
+        #expect(!map.split(separator: "\n").contains { $0.hasPrefix("/" + path + "\t") })
+        #expect(try library.list()["pv"].get(id) == nil)
     }
 
     private func installDemoResource(_ f: DeviceFixture, _ library: DeviceLibrary) throws {
@@ -380,8 +380,8 @@ struct AndroidIdentityTests {
 
     private func roster(_ library: DeviceLibrary) throws -> String {
         try library.apply(mounted: [])
-        let layer = try JSON.read(library.root.appendingPathComponent("current").path)["layer"].text
-        let file = library.root.appendingPathComponent("Layers/\(layer)/tables/roster.tsv")
+        // U11。歌单归一次完整应用结果，U01 的先后次序与 T13–T16 的逐行期望不变。
+        let file = try appliedFolder(library.root).appendingPathComponent("tables/roster.tsv")
         return try String(contentsOf: file, encoding: .utf8)
     }
 

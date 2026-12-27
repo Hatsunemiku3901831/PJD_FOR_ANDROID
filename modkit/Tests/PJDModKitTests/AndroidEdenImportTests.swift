@@ -37,8 +37,8 @@ struct AndroidEdenImportTests {
         for (_, id, _) in fixed {
             #expect(try applied["notes"].strings.contains { $0.contains(id) && $0.contains("lock") })
         }
-        let layer = try JSON.read(f.mods.appendingPathComponent("current").path)["layer"].text
-        let file = f.mods.appendingPathComponent("Layers/\(layer)/tables/roster.tsv")
+        // U11。改读整次应用发布的歌单，逐首核固定号、成绩键、修订和难度掩码。
+        let file = try appliedFolder(f.mods).appendingPathComponent("tables/roster.tsv")
         let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
         #expect(lines.sorted() == roster.sorted())
     }

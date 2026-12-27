@@ -4,6 +4,8 @@ import Foundation
 struct AndroidPreview {
     let library: DeviceLibrary, plan: AndroidSongPlan, active: [JSON], key: String
     let prior: JSON?
+    let plans: AndroidPlans
+    let selection: AndroidSelection
 
     init(_ library: DeviceLibrary) throws {
         self.library = library
@@ -11,8 +13,10 @@ struct AndroidPreview {
         let failed = library.root.appendingPathComponent("boot-error.txt")
         prior = try !exists(failed) && exists(current) ? JSON.read(current.path) : nil
         let base = library.base
-        plan = try AndroidSongPlan(base: base, previous: library.ledger(), packs: library.orderedPackages())
-        active = try plan.packs.filter { try $0["enabled"].boolean && $0.get("reason") == nil }
+        plans = try library.plans()
+        plan = try AndroidSongPlan(base: base, previous: library.ledger(), packs: library.orderedPackages(plans))
+        selection = try AndroidSelection(plan, library: library)
+        active = try selection.packs.filter { try $0["enabled"].boolean && $0.get("reason") == nil }
         let inputs: [JSON] = try active.map { pack in
             let selected: [JSON] = try pack["songs"].items.compactMap { song in
                 guard try song["status"].text == "ok" else { return nil }
@@ -23,7 +27,7 @@ struct AndroidPreview {
         // 动态库用自己编入的版本。独立测试没有该符号值，使用造底时的内核摘要。
         let kit = try library.kernelVersion.map(JSON.string) ?? base.doc["kit"]
         key = try fingerprint(["base": .string(library.catalog.manifest), "kit": kit,
-                               "inputs": .array(inputs), "ledger": plan.ledger.doc])
+                               "inputs": .array(inputs)])
     }
 
     var pending: Bool {
@@ -31,14 +35,17 @@ struct AndroidPreview {
         return !active.isEmpty
     }
 
-    func materialize(_ update: inout DeviceUpdate) throws -> DeviceLibrary {
+    func sources() throws -> AndroidSources {
+        try AndroidSources(active, library: library)
+    }
+
+    func materialize(_ sources: AndroidSources, update: inout DeviceUpdate) throws -> DeviceLibrary {
         let store = library.root.appendingPathComponent("cache/" + key)
-        let sources = try active.map { try AndroidPack($0, library: library) }
         if !exists(store) {
             let work = update.work.appendingPathComponent("assembled")
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
             let generated = DeviceLibrary(root: work, base: library.base, catalog: library.catalog)
-            try generated.convert(sources, ledger: plan.ledger)
+            try generated.convert(sources.packs, ledger: plan.ledger)
             try AndroidWork.check()
             try update.move(work, to: "cache/" + key)
         }
@@ -51,8 +58,8 @@ struct AndroidPreview {
     }
 
     func reported() throws -> [JSON] {
-        guard !pending, let messages = prior?.get("messages") else { return plan.packs }
-        return try plan.packs.map { pack in
+        guard !pending, let messages = prior?.get("messages") else { return selection.packs }
+        return try selection.packs.map { pack in
             guard let items = messages.get(try pack["id"].text) else { return pack }
             return try pack.merging(["notes": .array((pack.get("notes")?.items ?? []) + items.items)])
         }

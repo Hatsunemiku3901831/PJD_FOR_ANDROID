@@ -20,14 +20,8 @@ struct AndroidIntake {
         let files = input.files
         let depot = try facts ?? DeviceFacts(library.base.files)
         facts = depot
-        let assigned = try assignedFiles(input, songs: songs, facts: SceneFacts(library.base.files, depot))
-        let parts = try previewParts(files, facts: depot, resources: true, assigned: assigned.paths, step: step)
-        let haveParts = try !parts["resources"].items.isEmpty || ["costumes", "items"].contains { key in
-            try parts[key].items.contains { try $0["status"].text == "ok" }
-        }
-        let viable = try songs.contains { try $0["status"].text == "ok" }
-        let scene = assigned.scene
-        if !haveParts && !viable && !scene && nested {
+        let parts = try library.inspectParts(input, songs: songs, facts: depot, step: step)
+        if parts.get("reason") != nil && nested {
             notes.append("找到了里面的包，已跳过外层空目录 \(folder)")
             return
         }
@@ -47,15 +41,11 @@ struct AndroidIntake {
             "name": .string(files.title), "author": .string(input.config.get("author")?.pythonString ?? ""),
             "version": .string(input.config.get("version")?.pythonString ?? ""), "folder": .string(folder),
             "input": .string(original.hash), "bytes": .int(original.bytes), "source": origin,
-            "imported": .string(imported), "songs": .array(songs), "scene": .bool(scene),
+            "imported": .string(imported), "songs": .array(songs), "base": .string(library.catalog.manifest),
             "notes": .strings(messages), "omitted": .strings(omitted),
         ]
         let metadata = try androidMetadata(input.folder, supplied: supplied)
-        var doc = try parts.merging(info).merging(metadata).merging(["kit": library.base.doc["kit"]])
-        if !haveParts && !viable && !scene {
-            let why = !songs.isEmpty ? "没有合格的歌曲" : files.costumes ? "没有合格的衣装" : "没有可以使用的文件"
-            doc = try doc.merging(["reason": .string(why)])
-        }
+        let doc = try parts.merging(info).merging(metadata).merging(["kit": library.base.doc["kit"]])
         let row = try doc.merging(["enabled": .bool(enabled)])
         var next = packs
         if let old { next[old] = row } else { next.append(row) }
@@ -73,13 +63,12 @@ struct AndroidIntake {
         guard !changes.isEmpty else { return }
         let plan = try AndroidSongPlan(base: library.base, previous: ledger, packs: packs)
         try updateReports(plan)
+        var plans = try library.plans()
         try library.edit { update in
-            var disabled = Set<String>(), order = [String]()
             for row in packs {
                 let id = try row["id"].text
-                order.append(id)
-                if try !row["enabled"].boolean { disabled.insert(id) }
                 guard let change = changes[id] else { continue }
+                try plans.add(id, enabled: row["enabled"].boolean)
                 let contents = try "files/" + row["input"].text
                 try update.remove(contents)
                 try update.move(change.payload, to: contents)
@@ -87,7 +76,7 @@ struct AndroidIntake {
                 try update.save(doc, as: "Packs/\(id)/pack.json")
             }
             try ledger.save(to: &update)
-            try update.saveMods(disabled: disabled, order: order)
+            try update.save(plans.doc, as: "mods.json")
         }
     }
 

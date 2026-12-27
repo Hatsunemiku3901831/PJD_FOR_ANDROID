@@ -158,7 +158,8 @@ struct DeviceScenesTests {
         let cache = try apply()
         let id = try pack["id"].text
         let doc = try JSON.read(cache.appendingPathComponent("Packs/\(id)/pack.json").path)
-        let light = cache.appendingPathComponent("ready/resources/\(id)/files/light_param/a.txt")
+        // U11，原样的文本直接指回原件。
+        let light = try appliedFile(f.mods, "rom_switch_dlc/dlc_patch/rom/light_param/a.txt")
         #expect(try Data(contentsOf: light) == Data("light_param/a.txt".utf8))
         #expect(try doc["parts"].pairs.map(\.0) == ["resources"])
         #expect(doc.get("scenes") == nil)
@@ -203,10 +204,9 @@ struct DeviceScenesTests {
         #expect(try doc["parts"].pairs.map(\.0).sorted() == ["costumes", "resources"])
         let files = cache.appendingPathComponent("ready/resources/\(id)/files")
         let light = "light_param/a.txt"
-        #expect(try inventory(files.path) == [light])
-        let current = try JSON.read(f.mods.appendingPathComponent("current").path)
-        let layer = try current["resources"]["layer"].text
-        let published = f.mods.appendingPathComponent("Layers/\(layer)/romfs/rom_switch_dlc/dlc_patch/rom/" + light)
+        #expect(!exists(files.appendingPathComponent(light))) // U11-NOCOPY，指回本包原件。
+        let published = try appliedFile(f.mods, "rom_switch_dlc/dlc_patch/rom/" + light)
+        #expect(published.path == raw.deletingLastPathComponent().appendingPathComponent(light).path)
         #expect(try Data(contentsOf: published) == Data(light.utf8))
     }
 

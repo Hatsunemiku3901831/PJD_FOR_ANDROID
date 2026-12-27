@@ -13,7 +13,8 @@ extension DMLSong {
         var files = [String:URL]()
         for (source, dest) in refs.sorted(by: { $0.key.utf8.lexicographicallyPrecedes($1.key.utf8) })
             where dest != song["movie_file_name"] {
-            files[dest] = try resolve(roots, names[dest] ?? source)
+            let name = names[dest] ?? source
+            files[dest] = try audioSources[name] ?? resolve(roots, name)
         }
         if let expected = try repair("CHARTS") {
             guard let ref = song["difficulty.extreme.0.script_file_name"], let chart = files[ref],

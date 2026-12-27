@@ -300,6 +300,8 @@ final class AndroidInboxTests {
             #expect(try reports[0]["songs"].items.map { try $0["original"].integer } == [820])
             let row = try JSON.read(f.mods.appendingPathComponent("Packs/\(id)/pack.json").path)
             #expect(try row["source"]["id"].integer == i + 17)
+            let summary = try DeviceManagement(f.library.list()).packs[0]
+            #expect(summary.info.contains("来源　gamebanana/mods/\(i + 17)"))
             #expect(try row["preview"].text == "preview.png")
             let path = try "files/\(row["input"].text)/data/preview.png"
             #expect(try Data(contentsOf: f.mods.appendingPathComponent(path)) == png)

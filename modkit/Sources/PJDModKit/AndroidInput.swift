@@ -18,6 +18,7 @@ struct AndroidInput {
         id = packagePrefix(folder, config: config)
         roots = try AndroidRoots(folder, config: config)
         var index = try DevicePackFiles(folder, config: config, roots: roots.includes)
+        index.originals = folder
         let prefix = folder.path.count + 1
         for (key, file) in index.files where ["usm", "mp4"].contains(file.url.pathExtension.lowercased()) {
             index.movieRecords[key] = records.get(String(file.url.path.dropFirst(prefix)))
@@ -59,6 +60,9 @@ struct AndroidInput {
             throw ModKitError("没有找到主音轨")
         }
         _ = try audioDuration(Data(contentsOf: audio.url, options: .alwaysMapped))
+        let needs = try costumeBindings(fields.sorted { $0.key < $1.key }, source: item.pid) { role, cos, _ in
+            ["character": .string(role), "source": .int(cos)]
+        }
         var notes = [String](), movie = false
         for key in try movieCandidates(item) {
             guard let record = files.movieRecords[key] else { continue }
@@ -70,7 +74,9 @@ struct AndroidInput {
         }
         let pv: JSON = ["base": .string(movie ? "movie" : "cover"),
                         "charts": .strings(picked.notes), "movie": .strings(notes)]
-        return try ["status": .string("ok"), "charts": charts, "pv": pv,
-                    "revision": .string(SongIdentity.revision(of: charts))]
+        var row: JSON = try ["status": .string("ok"), "charts": charts, "pv": pv,
+                             "revision": .string(SongIdentity.revision(of: charts))]
+        if needs.truth { row = try row.merging(["needs": needs]) }
+        return row
     }
 }

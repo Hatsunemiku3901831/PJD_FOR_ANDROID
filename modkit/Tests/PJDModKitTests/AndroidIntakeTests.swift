@@ -132,8 +132,7 @@ struct AndroidIntakeTests {
         try #require(exists(oldFiles.appendingPathComponent("rom/X.xyz")))
         func appliedKeys() throws -> [String] {
             try f.library.apply(mounted: [])
-            let n = try JSON.read(f.mods.appendingPathComponent("current").path)["layer"].text
-            let path = f.mods.appendingPathComponent("Layers/\(n)/tables/roster.tsv")
+            let path = try appliedFolder(f.mods).appendingPathComponent("tables/roster.tsv")
             return try String(contentsOf: path, encoding: .utf8).split(separator: "\n").map {
                 String($0.split(separator: "\t")[1])
             }

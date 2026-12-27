@@ -143,7 +143,7 @@ struct AndroidKitTests {
         let root = fixture.root.appendingPathComponent("source-packs")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         for (id, variant) in [("first", 1), ("second", 2)] {
-            let folder = try fixture.pack(id, charts: [variant])
+            let folder = try fixture.pack(id, charts: [variant], first: 100 + variant) // S06，验两首各自发号，用不同原号。
             try FileManager.default.moveItem(at: folder, to: root.appendingPathComponent(id))
         }
         return root
@@ -207,7 +207,7 @@ struct AndroidKitTests {
             if n == 1 { try f.library.apply(mounted: []) }
         }
         let before = try payloadFiles(f.mods.path)
-        let layer = f.mods.appendingPathComponent("Layers/2").path
+        let layer = f.mods.appendingPathComponent("applied/2").path // U11，新结果已移入，current 还没有发布。
         var stage = ""
         let work = AndroidWork(progress: { name, _, _, _ in stage = name },
                                cancelled: { FileManager.default.fileExists(atPath: layer) })

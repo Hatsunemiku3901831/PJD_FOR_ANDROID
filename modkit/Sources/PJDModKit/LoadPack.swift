@@ -8,13 +8,16 @@ package struct LoadedPack {
 }
 
 package func loadPack(_ root: URL, choice: JSON, bindings: [String:Int] = [:], checkMedia: Bool = true) throws -> LoadedPack {
+    try loadPack(root, choice: choice, bindings: bindings, checkMedia: checkMedia, originals: nil)
+}
+
+func loadPack(_ root: URL, choice: JSON, bindings: [String:Int] = [:], checkMedia: Bool = true,
+              originals: AndroidPack?) throws -> LoadedPack {
     let pid = try choice["id"].text
     try require(pid.wholeMatch(of: #/[a-z][a-z0-9_-]{0,62}/#) != nil && Set(choice.pairs.map(\.0)) == ["id","slot","lock"],
                 "invalid selection \(pid)")
     let folder = root.appendingPathComponent("ready/songs/\(pid)")
-    let (pack, item, files, resources) = try declarations(root, folder, pid, choice["lock"].text)
-    var blobs = [String: URL]()
-    for (ref, name) in resources { blobs[ref] = folder.appendingPathComponent(name) }
+    let (pack, item, files, resources, blobs) = try declarations(root, folder, pid, choice["lock"].text, originals)
     let pv = try item["original"].integer, requested = try choice["slot"]
     guard case .int(let slot) = requested, (1...999).contains(slot) else {
         throw ModKitError("\(pid): experimental JP slot \(requested.pythonString)")
@@ -87,7 +90,8 @@ package func loadPack(_ root: URL, choice: JSON, bindings: [String:Int] = [:], c
     return LoadedPack(part:part,catalog:.object(catalog),resources:mapped,art:art)
 }
 
-private func declarations(_ root: URL, _ path: URL, _ pid: String, _ lock: String) throws -> (JSON, JSON, [String:JSON], Properties) {
+private func declarations(_ root: URL, _ path: URL, _ pid: String, _ lock: String, _ originals: AndroidPack?)
+    throws -> (JSON, JSON, [String:JSON], Properties, [String:URL]) {
     for dir in [root, root.appendingPathComponent("ready"), root.appendingPathComponent("ready/songs")] {
         try checkPlain(dir.path)
     }
@@ -109,15 +113,37 @@ private func declarations(_ root: URL, _ path: URL, _ pid: String, _ lock: Strin
     try require(rows.count == 1, "\(pid): expected one song in this version of the packer")
     let item = rows[0], resources = try item["resources"].pairs.map { ($0.0, try $0.1.text) }
     let names = Set(files.map(\.0))
-    try require(found == names.union(meta) && names == Set(resources.map(\.1)) && files.count == resources.count,
+    let local = files.filter { $0.1.get("origin") == nil }.map(\.0)
+    try require(found == Set(local).union(meta) && names == Set(resources.map(\.1)) && files.count == resources.count,
                 "\(pid): file set differs")
+    var checked = [String: URL]()
     for (name, declaration) in files {
-        let role = try safeFile(.string(name)), bytes = try size(name)
+        let role = try safeFile(.string(name))
+        let file: URL
+        var fields: [(String, JSON)] = [("role", .string(role))]
+        if let origin = declaration.get("origin") {
+            let relative = try origin.text
+            guard let originals, role == "audio" || role == "movie", !relative.contains("\\"),
+                  let indexed = originals.files.get(relative),
+                  try indexed["bytes"].integer == declaration["bytes"].integer,
+                  try indexed["sha256"].text == declaration["sha256"].text,
+                  role != "movie" || indexed.get("movie") != nil else {
+                throw ModKitError("\(pid) 原件记录不符，\(relative)")
+            }
+            file = URL(fileURLWithPath: try checkedFile(originals.data.path, relative))
+            fields.append(("origin", origin))
+        } else {
+            file = path.appendingPathComponent(name)
+        }
+        let bytes = try deviceSize(file, directory: false)
         guard (1...allowedFiles[role]!.limit).contains(bytes) else { throw ModKitError("\(pid): bad file \(name)") }
-        let expected = try JSON.object([("role",.string(role))] + record(path.appendingPathComponent(name).path).pairs)
+        let expected = try JSON.object(fields + record(file.path).pairs)
         try require(declaration.canonical() == expected.canonical(), "\(pid): bad file \(name)")
+        checked[name] = file
     }
-    return (pack,item,Dictionary(uniqueKeysWithValues:files),resources)
+    var blobs = [String: URL]()
+    for (ref, name) in resources { blobs[ref] = checked[name] }
+    return (pack,item,Dictionary(uniqueKeysWithValues:files),resources,blobs)
 }
 
 private func specialRequirements(_ pack: JSON, _ review: PackReview, _ pv: Int, _ blobs: [String:URL],

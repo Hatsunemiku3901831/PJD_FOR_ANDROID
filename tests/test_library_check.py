@@ -53,6 +53,31 @@ class Published(unittest.TestCase):
         self.assertEqual(rows["/a-b"][0], self.root / "files/abc")
         self.assertEqual((self.out / TABLES[0]).read_bytes(), DEMO)
 
+    def test_applied_response(self):
+        self.save()
+        current = self.root / "current"
+        target = "applied/7/result.json"
+        current.write_text(json.dumps(dict(result=target)), "utf-8")
+
+        def answer(path):
+            def call(operation, **options):
+                if operation == "apply":
+                    self.assertEqual(options, {"mounted": []})
+                    return {"result": path}
+                self.assertEqual(operation, "list")
+                return {"pending": False}
+
+            return check._published(call, self.root, Path("K"), PACKS)
+
+        self.assertEqual(answer(target), self.out)
+        before = check._result_bytes(self.root)
+        for path in (None, "/applied/7/result.json", "applied/../7/result.json", "applied/8/result.json"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                answer(path)
+        self.assertEqual(check._result_bytes(self.root), before)
+        (self.out / "out/key").write_bytes(b"abcde")
+        self.assertNotEqual(check._result_bytes(self.root), before)
+
     def test_empty(self):
         for name in ("files.map", "out/key", "out/dot", "../../files/abc"):
             (self.out / name).unlink()

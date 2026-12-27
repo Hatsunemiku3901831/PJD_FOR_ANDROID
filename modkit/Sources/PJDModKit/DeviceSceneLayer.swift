@@ -86,7 +86,8 @@ private func missing(_ keys: [String]) -> String {
 }
 
 func sceneLayer(_ plan: SceneLayerPlan, ready: URL, songs: [String: (slot: Int, movie: Bool)], database: URL,
-                bones: [String], out: URL, base: String) throws -> String {
+                bones: [String], out: URL, base: String,
+                reference: ((String, String, URL, JSON) throws -> Void)? = nil) throws -> String {
     let rom = "romfs/rom_switch_dlc/dlc_patch/rom/"
     var parts = [String: JSON](), rows = [String: JSON](), files = [(String, JSON)]()
     for id in Set(plan.keys.map(\.pack) + plan.songs.map(\.pack)) {
@@ -106,8 +107,10 @@ func sceneLayer(_ plan: SceneLayerPlan, ready: URL, songs: [String: (slot: Int, 
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
         let source = ready.appendingPathComponent("scenes/\(id)/files/" + path)
-        try FileManager.default.copyItem(at: source, to: target)
-        files.append((rom + path, try parts[id]!["files"][path]))
+        let record = try parts[id]!["files"][path]
+        if let reference { try reference(id, String((rom + path).dropFirst(5)), source, record) }
+        else { try FileManager.default.copyItem(at: source, to: target) }
+        files.append((rom + path, record))
     }
 
     func put(_ path: String, _ data: Data) throws {

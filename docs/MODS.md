@@ -364,18 +364,13 @@ DML 新版提案里的 include 条件表、单独的翻唱表还没发布，不�
 | P28 | 不处理 `mod_sp_skp_db.txt` | `DeviceCostumes` | K10 |
 | P30、F01 | 文字表只读找到的第一份，会先读语言目录里的。只有衣装包才读，没有衣装的文字包被当成空包 | `DeviceCostumes`、`DevicePackFiles` | K10 |
 | R05 | 两个根里的封面内容不同，就报冲突，拒收 | `DML` | K7 |
-| U01 | 只有资源包有次序，新包排在最上面。歌和衣装没有次序 | `DeviceLibrary` | K5 |
 | U04、U05 | 没有增量更新，总是整份换 | `DeviceLibrary` | K12 |
 | U06、U07 | 不列出少了哪些歌 | `DeviceLibrary` | K12 |
-| U08、U09、A04 | 别的歌用到这个包的衣装时，不让停用、不让删除 | `DeviceLibrary` | K5 |
-| U10 | 没有方案 | `DeviceLibrary` | K5 |
-| U11 | 只换登记表时看不出有变化。其余和规则一致：整份换上，失败撤回 | `DeviceLibrary` | K5 |
 | U13 | 能认出上次启动出错，不逐个点名坏文件。一个操作改好几处，进程被杀时来不及撤回 | `DeviceLibrary` | K13 |
 | S01、S02 | 一行格式不对、同一个键写了两个值，整包拒收 | `Catalog` | K6 |
 | S03 | 只要求 `song_name` 和 `song_file_name`，另外三个键不查 | `Catalog` | K6 |
 | S04 | 日期不是整数时照收，等到写 3D 才报错，**整次应用都失败** | `DeviceSceneLayer` | K6 |
 | S05 | 不看声明的谱面版本，直接按文件头改写 | `DeviceSongFields` | K6 |
-| S06 | 同谱可以分别导入。同号歌按包次序选出哪一首仍待接入 | `DeviceImport`、`DeviceLibrary` | K5 |
 | S07 | 少了或名字不合规矩的谱悄悄丢掉，不写原因 | `DeviceSongFields` | K6 |
 | S09–S12 | 没有翻唱这回事，一律报“没有谱面文件” | `DeviceSongFields` | K14 |
 | S15 | 只在自己的包里找。音轨归 K14，封面归 K7，影片归 K8 | `DeviceSongFields`、`DeviceCovers` | K14、K7、K8 |
@@ -405,7 +400,7 @@ DML 新版提案里的 include 条件表、单独的翻唱表还没发布，不�
 | G05 | 动作头比登记的少，整个公共包或整首歌的 3D 都放弃 | `DeviceSceneTables` | K9 |
 | P09、G01 | 动作包里带一行官方歌，就按歌曲包处理，然后拒收 | `DeviceImport` | K6 |
 | A02、A03 | 模型名和日版或别的包相同就拒收，不改名重发 | `DeviceCostumes` | K10 |
-| A04 | 推荐衣装找不到、有几个包都能配、所在的包停用了，歌都会被拒收。导入时就定死，不跟着重算 | `DeviceImport`、`DeviceLibrary` | K10 |
+| A04 | 【实，仅电脑】已能按总次序重算推荐衣装，未找到时回退默认衣装。角色部件与真包搭配另验 | `DeviceImport`、`DeviceLibrary` | K10 |
 | A07、A08 | 两种情况同一句话，补装 DLC 以后也不会重试 | `DeviceResources` | K10 |
 | A12 | 192 MB 写死在代码里 | `DeviceResources` | K10 |
 | F02 | 不认旧的全局号写法 | `DeviceCostumes` | K10 |

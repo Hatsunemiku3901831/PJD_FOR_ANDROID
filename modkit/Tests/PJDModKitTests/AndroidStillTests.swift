@@ -3,7 +3,7 @@ import Testing
 @testable import PJDModKit
 
 struct AndroidStillTests {
-    private func song(_ fixture: DeviceFixture, _ folder: URL) throws -> (row: JSON, cache: URL, converted: JSON) {
+    private func song(_ fixture: DeviceFixture, _ folder: URL) throws -> (row: JSON, cache: URL, converted: JSON, originals: AndroidPack) {
         let report = try fixture.library.importSource(folder, available: .max,
                                                        media: fixture.media, imported: "2026-12-24T00:00:00Z")
         let row = try #require(report["packs"].items.first?["songs"].items.first)
@@ -24,14 +24,14 @@ struct AndroidStillTests {
         let converted = try #require(doc["songs"].items.first)
         #expect(try converted["id"].text == row["id"].text)
         #expect(try converted["revision"].text == row["revision"].text)
-        return (row, cache, converted)
+        return (row, cache, converted, try AndroidPack(pack, library: fixture.library))
     }
 
     @Test func stillAndMovieHaveSameIdentity() throws {
         let f = try DeviceFixture()
         let input = try f.pack("song", charts: [1])
         let original = try digest(input.appendingPathComponent("rom/script/pv_101_easy.dsc").path)
-        let (row, cache, converted) = try song(f, input), id = try row["id"].text
+        let (row, cache, converted, originals) = try song(f, input), id = try row["id"].text
         let folder = cache.appendingPathComponent("ready/songs/" + id)
         let pack = try JSON.read(folder.appendingPathComponent("pack.json").path)
         #expect(try pack["requires"].strings == capabilities + ["relaxed-dsc", "still-background"])
@@ -48,19 +48,18 @@ struct AndroidStillTests {
         #expect(try chart["revision"].text == sha256(expected))
         #expect(try chart["movie_ticks"].items.isEmpty)
         let choice: JSON = try ["id": .string(id), "slot": row["slot"], "lock": converted["lock"]]
-        let loaded = try loadPack(cache, choice: choice)
+        let loaded = try loadPack(cache, choice: choice, originals: originals)
         #expect(try SongIdentity(loaded.catalog).revision == row["revision"].text)
 
-        let layer = try JSON.read(f.mods.appendingPathComponent("current").path)["layer"].text
-        let rom = f.mods.appendingPathComponent("Layers/\(layer)/romfs")
-        let merged = try parsePV(Data(contentsOf: rom.appendingPathComponent(databasePath)), "pv_db").songs
+        // U11。合表与缓存中的静态图都应能通过同一张路径表打开。
+        let merged = try parsePV(Data(contentsOf: appliedFile(f.mods, databasePath)), "pv_db").songs
         let slot = try row["slot"].integer
         #expect(merged[slot]?["field.01.spr_set_back"] == group)
         #expect(merged[slot]?["movie_file_name"] == nil)
-        let sprites = try SpriteDB(Data(contentsOf: rom.appendingPathComponent(spritePath)), wide: true)
+        let sprites = try SpriteDB(Data(contentsOf: appliedFile(f.mods, spritePath)), wide: true)
         let set = try #require(sprites.groups.first { $0.name == group })
         #expect(sprites.rows.contains { $0.name == group + "_IMAGE" && $0.info == set.index << 15 })
-        let image = rom.appendingPathComponent("rom_switch/rom/2d/" + group.lowercased() + ".farc")
+        let image = try appliedFile(f.mods, "rom_switch/rom/2d/" + group.lowercased() + ".farc")
         let art = try Artwork(Data(contentsOf: image))
         #expect(art.member == set.file)
         let (width, height, pixels) = try art.decode("IMAGE")
@@ -74,13 +73,16 @@ struct AndroidStillTests {
         let movie = DeviceMovieTests().mp4()
         try movie.writeFile(input.appendingPathComponent("rom/movie/pv_101.mp4"))
         // R08。换片源后重新应用，不能在旧缓存上直接覆盖。
-        let (update, next, _) = try song(f, input)
+        let (update, next, _, replacement) = try song(f, input)
         #expect(next != cache)
         let updated = next.appendingPathComponent("ready/songs/" + id)
         #expect(try update["revision"].text == row["revision"].text)
         let changed = try JSON.read(updated.appendingPathComponent("pack.json").path)
         #expect(try changed["requires"].strings == capabilities + ["relaxed-dsc", "source-movie"])
-        #expect(try Data(contentsOf: updated.appendingPathComponent("movie/cover.mp4")) == movie)
+        #expect(!exists(updated.appendingPathComponent("movie/cover.mp4")))
+        let mapped = try appliedFile(f.mods, "rom_switch/rom/movie/\(pvName(slot)).mp4")
+        #expect(mapped.path == replacement.data.appendingPathComponent("rom/movie/pv_101.mp4").path)
+        #expect(try Data(contentsOf: mapped) == movie)
         #expect(!FileManager.default.fileExists(atPath: updated.appendingPathComponent("art/background.farc").path))
     }
 
@@ -95,7 +97,7 @@ struct AndroidStillTests {
         #expect(try direct["requires"].strings == capabilities + ["still-background"])
         #expect(try loadPack(f.root, choice: choice).catalog["title"].text == "甲")
 
-        let (row, cache, _) = try song(f, source), id = try row["id"].text
+        let (row, cache, _, originals) = try song(f, source), id = try row["id"].text
         let folder = cache.appendingPathComponent("ready/songs/" + id)
         let pack = try JSON.read(folder.appendingPathComponent("pack.json").path)
         for suffix in [["still-background","relaxed-dsc"], ["relaxed-dsc","source-movie","still-background"], ["relaxed-dsc"]] {
@@ -104,7 +106,7 @@ struct AndroidStillTests {
             let docs: JSON = try ["pack.json": changed, "songs.json": JSON.read(folder.appendingPathComponent("songs.json").path),
                                   "files.json": JSON.read(folder.appendingPathComponent("files.json").path)]
             let choice: JSON = try ["id": .string(id), "slot": row["slot"], "lock": .string(fingerprint(docs))]
-            #expect(throws: ModKitError.self) { try loadPack(cache, choice: choice) }
+            #expect(throws: ModKitError.self) { try loadPack(cache, choice: choice, originals: originals) }
         }
     }
 

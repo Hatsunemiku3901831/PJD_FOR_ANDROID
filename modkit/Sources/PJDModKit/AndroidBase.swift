@@ -1,10 +1,14 @@
 import Foundation
 
 /// 只选实装的镜像。键与本机路径、输入顺序、制作时间无关。
+func androidBaseKey(images: String, kit: String) throws -> String {
+    try fingerprint(["images": .string(images), "kit": .string(kit)])
+}
+
 package func buildAndroidBase(images: URL, profile: URL, selected: [String], kit: String, out: URL) throws -> JSON {
     try AndroidWork.step("做底", 0, 1, 0)
     let mounts = try AndroidImages(images, manifest: profile.appendingPathComponent("images.tsv"), selected: selected)
-    let key = try fingerprint(["images": .string(mounts.digest), "kit": .string(kit)])
+    let key = try androidBaseKey(images: mounts.digest, kit: kit)
     let result: JSON = ["key": .string(key)]
     let destination = out.appendingPathComponent(key)
     if exists(destination) {

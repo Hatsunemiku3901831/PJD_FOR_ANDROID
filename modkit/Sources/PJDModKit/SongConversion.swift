@@ -2,6 +2,7 @@ import Foundation
 
 package struct SongConversion {
     let item: DMLSong
+    private let originals: URL?
     let slot: Int
     let part: Data, song: SongFields, files: [String:URL]
     let changes: [JSON], revisions: [JSON], charts: JSON, alternates: JSON
@@ -12,11 +13,12 @@ package struct SongConversion {
     package var audio: URL { files[song["song_file_name"]!]! }
 
     package init(_ item: DMLSong, slot: JSON, root: URL, bindings: [String:Int],
-                 relaxed: [String: String]? = nil) throws {
+                 relaxed: [String: String]? = nil, originals: URL? = nil) throws {
         guard case .int(let number) = slot, (1...999).contains(number) else {
             throw ModKitError("invalid slot \(slot.pythonString)")
         }
         self.item = item
+        self.originals = originals
         self.slot = number
         self.relaxed = relaxed
         let (part, entries, sources, changes) = try item.imported(bindings)
@@ -86,11 +88,21 @@ package struct SongConversion {
         var declarations = [(String,JSON)]()
         for (key, relative) in resources {
             let role = try safeFile(.string(relative))
-            let file = out.appendingPathComponent(relative)
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if key == "db" { try part.write(to: file) }
-            else { try FileManager.default.copyItem(at: key == movieName ? media : files[key]!, to: file) }
-            declarations.append((relative, try .object([("role", .string(role))] + record(file.path).pairs)))
+            try AndroidWork.check()
+            let file: URL
+            var fields: [(String, JSON)] = [("role", .string(role))]
+            if let originals, role == "audio" || role == "movie" {
+                file = key == movieName ? media : files[key]!
+                let prefix = originals.path + "/"
+                try require(file.path.utf8.starts(with: prefix.utf8), "\(item.pid) 的媒体不在包内，\(relative)")
+                fields.append(("origin", .string(String(file.path.dropFirst(prefix.count)))))
+            } else {
+                file = out.appendingPathComponent(relative)
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if key == "db" { try part.write(to: file) }
+                else { try FileManager.default.copyItem(at: key == movieName ? media : files[key]!, to: file) }
+            }
+            declarations.append((relative, try .object(fields + record(file.path).pairs)))
         }
         let docs: JSON = ["files.json": .object(declarations), "pack.json": .object(pack), "songs.json": .array([.object(row)])]
         for (name, doc) in try docs.pairs { try doc.save(out.appendingPathComponent(name).path) }

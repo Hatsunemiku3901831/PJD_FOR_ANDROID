@@ -43,17 +43,18 @@ struct DeviceBaseTests {
         let song = try #require(report["packs"].items.first?["songs"].items.first)
         try #require(song["status"].text == "ok", "\(song.pythonString)")
         try fixture.library.apply(mounted: [])
-        let current = try JSON.read(fixture.mods.appendingPathComponent("current").path)
-        let rom = try fixture.mods.appendingPathComponent("Layers/\(current["layer"].text)/romfs")
-        #expect(!exists(rom.appendingPathComponent(albumPath)))
-        #expect(!exists(rom.appendingPathComponent("rom_switch_cn/rom/2d/spr_sel_pvtmb.farc")))
-        let table = try Data(contentsOf: rom.appendingPathComponent(spritePath))
-        #expect(try Data(contentsOf: rom.appendingPathComponent("rom_switch_cn/rom/2d/spr_db.bin")) == table)
-        #expect(try Data(contentsOf: rom.appendingPathComponent("rom_switch_dlc/dlc_patch/rom/2d/spr_db.bin")) == table)
+        // U11。通过唯一的路径表读回三处宽表，不能多挂日版原小图集。
+        let folder = try appliedFolder(fixture.mods)
+        let map = try String(contentsOf: folder.appendingPathComponent("files.map"), encoding: .utf8)
+        #expect(!map.contains("/" + albumPath + "\t"))
+        #expect(!map.contains("/rom_switch_cn/rom/2d/spr_sel_pvtmb.farc\t"))
+        let table = try Data(contentsOf: appliedFile(fixture.mods, spritePath))
+        #expect(try Data(contentsOf: appliedFile(fixture.mods, "rom_switch_cn/rom/2d/spr_db.bin")) == table)
+        #expect(try Data(contentsOf: appliedFile(fixture.mods, "rom_switch_dlc/dlc_patch/rom/2d/spr_db.bin")) == table)
         let db = try SpriteDB(table, wide: true)
         #expect(db.groups.count == 3926 + 2) // 新歌封面和静态背景各一组。
         let slot = try song["slot"].integer
-        #expect(try listIDs(unpackList(Data(contentsOf: rom.appendingPathComponent(listPath)))) == [1, 2, slot])
+        #expect(try listIDs(unpackList(Data(contentsOf: appliedFile(fixture.mods, listPath)))) == [1, 2, slot])
     }
 
     @Test func deviceSlotLedger() throws {

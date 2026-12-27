@@ -173,7 +173,7 @@ struct DeviceMovieTests {
         return head + big(2500, 0, 0) + body
     }
 
-    private func vp9(codec: String = "VP90", first: UInt8 = 0x82, width: Int = 320,
+    func vp9(codec: String = "VP90", first: UInt8 = 0x82, width: Int = 320,
                      denominator: Int = 1000, second: UInt64 = 20000) -> Data {
         let header = Data("DKIF".utf8) + Data([0, 0, 32, 0]) + Data(codec.utf8)
             + Data.words([width | 180 << 16, denominator, 1, 4, 0])
@@ -187,7 +187,7 @@ struct DeviceMovieTests {
         return movie
     }
 
-    private func h264(first: UInt8 = 0x65, padding: Int = 0) -> Data {
+    func h264(first: UInt8 = 0x65, padding: Int = 0) -> Data {
         let start = Data([0, 0, 0, 1])
         var parameters = start + sps + start + Data([0x68, 0xce, 0x38, 0x80])
         if padding > 0 { parameters += start + Data([0x0c]) + Data(repeating: 0xff, count: padding) + Data([0x80]) }

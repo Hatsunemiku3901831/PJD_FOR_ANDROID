@@ -6,7 +6,7 @@ final class DeviceFixture {
     let mods: URL, media: URL, library: DeviceLibrary
     private static let slots = [1, 2]
 
-    init() throws {
+    init(paths: [String] = ["light_param/B.txt", "light_param/a.txt"], images: String = "fixture") throws {
         mods = root.appendingPathComponent("Mods")
         media = root.appendingPathComponent("media")
         for dir in [mods, media] { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
@@ -22,12 +22,12 @@ final class DeviceFixture {
         let assets: JSON = [
             "format": .string("pjdios-device-assets/1"), "modules": .array([.int(1)]), "customs": .array([]),
             "roles": .object(roles), "sets": [:], "textures": .array([]), "categories": .array([]),
-            "files": .strings(["light_param/B.txt", "light_param/a.txt"]), "chinese": .array([]), "archives": [:],
+            "files": .strings(paths), "chinese": .array([]), "archives": [:],
         ]
         try assets.save(source.appendingPathComponent("assets.json").path)
         let files = try inventory(source.path).map { ($0, try Data(contentsOf: source.appendingPathComponent($0))) }
         let folder = root.appendingPathComponent("DeviceBase")
-        try DeviceBase.write(folder, sources: files, occupied: Set(Self.slots), romfs: romfs, kit: "fixture", images: "fixture")
+        try DeviceBase.write(folder, sources: files, occupied: Set(Self.slots), romfs: romfs, kit: "fixture", images: images)
         let base = try DeviceBase(folder)
         let catalog = try DeviceCatalog(base, font: font, sprites: sprites)
         library = DeviceLibrary(root: mods, base: base, catalog: catalog)

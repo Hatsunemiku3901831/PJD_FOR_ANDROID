@@ -64,13 +64,28 @@ let libraryCommands: [String: Operation] = [
         try request.library.delete(request["id"].text)
         return [:]
     },
+    "device-plan-copy": { request in
+        try request.library.editPlans { try $0.copy(request["name"].text) }
+        return [:]
+    },
+    "device-plan-rename": { request in
+        try request.library.editPlans { try $0.rename(request["name"].text, to: request["to"].text) }
+        return [:]
+    },
+    "device-plan-delete": { request in
+        try request.library.editPlans { try $0.delete(request["name"].text) }
+        return [:]
+    },
+    "device-plan-switch": { request in
+        try request.library.editPlans { try $0.select(request["name"].text) }
+        return [:]
+    },
     "device-list": { try $0.library.list() },
     "device-order": { request in
         try request.library.setOrder(request["order"].strings)
         return [:]
     },
     "device-apply": { request in
-        try request.library.apply(mounted: request["mounted"].strings)
-        return [:]
+        ["result": .string(try request.library.apply(mounted: request["mounted"].strings))]
     },
 ]

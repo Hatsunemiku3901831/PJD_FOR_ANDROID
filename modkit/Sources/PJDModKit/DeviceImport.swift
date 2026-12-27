@@ -13,7 +13,7 @@ extension DeviceLibrary {
         var entries = [DevicePackage]()
         for source in packs {
             try AndroidWork.check()
-            let input = try source.read()
+            let input = source.input
             let rows = try source.doc["songs"].items
             let assigned = try assignedFiles(input, songs: rows, facts: SceneFacts(base.files, facts))
             let out = work.appendingPathComponent(input.id)
@@ -120,9 +120,7 @@ extension DeviceLibrary {
         for key in ["costumes", "resources", "scenes"] where doc.get("parts")?.get(key) != nil {
             try update.move(work.appendingPathComponent(key), to: "ready/\(key)/\(id)")
         }
-        var ids = try order()
-        if !ids.contains(id) { ids.append(id) }
-        try update.saveMods(disabled: disabledIDs().subtracting([id]), order: ids)
+
     }
 
 }
@@ -259,7 +257,7 @@ private struct DeviceTrack {
                 : try DeviceSong(item, files: files, movie: movie != nil,
                                  out: work.appendingPathComponent("converted/\(id)/pack"))
             let job = try SongConversion(song?.item ?? item, slot: slot, root: work, bindings: refs.costumes,
-                                         relaxed: song?.sources)
+                                         relaxed: song?.sources, originals: files.originals)
             if let movie {
                 charts = job.charts
                 let duration = try audioDuration(Data(contentsOf: job.audio, options: .alwaysMapped)).description

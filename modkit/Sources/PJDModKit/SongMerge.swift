@@ -93,7 +93,7 @@ extension MergeInputs {
     }
 
     func collect(_ root: URL, product: inout Product, choices: [JSON], bindings: JSON, labels: [String:String],
-                 sources: [String:URL] = [:]) throws -> Additions {
+                 sources: [String:URL] = [:], originals: [String:AndroidPack] = [:]) throws -> Additions {
         var additions = Additions()
         var available = try costumes(product.rom, assets: product.assets)
         for choice in choices {
@@ -104,12 +104,15 @@ extension MergeInputs {
                 // Songs already in the library had their media verified on import; declarations still hashes every file.
                 #if canImport(AVFoundation)
                 loaded = try autoreleasepool {
-                    try loadPack(sources[pid] ?? root, choice: choice, bindings: refs?.costumes ?? [:], checkMedia: sources[pid] != nil)
+                    try loadPack(sources[pid] ?? root, choice: choice, bindings: refs?.costumes ?? [:],
+                                 checkMedia: sources[pid] != nil, originals: originals[pid])
                 }
                 #else
-                loaded = try loadPack(sources[pid] ?? root, choice: choice, bindings: refs?.costumes ?? [:], checkMedia: false)
+                loaded = try loadPack(sources[pid] ?? root, choice: choice, bindings: refs?.costumes ?? [:],
+                                      checkMedia: false, originals: originals[pid])
                 #endif
             } catch {
+                try AndroidWork.propagate(error)
                 let reason = (error as? ModKitError)?.message ?? error.localizedDescription
                 throw ModKitError("歌曲 \(pid) 校验失败，\(reason)")
             }

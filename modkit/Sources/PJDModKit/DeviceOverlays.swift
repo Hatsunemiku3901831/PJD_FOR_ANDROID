@@ -1,6 +1,6 @@
 import Foundation
 
-private let overlayROM = "romfs/rom_switch_dlc/dlc_patch/rom/"
+let overlayROM = "romfs/rom_switch_dlc/dlc_patch/rom/"
 // The game looks for this prefix, and no official file uses it. dlc19_ belongs to DLC 47025 and would hide its tables.
 private let tablePrefix = "end_"
 
@@ -33,7 +33,7 @@ private func overlay(_ folders: [URL], out: URL, base: String, costumes: Bool) t
     return try digest(manifest)
 }
 
-private func costumeTables(_ parts: [JSON], out: URL) throws -> [(String, JSON)] {
+func costumeTables(_ parts: [JSON], out: URL) throws -> [(String, JSON)] {
     var files = [(String, JSON)]()
     func join(_ key: String) throws -> [JSON] {
         try parts.flatMap { try $0[key].items }

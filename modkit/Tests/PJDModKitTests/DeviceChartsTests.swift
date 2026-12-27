@@ -89,7 +89,8 @@ struct DeviceChartsTests {
             let docs: JSON = try ["pack.json": pack, "songs.json": songs,
                                   "files.json": JSON.read(folder.appendingPathComponent("files.json").path)]
             let choice: JSON = try ["id": .string(id), "slot": song["slot"], "lock": .string(fingerprint(docs))]
-            return try loadPack(cache, choice: choice, checkMedia: false).catalog
+            let source = try AndroidPack(report["packs"].items[0], library: fixture.library)
+            return try loadPack(cache, choice: choice, checkMedia: false, originals: source).catalog
         }
         let row = try load(["relaxed-dsc", "source-movie"])
         #expect(try row["charts"].pairs[0].1["source"].text == "original")

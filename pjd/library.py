@@ -13,7 +13,7 @@ from pjd.toolchain import wsl_command
 
 LABELS = {"intake": "收包", "plans": "方案", "order": "次序", "songs": "同号", "apply": "应用"}
 
-# 甲段覆盖收包和已有的库行为。包含新增的固定清单和需要重验的原有用例。
+# 每片包含对应的新增固定用例和需要重验的原有用例。
 SHARDS = {
     "intake": {
         *modkit.LIBRARY["intake"],
@@ -31,7 +31,7 @@ SHARDS = {
     },
     "order": {
         *modkit.LIBRARY["order"],
-        "DeviceLibraryTests/storeOrder", "DeviceLibraryTests/resourceOrder",
+        "DeviceLibraryTests/storeOrder", "DeviceLibraryTests/resourceOrder", "DeviceLibraryTests/costumesInUse",
         "DeviceLibraryTests/setOrderTakesEveryResourcePack", "DevicePackFilesTests/fileOrder",
     },
     "songs": {
@@ -53,12 +53,17 @@ SHARDS = {
 def shard(cfg, runner, name):
     start = time.monotonic()
     cases = SHARDS[name]
+    folder = None
+    if name == "apply":
+        folder = cfg.logs / "library" / f"results-{time.time_ns()}"
+        folder.mkdir(parents=True)
     report = cfg.build / "modkit/library" / f"{name}.xml"
     report.parent.mkdir(parents=True, exist_ok=True)
     report.unlink(missing_ok=True)
     match = r"^PJDModKitTests\.(?:" + "|".join(map(re.escape, sorted(cases))) + r")\("
     # 直接运行编好的 Swift Testing 程序，五片不争 SwiftPM 的目录锁。
-    command = wsl_command(cfg.tools, "timeout", "-k", "1s", "59s", runner,
+    env = ("env", "PJD_LIBRARY_RESULTS=" + folder.relative_to(cfg.root).as_posix()) if folder else ()
+    command = wsl_command(cfg.tools, "timeout", "-k", "1s", "59s", *env, runner,
                           "--testing-library", "swift-testing", "--filter", match,
                           "--xunit-output", report.relative_to(cfg.root).as_posix())
     try:
@@ -70,13 +75,19 @@ def shard(cfg, runner, name):
             raise ValueError(f"{LABELS[name]}分片触发 60 秒时限") from error
         raise ValueError(f"{LABELS[name]}用例失败，退出码 {error.returncode}") from error
     count = modkit.check_report(report, len(cases), required=cases)
-    return f"{LABELS[name]}通过 {count} 项，耗时 {time.monotonic() - start:.1f} 秒"
+    if folder:
+        library_check.fixtures(folder)
+    elapsed = time.monotonic() - start
+    if elapsed > 60:
+        raise ValueError(f"{LABELS[name]}分片触发 60 秒时限")
+    return f"{LABELS[name]}通过 {count} 项，耗时 {elapsed:.1f} 秒"
 
 
 def run(cfg, selected=None):
     library_check.fixed_cases()
     targets = (selected,) if selected else tuple(SHARDS)
-    args = ("--build-tests", "--jobs", "6")
+    # 保留 DEBUG 的自制底和中断用例。优化后六种排列的 48 次实际应用能在同一片内跑完。
+    args = ("--build-tests", "--jobs", "6", "-Xswiftc", "-O")
     modkit.swift(cfg, "build", *args, library=True)
     folder = modkit.swift(cfg, "build", *args, "--show-bin-path", library=True, capture=True)
     runner = f"{folder}/PJDModKitTests-test-runner"

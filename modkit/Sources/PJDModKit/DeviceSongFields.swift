@@ -51,11 +51,11 @@ struct DeviceSong {
         let art = try deviceArt(item.roots, pv: item.pv)
         try art.cover.writeFile(out.appendingPathComponent("rom/2d/spr_sel_\(name.replacing("_", with: "")).farc"))
         try art.thumbs.writeFile(out.appendingPathComponent("rom/2d/spr_sel_pvtmb.farc"))
-        try copyAudio(kept, files: files, out: out)
         let keys = kept.keys.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
         let fragment = Data(keys.map { "\(name).\($0)=\(kept[$0]!)\r\n" }.joined().utf8)
         self.item = DMLSong(pid: item.pid, pv: item.pv, song: kept, config: item.config, roots: [out],
-                            sourceHash: item.sourceHash, fragment: fragment, keys: keys)
+                            sourceHash: item.sourceHash, fragment: fragment, keys: keys,
+                            audioSources: audioSources(kept, files: files))
         self.dropped = dropped
         movieOnly = item.song["movie_pv_type"] == "ONLY"
         charts = picked.charts
@@ -123,18 +123,14 @@ private func refusal(_ chart: Data, _ row: inout SongFields, _ editions: Set<Str
     return editions.contains(edition) || number > 1 ? "版次 \(edition) 用不上" : nil
 }
 
-private func copyAudio(_ song: SongFields, files: DevicePackFiles, out: URL) throws {
-    let audio = song.filter { key, _ in
-        key == "song_file_name" || (key.hasPrefix("another_song.") && key.hasSuffix(".song_file_name"))
+// 谱面和封面在暂存区改写。音频直接交给歌曲转换器，不在暂存区复制。
+private func audioSources(_ song: SongFields, files: DevicePackFiles) -> [String: URL] {
+    var sources = [String: URL]()
+    for (key, path) in song where key == "song_file_name" ||
+        (key.hasPrefix("another_song.") && key.hasSuffix(".song_file_name")) {
+        sources[path] = files.files[path.dropFirst(4).lowercased()]?.url
     }
-    for path in Set(audio.values) {
-        // A missing one is reported by the importer, as for any other pack.
-        guard let file = files.files[path.dropFirst(4).lowercased()] else { continue }
-        let target = out.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
-                                                withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: file.url, to: target)
-    }
+    return sources
 }
 
 func movieCandidates(_ item: DMLSong) throws -> [String] {

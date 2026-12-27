@@ -2,7 +2,7 @@ import Foundation
 
 // 有效包按方案次序打开。读取前按原件清单核对，缓存命中也不能掩盖丢失或截短的输入。
 struct AndroidPack {
-    let doc: JSON, data: URL, files: JSON
+    let doc: JSON, data: URL, files: JSON, input: AndroidInput
 
     init(_ doc: JSON, library: DeviceLibrary) throws {
         self.doc = doc
@@ -23,10 +23,7 @@ struct AndroidPack {
             try AndroidWork.propagate(error)
             throw ModKitError("《\(name)》的 \(checking) 不完整，请重新导入")
         }
-    }
-
-    func read() throws -> AndroidInput {
-        try AndroidInput(folder: data, name: doc["name"].text, records: files)
+        input = try AndroidInput(folder: data, name: doc["name"].text, records: files)
     }
 }
 
@@ -41,15 +38,6 @@ struct AndroidBatch {
     }
 
     func binding(_ role: String, _ number: Int, japanese: [String:Set<Int>]) throws -> JSON? {
-        if number <= 499 && japanese[role]?.contains(number) == true { return nil }
-        let source: JSON = ["character": .string(role), "source": .int(number)]
-        for pack in packs {
-            for row in try pack.get("costumes")?.items ?? [] where try row["status"].text == "ok" {
-                if try row["character"].text.utf8.prefix(3).elementsEqual(role.utf8) && row["sourceCos"].integer == number {
-                    return try source.merging(["costume": row["cos"], "module": row["id"], "package": pack["id"]])
-                }
-            }
-        }
-        return try source.merging(["costume": .int(1)])
+        try AndroidSelection.binding(role, number, japanese: japanese, in: packs)
     }
 }

@@ -27,7 +27,7 @@ package func convertResources(base: URL, folder: URL, out: URL, taken: JSON, cos
 func convertResources(_ pack: DevicePackFiles, facts: DeviceFacts, out: URL?, taken: JSON, costumes: Bool,
                       assigned: Set<String>? = nil, step: DeviceStep = { _, _, _, _ in }) throws -> (answer: JSON, part: JSON?) {
     let groups = Dictionary(facts.groups.values.map { ($0.archive.lowercased(), $0) }, uniquingKeysWith: { _, b in b })
-    var output = out.map { DeviceOutput(root: $0) }, rows = [JSON](), skipped = [(reason: String, paths: [String])]()
+    var output = out.map { DeviceOutput(root: $0, originals: pack.originals) }, rows = [JSON](), skipped = [(reason: String, paths: [String])]()
     var models = [(key: String, group: DeviceModelGroup, cuts: [Int])](), old = [Int]()
     var done = 0, bytes = 0, chinese = false
     func progress(_ record: JSON?) throws {

@@ -314,6 +314,16 @@ def originals(library, source, pack):
     return len(entries), movies, omitted
 
 
+class DeviceError(ValueError):
+    """仅记设备错误码和已知的格式分类，不输出包内文本。"""
+
+    def __init__(self, operation, error):
+        names = ("封面图的格式不认识", "unobserved header", "TARGET geometry outside observed range",
+                 "TARGET_FLYING_TIME outside observed range")
+        matched = [name for name in names if name in error["message"]]
+        super().__init__(f"{operation} 内核报错 {error['code']}，{'、'.join(matched) or '其他原因'}")
+
+
 class Kit:
     """Linux 进程内保持同一个已编译内核，每次操作仍重读磁盘上的库。"""
 
@@ -337,7 +347,7 @@ class Kit:
             self.lib.pjd_free(result)
         if set(response) != {"ok"}:
             # 真实来源的异常消息可能含包内原文或机器路径，不写入测试报告。
-            raise ValueError(f"{operation} 内核报错 {response['error']['code']}")
+            raise DeviceError(operation, response["error"])
         return response["ok"]
 
 
@@ -352,22 +362,35 @@ def benchmark(call, work, base):
     files = _read_json(base / "files/assets.json")["files"]
     names = sorted(p for p in files if re.fullmatch(r"light_param/[a-zA-Z0-9_-]+\.txt", p, re.I))[:300]
     require(len(set(names)) == 300, "找不到 300 个不同的可替换目标")
-    source = work / "自制"
-    for index, name in enumerate(names):
-        folder = source / f"demo-{index:03d}"
-        folder.mkdir(parents=True)
-        (folder / "config.toml").write_text(f'name="demo {index}"\ninclude=["."]\n', "utf-8")
-        target = folder / "rom" / name
-        target.parent.mkdir(parents=True)
-        target.write_text(f"demo={index}\n", "utf-8")
-    answer = _perform(call, source, work)
-    require(len(answer["packs"]) == 300 and all(p["result"] == "imported" for p in answer["packs"]),
-            "300 份自制包未全部导入")
-    packs = call("list")["packs"]
-    ids = [p["id"] for p in packs]
-    require(len(ids) == len(set(ids)) == 300 and all(p["enabled"] for p in packs), "300 份初始列表不符")
-    require(all(len(p["resources"]) == 1 for p in packs)
-            and {p["resources"][0]["path"] for p in packs} == set(names), "没有收下 300 份自制资源")
+    ids = []
+    for start, stop in ((0, 65), (65, 300)):
+        source = work / f"自制-{stop}"
+        for index in range(start, stop):
+            folder = source / f"demo-{index:03d}"
+            folder.mkdir(parents=True)
+            (folder / "config.toml").write_text(f'name="demo {index}"\ninclude=["."]\n', "utf-8")
+            target = folder / "rom" / names[index]
+            target.parent.mkdir(parents=True)
+            target.write_text(f"demo={index}\n", "utf-8")
+            ids.append(_identity(folder))
+        answer = _perform(call, source, work)
+        require(len(answer["packs"]) == stop - start and all(p["result"] == "imported" for p in answer["packs"]),
+                f"第 {stop} 份前有包未导入")
+        packs = call("list")["packs"]
+        require([p["id"] for p in packs] == ids and all(p["enabled"] for p in packs), f"{stop} 份初始列表不符")
+        require(all(len(p["resources"]) == 1 for p in packs)
+                and [p["resources"][0]["path"] for p in packs] == names[:stop], f"没有依次收下 {stop} 份自制资源")
+        if stop == 65:
+            folder = _published(call, work / "mods", base, ids)
+            rows = _read_map(folder)
+            require(len(rows) == 65, "65 份资源没有全部进入单一结果")
+            for index, pack in enumerate(packs):
+                name = names[index]
+                path, _ = rows["/rom_switch_dlc/dlc_patch/rom/" + name]
+                original = work / "mods/files" / pack["input"] / "data/rom" / name
+                require(path == original and path.read_bytes() == f"demo={index}\n".encode(),
+                        f"第 {index + 1} 份自制资源路径或字节错误")
+            print("65 个可用包一次应用，单一结果、65 条映射、原件路径和字节全部通过", flush=True)
     samples = []
     for i in range(20):
         enabled = i % 2 == 1
@@ -395,10 +418,16 @@ def _published(call, library, base, selected):
     path = result.get("result")
     require(isinstance(path, str) and re.fullmatch(r"applied/[0-9]+/result\.json", path),
             "应用应答未指定本次 result.json")
+    require(_read_json(library / "current")["result"] == path, "应用应答与当前结果不一致")
     folder = (library / path).parent
     verify(folder, base.name, selected)
     require(call("list")["pending"] is False, "刚应用完仍有待用更改")
     return folder
+
+
+def _result_bytes(library):
+    return {(library / "current").name: _digest(library / "current"),
+            **{name: _digest(file) for name, file in _files(library / "applied").items()}}
 
 
 def real_case(call, source, work, base, import_only):
@@ -407,6 +436,9 @@ def real_case(call, source, work, base, import_only):
     pack = _identity(source)
     expected, count = _charts(source, pack)
     require(not call("list")["packs"], "初始库应为空")
+    if not import_only:
+        prior = _published(call, library, base, [])
+        before = _result_bytes(library)
     answer = _perform(call, source, work)
     reports = answer["packs"]
     require(answer.get("rejected") is None and len(reports) == 1 and reports[0]["result"] == "imported"
@@ -423,7 +455,10 @@ def real_case(call, source, work, base, import_only):
     dlls = sum(path.lower().endswith(".dll") for path in omitted)
     photos = sum("photo_print" in path.lower().split("/")[:-1] for path in omitted)
     require((len(songs), count, movies, dlls, photos) == SOURCES[source.name], "样本原号、谱、影片或排除数已变")
-    require(not (library / "applied").exists(), "首次导入已经发布应用结果")
+    if import_only:
+        require(not (library / "applied").exists(), "首次导入已经发布应用结果")
+    else:
+        require(_result_bytes(library) == before, "导入改变了上次应用的内容")
     print(f"{source.name} 核对 {len(songs)} 首、{count} 谱、保留 {retained} 件、影片 {movies}、"
           f"排除 {len(omitted)}", flush=True)
     published, failure = None, None
@@ -432,21 +467,34 @@ def real_case(call, source, work, base, import_only):
             published = _published(call, library, base, [pack])
             roster = {tuple(row[1:]) for _, row in _lines(published / TABLES[0])}
             require(roster == set(expected.values()), "实际歌单的身份、整曲修订或极限掩码不符")
-        except ValueError as error:
+        except DeviceError as error:
             # 仍检查失败后能否停用和删除，但原始应用失败必须保留为失败。
             failure = error
+            print(f"{source.name} 首次带包应用失败，{error}", flush=True)
+            require(_result_bytes(library) == before and call("list")["pending"] is True,
+                    "失败后上次结果被改变或待用状态丢失")
+            verify(prior, base.name, [])
+            print("上次结果、当前指针和未应用状态均保留", flush=True)
+        require(originals(library, source, pack) == (retained, movies, omitted), "应用后原件或索引改变")
     call("disable", id=pack)
     _pack(call, pack, False)
     if not import_only:
         if published:
             verify(published, base.name, [pack])
-        _published(call, library, base, [])
-    call("enable", id=pack)
-    _pack(call, pack, True)
+        off = _published(call, library, base, [])
+        disabled = _result_bytes(library)
+        empty = {name: path.read_bytes() for name, path in _files(off).items()}
+    else:
+        call("enable", id=pack)
+        _pack(call, pack, True)
     call("delete", id=pack)
     require(not call("list")["packs"], "删除后名单仍有包")
     if not import_only:
-        _published(call, library, base, [])
+        require(_result_bytes(library) == disabled, "删除改变了上次应用的内容")
+        removed = _published(call, library, base, [])
+        require(empty == {name: path.read_bytes() for name, path in _files(removed).items()},
+                "停用与删除后的空方案字节不同")
+        print("复核全量原件、停用空应用、删除后空应用和两份空结果实物通过", flush=True)
     if failure:
         raise failure
     print("导入、列包、停用、启用、删除通过" if import_only else "导入、应用、停用、空方案和删除后重应用通过")
@@ -505,6 +553,42 @@ def kernel_check(cfg, cases, *, import_only=False):
     require(not failed, f"库验收失败 {failed}")
 
 
+def fixtures(directory: Path):
+    """直接读 Swift 发布后的自制结果。期望的名称、字节和落点只取自先行用例。"""
+    def folder(case):
+        return directory / case / "applied/7"
+
+    def verify_bytes(case, selected, entries):
+        target = folder(case)
+        rows = verify(target, "K", selected)
+        require(list(rows) == sorted(entries, key=str.encode), f"{case} 游戏路径与预期不符")
+        for game, (relative, content) in entries.items():
+            actual, size = rows[game]
+            require(actual == (target / relative).resolve() and size == len(content)
+                    and actual.read_bytes() == content, f"{case} 目标、大小或字节不同 {game}")
+
+    ids = [f"pack-{i}" for i in range(65)]
+    verify_bytes("one", ids, {f"/rom/light_param/m{i}.txt": (f"../../files/{i}/data/key", bytes([i]))
+                              for i in range(65)})
+    verify_bytes("map", ["甲"], {"/a-b": ("../../files/abc", b"abc"), "/a.b": ("out/a.b", b""),
+                                "/a/key": ("out/a/key", b"12345")})
+    cached = ("../../cache/one/movie", bytes([7, 8, 9]))
+    verify_bytes("relative", ["甲"], {"/rom/字.bin": ("../../files/id/data/字.bin", bytes([3, 4])),
+                                     "/rom/C": ("out/rom/C", bytes([6])), "/rom/a": cached, "/rom/b": cached})
+    verify_bytes("large", ["甲"], {"/rom/large": ("../../files/id/data/large", b"V" * (8 << 20)),
+                                  "/rom/merged": ("out/rom/merged", bytes([1, 2]))})
+    verify_bytes("result", ["乙", "甲"], {"/rom/a": ("../../files/a", bytes([3])),
+                                        "/rom/b": ("out/rom/b", bytes([5, 6]))})
+    demo = (b"983\tmods-demo-alice-8ce45ac7-1369/pv-1369\t"
+            b"e9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818\t0\n")
+    require((folder("result") / TABLES[0]).read_bytes() == demo and
+            (folder("result") / TABLES[1]).read_bytes() == "1\t769\t春风\n".encode() and
+            (folder("result") / TABLES[2]).read_bytes() == b"", "固定歌单、名字或补字表与预期不同")
+    verify_bytes("empty", [], {})
+    require((folder("conflict") / "result.json").read_bytes() == b"old", "路径冲突后上次结果改变")
+    print("独立核对 6 份 Swift 应用结果、76 条映射和路径冲突前的旧结果通过")
+
+
 def fixed_cases():
     path = config.ROOT / "tests/LibraryCases.tsv"
     rows = list(_lines(path))
@@ -525,6 +609,7 @@ def fixed_cases():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action")
+    commands.add_parser("fixtures").add_argument("directory", type=Path)
     check = commands.add_parser("verify")
     check.add_argument("folder", type=Path)
     check.add_argument("--base", required=True)
@@ -537,6 +622,8 @@ def main():
     args = parser.parse_args()
     if args.action is None:
         fixed_cases()
+    elif args.action == "fixtures":
+        fixtures(args.directory)
     elif args.action == "verify":
         rows = verify(args.folder, args.base, args.pack)
         print(f"三张表、结果清单和 {len(rows)} 个映射实物通过核对")

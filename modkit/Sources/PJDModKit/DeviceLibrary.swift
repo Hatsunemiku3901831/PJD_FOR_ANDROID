@@ -22,23 +22,15 @@ extension DeviceLibrary {
         try self.init(root: mods, base: tables, catalog: DeviceCatalog(tables))
     }
 
-    static func layerRecords(_ mods: URL) throws -> [JSON?] {
-        let file = mods.appendingPathComponent("current")
-        // A boot failure may have been caused by current itself.
-        guard !exists(mods.appendingPathComponent("boot-error.txt")), exists(file) else { return [nil, nil, nil, nil] }
-        let current = try JSON.read(file.path)
-        let songs: JSON? = try current.get("layer") == nil ? nil
-            : .object(current.pairs.filter { $0.0 != "scenes" && $0.0 != "costumes" && $0.0 != "resources" })
-        return [songs, current.get("scenes"), current.get("costumes"), current.get("resources")]
-    }
-
     public static func removeUnusedLayers(mods: URL, mounted: [String]) throws {
-        let layers = mods.appendingPathComponent("Layers")
-        guard !exists(mods.appendingPathComponent("boot-error.txt")), exists(layers) else { return }
-        let keep = try mounted + layerRecords(mods).compactMap { try $0?["layer"].text }
+        let applied = mods.appendingPathComponent("applied")
+        guard !exists(mods.appendingPathComponent("boot-error.txt")), exists(applied) else { return }
+        let file = mods.appendingPathComponent("current")
+        let current = try exists(file) ? JSON.read(file.path)["result"].text : ""
         let fm = FileManager.default
-        for name in try fm.contentsOfDirectory(atPath: layers.path) where !keep.contains(name) {
-            try fm.removeItem(at: layers.appendingPathComponent(name))
+        for name in try fm.contentsOfDirectory(atPath: applied.path) where
+            !mounted.contains(name) && current != "applied/\(name)/result.json" {
+            try fm.removeItem(at: applied.appendingPathComponent(name))
         }
     }
 
@@ -53,13 +45,14 @@ extension DeviceLibrary {
             return try (id, ["shown": background["base"], "notes": .strings(background["charts"].strings + background["movie"].strings)])
         })
         let error = root.appendingPathComponent("boot-error.txt")
-        return try ["packs": .array(packs), "pending": .bool(preview.pending), "pv": pv,
+        return try ["packs": .array(packs), "plans": preview.plans.plans, "current": .string(preview.plans.current),
+                    "pending": .bool(preview.pending), "pv": pv,
                     "deferred": .strings(plan.numbers.deferred), "shortage": .int(plan.numbers.shortage),
                     "bootError": exists(error) ? .string(String(contentsOf: error, encoding: .utf8)) : .null]
     }
 
     // Songs imported before this was recorded have no entry.
-    private func backgrounds(_ packs: [JSON], _ plan: SceneLayerPlan) throws -> JSON {
+    func backgrounds(_ packs: [JSON], _ plan: SceneLayerPlan) throws -> JSON {
         try .object(enabledSongs(packs).compactMap { song in
             guard try song["status"].text == "ok", let pv = song.get("pv") else { return nil }
             let id = try song["id"].text
@@ -70,150 +63,113 @@ extension DeviceLibrary {
         })
     }
 
+    func plans() throws -> AndroidPlans {
+        let path = root.appendingPathComponent("mods.json")
+        let folder = root.appendingPathComponent("Packs")
+        let ids = try exists(folder) ? FileManager.default.contentsOfDirectory(atPath: folder.path) : []
+        return try AndroidPlans(exists(path) ? JSON.read(path.path) : nil,
+                                ids: ids.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) })
+    }
+
+    package func editPlans(_ change: (inout AndroidPlans) throws -> Void) throws {
+        var state = try plans()
+        try change(&state)
+        try edit { try $0.save(state.doc, as: "mods.json") }
+    }
+
     public func setEnabled(_ id: String, enabled: Bool) throws {
-        let ids = try orderedPackages().map { try $0["id"].text }
-        try require(ids.contains(id), "库里没有这个包")
-        var disabled = try disabledIDs()
-        if enabled { disabled.remove(id) } else { disabled.insert(id) }
-        try edit { try $0.saveMods(disabled: disabled, order: ids) }
+        try editPlans { state in
+            try require(state.order.contains(id), "库里没有这个包")
+            var disabled = state.disabled
+            if enabled { disabled.remove(id) } else { disabled.insert(id) }
+            try state.set(disabled: disabled, order: state.order)
+        }
     }
 
     public func delete(_ id: String) throws {
-        let ids = try packages().map { try $0["id"].text }
-        try require(ids.contains(id), "库里没有这个包")
+        var state = try plans()
+        try require(state.order.contains(id), "库里没有这个包")
+        state.remove(id)
         try edit { update in
             try update.remove("Packs/" + id)
-            let remaining = try order().filter { !$0.utf8.elementsEqual(id.utf8) }
-            try update.saveMods(disabled: disabledIDs().subtracting([id]), order: remaining)
+            try update.save(state.doc, as: "mods.json")
         }
     }
 
     public func setOrder(_ ids: [String]) throws {
-        let all = try packages().map { Data(try $0["id"].text.utf8) }
-        try require(ids.count == all.count && Set(ids.map { Data($0.utf8) }) == Set(all),
-                    "排序要正好包含全部包")
-        try edit { try $0.saveMods(disabled: disabledIDs(), order: ids) }
+        try editPlans { try $0.set(disabled: $0.disabled, order: ids) }
     }
 
-    public func apply(mounted: [String]) throws {
+    @discardableResult
+    public func apply(mounted: [String]) throws -> String {
         let preview = try AndroidPreview(self)
-        let previous = try Self.layerRecords(root)
-        let layers = root.appendingPathComponent("Layers")
-        let names = try exists(layers) ? FileManager.default.contentsOfDirectory(atPath: layers.path) : []
+        let sources = try preview.sources()
+        let applied = root.appendingPathComponent("applied")
+        let names = try exists(applied) ? FileManager.default.contentsOfDirectory(atPath: applied.path) : []
+        let next = String((names.compactMap(Int.init).max() ?? 0) + 1)
+        let result = "applied/\(next)/result.json"
         try edit { update in
-            let cache = try preview.materialize(&update)
+            let cache = try preview.materialize(sources, update: &update)
             let packs = try preview.rows(in: cache)
-            let selected = try cache.selections(packs)
-            var keep = mounted, next = names.compactMap(Int.init).max() ?? 0
-            var current: JSON = [:]
-            let total = selected.choices.filter { !$0.isEmpty }.count
-            var done = 0, written = 0
-            for (index, key) in ["songs", "scenes", "costumes", "resources"].enumerated() {
-                let choices = selected.choices[index]
-                if choices.isEmpty { continue }
-                try AndroidWork.step("应用", done, total, written)
-                let selection = try fingerprint(["choices": .array(choices), "base": .string(catalog.manifest),
-                                                 "bindings": key == "songs" ? selected.songs.bindings : .null])
-                let record: JSON
-                if let old = previous[index], try old.get("selection")?.text == selection {
-                    record = old
-                } else {
-                    next += 1
-                    // Undo needs a separate destination for each layer already moved into the library.
-                    let output = update.work.appendingPathComponent(key)
-                    let hash: String
-                    if key == "songs" {
-                        hash = try catalog.compose(cache.root, out: output, choices: choices,
-                                                   bindings: selected.songs.bindings, labels: selected.songs.labels)
-                    } else if key == "scenes" {
-                        let layer = try layers.appendingPathComponent(current["layer"].text)
-                        let database = layer.appendingPathComponent("romfs/" + databasePath)
-                        let facts = try JSON.read(base.files.appendingPathComponent("scenes.json").path)
-                        hash = try sceneLayer(selected.scenes, ready: cache.root.appendingPathComponent("ready"),
-                                              songs: sceneSongs(packs), database: database,
-                                              bones: facts["bones"].strings, out: output, base: catalog.manifest)
-                    } else {
-                        let folders = try choices.map {
-                            try cache.root.appendingPathComponent("ready/\(key)/\($0["id"].text)")
-                        }
-                        let compose = key == "costumes" ? costumeLayer : resourceLayer
-                        hash = try compose(folders, output, catalog.manifest)
-                    }
-                    if AndroidWork.active { written += try deviceSize(output, directory: true) }
-                    try update.move(output, to: "Layers/\(next)")
-                    record = ["layer": .string(String(next)), "manifest": .string(hash),
-                              "selection": .string(selection)]
-                }
-                current = try key == "songs" ? record : current.merging(.object([(key, record)]))
-                keep.append(try record["layer"].text)
-                done += 1
-            }
-            try AndroidWork.step("应用", done, total, written)
+            let out = update.work.appendingPathComponent("result")
+            let pv = try cache.assemble(packs, sources: sources, preview: preview, out: out)
+            try AndroidWork.check()
+            try update.move(out, to: "applied/" + next)
             try preview.plan.ledger.save(to: &update)
             let messages = try JSON.object(packs.compactMap { pack -> (String, JSON)? in
                 guard let notes = pack.get("notes") else { return nil }
                 return (try pack["id"].text, notes)
             })
-            current = try current.merging(["cache": .string(preview.key), "messages": messages,
-                                           "pv": backgrounds(packs, selected.scenes)])
+            let current: JSON = ["result": .string(result), "cache": .string(preview.key),
+                                 "messages": messages, "pv": pv]
+            try AndroidWork.check()
             try update.save(current, as: "current")
-            for name in names where !keep.contains(name) { try update.remove("Layers/" + name) }
+            for name in names where !mounted.contains(name) { try update.remove("applied/" + name) }
             try update.remove("boot-error.txt")
         }
+        return result
     }
 
-    func orderedPackages() throws -> [JSON] {
-        let packs = try packages()
-        let ids = try order().map { Data($0.utf8) }
-        let byID = try Dictionary(packs.map { (Data(try $0["id"].text.utf8), $0) }, uniquingKeysWith: { a, _ in a })
-        let ordered = Set(ids)
-        return try ids.compactMap { byID[$0] } + packs.filter { !ordered.contains(Data(try $0["id"].text.utf8)) }
-    }
-
-    private func selections(_ packs: [JSON]) throws
-        -> (songs: DeviceSelection, scenes: SceneLayerPlan, choices: [[JSON]]) {
-        let songs = try DeviceSelection(enabledSongs(packs))
-        func parts(_ key: String) throws -> [JSON] {
-            try packs.compactMap { pack in
-                guard try pack["enabled"].boolean, let part = pack.get("parts")?.get(key) else { return nil }
-                return try ["id": pack["id"], "part": part]
+    func orderedPackages(_ state: AndroidPlans? = nil) throws -> [JSON] {
+        let state = try state ?? plans()
+        var facts: DeviceFacts?
+        return try state.order.map { id in
+            let path = root.appendingPathComponent("Packs/\(id)/pack.json")
+            var pack = try JSON.read(path.path)
+            if let key = pack.get("base"), try key.text != catalog.manifest {
+                // 补删 DLC 后重新查询有效资源。旧包清单和原件保持不动。
+                let input = try AndroidPack(pack, library: self).input
+                let data = try facts ?? DeviceFacts(base.files)
+                facts = data
+                pack = try refreshParts(pack, input: input, facts: data)
             }
+            return try pack.merging(["enabled": .bool(!state.disabled.contains(id))])
         }
-        let (plan, scenes) = try sceneSelection(packs, songs: songs.choices)
-        let costumes = try parts("costumes")
-        return try (songs, plan, [songs.choices, scenes, costumes, parts("resources")])
     }
 
-    private func sceneSelection(_ packs: [JSON], songs: [JSON]) throws -> (SceneLayerPlan, [JSON]) {
+    func sceneSelection(_ packs: [JSON], songs: [JSON]) throws -> SceneLayerPlan {
         typealias Pack = (id: String, title: String, part: JSON)
-        var shared = [Pack](), tracks = [Pack](), parts = [String: JSON]()
+        var ordered = [Pack]()
         let selected = Set(try songs.map { try $0["id"].text })
         for pack in packs where try pack["enabled"].boolean {
-            guard let part = pack.get("parts")?.get("scenes") else { continue }
+            guard pack.get("parts")?.get("scenes") != nil else { continue }
             let id = try pack["id"].text
             let file = root.appendingPathComponent("ready/scenes/\(id)/part.json")
             guard exists(file) else { continue }
             let entry: Pack = try (id, displayName(pack), JSON.read(file.path))
             let rows = try entry.part["songs"].pairs
             if rows.isEmpty {
-                shared.append(entry)
+                ordered.append(entry)
             } else {
                 let active = rows.filter { selected.contains($0.0) }
                 if active.isEmpty { continue }
-                tracks.append(try (id, entry.title, entry.part.merging(["songs": .object(active)])))
+                ordered.append(try (id, entry.title, entry.part.merging(["songs": .object(active)])))
             }
-            parts[id] = ["id": .string(id), "part": part]
         }
-        let ordered = shared + tracks.sorted { $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }
-        let plan = try scenePlan(ordered)
-        if plan.songs.isEmpty { return (plan, []) }
-        let used = Set(plan.keys.map(\.pack) + plan.songs.map(\.pack))
-        var choices: [JSON] = try [["songs": .string(fingerprint(.array(songs)))]]
-        for pack in ordered where used.contains(pack.id) { choices.append(parts[pack.id]!) }
-        return (plan, choices)
+        return try scenePlan(ordered)
     }
 
-    private func sceneSongs(_ packs: [JSON]) throws -> [String: (slot: Int, movie: Bool)] {
+    func sceneSongs(_ packs: [JSON]) throws -> [String: (slot: Int, movie: Bool)] {
         var songs = [String: (Int, Bool)]()
         for song in try enabledSongs(packs) where try song["status"].text == "ok" {
             if let pv = song.get("pv") {
@@ -223,30 +179,13 @@ extension DeviceLibrary {
         return songs
     }
 
-    func packages() throws -> [JSON] {
-        let packs = root.appendingPathComponent("Packs")
-        if !exists(packs) { return [] }
-        let disabled = try disabledIDs()
-        let names = try FileManager.default.contentsOfDirectory(atPath: packs.path)
-        return try names.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }.map { name in
-            let pack = try JSON.read(packs.appendingPathComponent(name + "/pack.json").path)
-            return try pack.merging(["enabled": .bool(!disabled.contains(name))])
-        }
-    }
+    func packages() throws -> [JSON] { try orderedPackages() }
 
     func enabledSongs(_ packs: [JSON]) throws -> [JSON] {
         try packs.filter { try $0["enabled"].boolean }.flatMap { try $0["songs"].items }
     }
 
-    func disabledIDs() throws -> Set<String> {
-        let path = root.appendingPathComponent("mods.json")
-        return try exists(path) ? Set(JSON.read(path.path)["disabled"].strings) : []
-    }
-
-    func order() throws -> [String] {
-        let path = root.appendingPathComponent("mods.json")
-        return try exists(path) ? JSON.read(path.path).get("order")?.strings ?? [] : []
-    }
+    func order() throws -> [String] { try plans().order }
 
     func ledger() throws -> AndroidLedger {
         try AndroidLedger.load(root, initial: base.doc["ledger"].items)
@@ -297,13 +236,6 @@ func exists(_ file: URL) -> Bool {
 struct DeviceUpdate {
     let root: URL, work: URL
     var changes = [(URL,URL)]()
-
-    mutating func saveMods(disabled: Set<String>, order: [String]) throws {
-        let sorted = disabled.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
-        var doc: JSON = ["format": .string("pjdios-device-mods/1"), "disabled": .strings(sorted)]
-        if !order.isEmpty { doc = try doc.merging(["order": .strings(order)]) }
-        try save(doc, as: "mods.json")
-    }
 
     mutating func save(_ doc: JSON, as name: String) throws {
         let staged = work.appendingPathComponent("new/" + name)

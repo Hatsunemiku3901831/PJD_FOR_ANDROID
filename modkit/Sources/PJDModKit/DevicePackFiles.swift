@@ -8,6 +8,7 @@ struct DevicePackFiles {
     private(set) var registrations = [String: [URL]]()
     private(set) var notes = [String]()
     var movieRecords = [String: JSON]()
+    var originals: URL?
 
     var costumes: Bool {
         files["mod_gm_module_tbl.farc"] != nil || files["mod_gm_customize_item_tbl.farc"] != nil
@@ -78,6 +79,7 @@ func firstFit(_ ranges: [[Int]], from start: Int, count: Int) -> Int {
 
 struct DeviceOutput {
     let root: URL
+    var originals: URL?
     private(set) var files: [(String, JSON)] = []
 
     mutating func put(_ path: String, _ data: Data) throws {
@@ -95,7 +97,14 @@ struct DeviceOutput {
     mutating func copy(_ path: String, from source: URL) throws {
         let file = root.appendingPathComponent("files/" + path)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: source, to: file)
-        files.append((path, try record(file.path)))
+        if let originals {
+            let prefix = originals.path + "/"
+            try require(source.path.hasPrefix(prefix), "资源不在包内，" + path)
+            let origin = String(source.path.dropFirst(prefix.count))
+            files.append((path, try record(source.path).merging(["origin": .string(origin)])))
+        } else {
+            try FileManager.default.copyItem(at: source, to: file)
+            files.append((path, try record(file.path)))
+        }
     }
 }

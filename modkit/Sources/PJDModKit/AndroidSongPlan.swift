@@ -24,12 +24,18 @@ struct AndroidSongPlan {
     init(base: DeviceBase, previous: AndroidLedger, packs: [JSON]) throws {
         var ledger = previous
         var candidates = [AndroidNumber](), installed = Set<String>()
+        // S06、S08。按原号选完整的一首，再给入选者发号。不同的包可能有同一个 Eden 歌曲身份。
+        var winners = [Int: (pack: String, title: String)]()
         for pack in packs {
             let owner = try pack["id"].text
             installed.insert(owner)
             guard try pack["enabled"].boolean else { continue }
-            let songs = try pack["songs"].items.filter { try $0["status"].text == "ok" }
-            candidates += try songs.map { try AndroidNumber(id: $0["id"].text, pack: owner, original: $0["original"].integer) }
+            for row in try pack["songs"].items where try row["status"].text == "ok" {
+                let pv = try row["original"].integer
+                guard winners[pv] == nil else { continue }
+                winners[pv] = try (owner, displayName(pack))
+                candidates.append(try AndroidNumber(id: row["id"].text, pack: owner, original: pv))
+            }
         }
         let occupied = Set(try base.doc["occupied"].items.map { try $0.integer })
         let result = try ledger.numberSongs(candidates, installed: installed, occupied: occupied,
@@ -37,8 +43,13 @@ struct AndroidSongPlan {
         self.ledger = ledger
         numbers = result
         self.packs = try packs.map { pack in
+            let owner = try pack["id"].text, enabled = try pack["enabled"].boolean
             let rows = try pack["songs"].items.map { row -> JSON in
-                guard try row["status"].text == "ok" else { return try row.merging(["slot": .null]) }
+                guard enabled, try row["status"].text == "ok" else { return try row.merging(["slot": .null]) }
+                if let winner = winners[try row["original"].integer], winner.pack != owner {
+                    return try row.merging(["status": .string("covered"), "slot": .null, "winner": .string(winner.pack),
+                                            "reason": .string("被《\(winner.title)》盖住，拖到它上面才生效")])
+                }
                 let id = try row["id"].text
                 if let reason = result.invalid[id] {
                     return try row.merging(["status": .string("rejected"), "reason": .string(reason), "slot": .null])

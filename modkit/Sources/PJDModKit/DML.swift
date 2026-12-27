@@ -123,6 +123,7 @@ package struct DMLSong {
     package let pid: String, pv: Int
     package let song: SongFields
     let config: JSON, roots: [URL], sourceHash: String, fragment: Data, keys: [String]
+    var audioSources: [String: URL] = [:]
 }
 
 func packagePrefix(_ folder: URL, config: JSON) -> String {

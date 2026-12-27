@@ -423,7 +423,7 @@ private struct CostumeConversion {
     }
 
     mutating func write(_ units: inout [CostumeUnit], out: URL, glyphs: Glyphs, taken: JSON, step: DeviceStep) throws -> JSON? {
-        var output = DeviceOutput(root: out, files: [])
+        var output = DeviceOutput(root: out, originals: pack.originals, files: [])
         let good = units.indices.filter { units[$0].reason == nil }
         if good.isEmpty { return nil }
         var used = [String: [Int: Int]](), groups = Set<Data>()

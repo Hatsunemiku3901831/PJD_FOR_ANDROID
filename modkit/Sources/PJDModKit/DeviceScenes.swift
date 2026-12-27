@@ -16,7 +16,7 @@ func assignedFiles(_ input: AndroidInput, songs: [JSON], facts: @autoclosure () 
     }
     if !input.tracks.isEmpty { paths.insert("mod_pv_db.txt") }
     let rows = try Dictionary(songs.compactMap { row -> (String, JSON)? in
-        guard try row["status"].text == "ok" else { return nil }
+        guard row.get("charts") != nil else { return nil }
         return try (row["id"].text, row)
     }, uniquingKeysWith: { a, _ in a })
     for track in input.tracks {
@@ -321,7 +321,7 @@ private final class SceneConversion {
         self.source = try SceneSource(pack, facts: facts)
         self.facts = facts
         self.shared = shared
-        self.output = DeviceOutput(root: out)
+        self.output = DeviceOutput(root: out, originals: pack.originals)
     }
 
     func closure(_ roots: Set<SceneKey>) throws -> Set<SceneKey> {

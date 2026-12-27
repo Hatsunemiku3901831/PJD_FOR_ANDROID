@@ -187,8 +187,11 @@ public struct DevicePack {
         let time = DateFormatter()
         time.locale = Locale(identifier: "en_US_POSIX")
         time.dateFormat = "yyyy-MM-dd HH:mm"
-        let local = imported.isEmpty ? "" : time.string(from: ISO8601DateFormatter().date(from: imported)!)
-        let fields = try [("包名", id), ("作者", author), ("版本", version), ("导入时间", local), ("来源", pack["source"]["name"].text)]
+        let local = ISO8601DateFormatter().date(from: imported).map(time.string(from:)) ?? imported
+        let source = try pack["source"]
+        let origin = source.get("name")?.pythonString ??
+            ["site", "type", "id"].compactMap { source.get($0)?.pythonString }.joined(separator: "/")
+        let fields = [("包名", id), ("作者", author), ("版本", version), ("导入时间", local), ("来源", origin)]
         info = try fields.filter { !$0.1.isEmpty }.map { "\($0.0)　\($0.1)" } + (pack.get("notes")?.strings ?? [])
         songs = try pack["songs"].items.map { try Self.song($0, backgrounds: pv) }
         let files = try pack.rows("resources").map { file in
@@ -219,9 +222,13 @@ public struct DevicePack {
     }
 
     private static func song(_ row: JSON, backgrounds: JSON) throws -> DeviceLine {
-        let title = try row["title"].text, pv = try row["original"].integer
+        let title = try row.get("title")?.text ?? "未命名", pv = try row["original"].pythonString
         if try row["status"].text == "rejected" {
             return try DeviceLine(title: title, subtitle: "PV\(pv) · 未通过：\(row["reason"].text)")
+        }
+        guard case .int(let slot) = row.get("slot") else {
+            let reason = try row.get("reason")?.text ?? "未启用"
+            return DeviceLine(title: title, subtitle: "PV\(pv) · \(reason)")
         }
         let levels = try row["charts"].pairs.map { _, chart in
             let level = try chart["difficulty"].text
@@ -230,7 +237,7 @@ public struct DevicePack {
         let ordered = ["EASY", "NORMAL", "HARD", "EXTREME", "EX EXTREME"].filter(levels.contains)
         let names = ["3d": "3D", "movie": "影片", "cover": "封面"], background = try backgrounds.get(row["id"].text)
         let shown = try background.map { try names[$0["shown"].text]! } ?? "", notes = try background?.joinedNotes ?? ""
-        let fields = try ["PV\(pv) → PV\(row["slot"].integer)", shown] + ordered + [notes]
+        let fields = ["PV\(pv) → PV\(slot)", shown] + ordered + [notes]
         return DeviceLine(title: title, subtitle: fields.filter { !$0.isEmpty }.joined(separator: " · "))
     }
 }
@@ -281,7 +288,8 @@ public struct DeviceImportReport {
             var details = try pack.rows("songs", "rejected").map { song in
                 let reason = try song["reason"].text
                 reasons.append(reason)
-                return try "PV\(song["original"].integer) \(song["title"].text)：\(reason)"
+                let title = try song.get("title")?.text ?? "未命名"
+                return try "PV\(song["original"].pythonString) \(title)：\(reason)"
             }
             let failed = try pack.rows("costumes", "rejected") + pack.rows("items", "rejected")
             let others = try failed.map { try "\($0["title"].text)：\($0["reason"].text)" }

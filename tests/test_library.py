@@ -18,7 +18,7 @@ class LibraryGateTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
-        self.cfg = SimpleNamespace(root=root, build=root / "private/build", tools={"wsl": root})
+        self.cfg = SimpleNamespace(root=root, build=root / "private/build", logs=root / "private/logs", tools={"wsl": root})
         self.runner = "/root/test/PJDModKitTests-test-runner"
 
     def test_fixed_names_cover_the_new_cases(self):
@@ -33,7 +33,18 @@ class LibraryGateTests(unittest.TestCase):
             selected.update(cases)
         self.assertTrue(set().union(*modkit.LIBRARY.values()) <= selected)
         self.assertIn("AndroidPartTests/r06OtherMergesTablesInRootOrder", library.SHARDS["intake"])
+        self.assertIn("AndroidPlanTests/deleteAndReturn", library.SHARDS["plans"])
+        self.assertIn("AndroidWinnerTests/wholeSong", library.SHARDS["songs"])
+        self.assertIn("AndroidResultTests/relativeTargets", library.SHARDS["apply"])
+        self.assertIn("AndroidVideoTests/sharedMovie", library.SHARDS["apply"])
+        self.assertIn("AndroidApplicationTests/application65", library.SHARDS["apply"])
+        self.assertIn("AndroidRegistrationTests/onlyRegistration", library.SHARDS["apply"])
+        self.assertIn("AndroidApplicationTests/effectiveOrder", library.SHARDS["order"])
+        self.assertIn("AndroidPlanTests/mixedOrder", library.SHARDS["order"])
+        self.assertIn("DeviceLibraryTests/costumesInUse", library.SHARDS["order"])
         self.assertIn("DeviceLibraryTests/resourceOrder", library.SHARDS["order"])
+        for suffix in ("ABC", "ACB", "BAC", "BCA", "CAB", "CBA"):
+            self.assertIn("AndroidWinnerTests/order" + suffix, library.SHARDS["order"])
         self.assertIn("DeviceLibraryTests/duplicateAcrossPacks", library.SHARDS["songs"])
         self.assertIn("DeviceScenesTests/cancelBetweenAssets", library.SHARDS["apply"])
 
@@ -53,6 +64,10 @@ class LibraryGateTests(unittest.TestCase):
         self.assertEqual(swift.call_count, 2)
         self.assertIn("--build-tests", swift.call_args_list[0].args)
         self.assertIn("--show-bin-path", swift.call_args_list[1].args)
+        for call in swift.call_args_list:
+            self.assertIn("-Xswiftc", call.args)
+            self.assertEqual(call.args[call.args.index("-Xswiftc") + 1], "-O")
+            self.assertNotIn("release", call.args)
         self.assertTrue(all(call.kwargs["library"] for call in swift.call_args_list))
         self.assertEqual({call.args[2] for call in shard.call_args_list}, set(library.SHARDS))
 
@@ -64,11 +79,34 @@ class LibraryGateTests(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, "应用.*60 秒"):
                 library.shard(self.cfg, self.runner, "apply")
 
-    def test_single_shard_rejects_stale_missing_and_incorrect_reports(self):
-        group = "plans"
-        expected = sorted(library.SHARDS[group])
-        mode = "ok"
+    def test_apply_checks_only_new_swift_results(self):
+        folders = []
 
+        def invoke(command, **options):
+            setting = command[command.index("env") + 1]
+            self.assertTrue(setting.startswith("PJD_LIBRARY_RESULTS="))
+            folder = self.cfg.root / setting.split("=", 1)[1]
+            self.assertEqual(folder.parent, self.cfg.logs / "library")
+            self.assertTrue(folder.is_dir())
+            self.assertNotIn(folder, folders)
+            self.assertEqual(list(folder.iterdir()), [])
+            folders.append(folder)
+
+        with patch("pjd.library.subprocess.run", side_effect=invoke), \
+                patch("pjd.library.modkit.check_report", return_value=1), \
+                patch("pjd.library.library_check.fixtures", side_effect=[None, ValueError("映射不符")]) as check:
+            library.shard(self.cfg, self.runner, "apply")
+            with self.assertRaisesRegex(ValueError, "映射不符"):
+                library.shard(self.cfg, self.runner, "apply")
+            self.assertEqual([call.args[0] for call in check.call_args_list], folders)
+
+    def test_deadline_includes_result_check(self):
+        with patch("pjd.library.subprocess.run"), patch("pjd.library.modkit.check_report", return_value=1), \
+                patch("pjd.library.library_check.fixtures"), patch("pjd.library.time.monotonic", side_effect=[8, 68.1]), \
+                self.assertRaisesRegex(ValueError, "应用.*60 秒"):
+            library.shard(self.cfg, self.runner, "apply")
+
+    def test_single_shard_rejects_stale_missing_and_incorrect_reports(self):
         def invoke(command, **options):
             self.assertEqual(options["timeout"], 60)
             self.assertIn(self.runner, command)
@@ -90,7 +128,10 @@ class LibraryGateTests(unittest.TestCase):
             report.write_text("<testsuite>" + "".join(rows) + "</testsuite>", "utf-8")
 
         with patch("pjd.library.subprocess.run", side_effect=invoke):
-            library.shard(self.cfg, self.runner, group)
-            for mode in ["missing", "substitute", "skip"]:
-                with self.subTest(mode=mode), self.assertRaises((OSError, ValueError)):
-                    library.shard(self.cfg, self.runner, group)
+            for group in ("plans", "order"):
+                expected = sorted(library.SHARDS[group])
+                mode = "ok"
+                library.shard(self.cfg, self.runner, group)
+                for mode in ["missing", "substitute", "skip"]:
+                    with self.subTest(mode=mode, group=group), self.assertRaises((OSError, ValueError)):
+                        library.shard(self.cfg, self.runner, group)
