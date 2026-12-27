@@ -138,7 +138,7 @@ modkit/Sources/PJDModKit/DeviceMovie.swift	edit	K2	解析及换封装分段响�
 modkit/Tests/PJDModKitTests/AndroidSpaceTests.swift	new	K2、K5	按原件暂存路径在满卷上实测写入失败	否
 modkit/Sources/PJDModKit/ChineseFont.swift	edit	K4	字体回读按转制来源选择谱面校验，避免误用预制要求	否
 modkit/Tests/PJDModKitTests/AndroidEdenImportTests.swift	new	K4、K5	以最终结果目录的歌单复核固定号及身份	否
-modkit/Sources/PJDModKit/AndroidDelivery.swift	new	K5、K12	先收齐子包和原件摘要，再依包内路径顺序判断更新和报告	否
+modkit/Sources/PJDModKit/AndroidDelivery.swift	new	K5、K12	按包内路径顺序判断更新，重导时重新判定上次收下序号之后的各份	否
 modkit/Sources/PJDModKit/AndroidInbox.swift	new	K5、K12	按实际大小写发现配置且每个目录只列一次，读取来源和预览，从更新后的原件读来源和预览	否
 modkit/Sources/PJDModKit/AndroidInput.swift	new	K5、K12	列出原件及推荐衣装需求，按相同检查选择首条合格登记，从合成索引取得当前歌表和影片	否
 modkit/Sources/PJDModKit/AndroidIntake.swift	new	K5、K12	记录各身份的有序摘要和最后收下的位置，重导时按最终入选歌曲补缺号	否
@@ -182,4 +182,4 @@ modkit/Tests/PJDModKitTests/UpdateExpectations.swift	new	K12	增量更新三类�
 modkit/Sources/PJDModKit/AndroidStorage.swift	new	K12	按身份归集各份摘要，核对实物，重导时读取在库内容并保留合并规则	否
 modkit/Sources/PJDModKit/AndroidUpdate.swift	new	K12	按影片候选与登记判增量，分开记最新位置和旧有效件，移除合成后的重导比较	否
 modkit/Tests/PJDModKitTests/AndroidUpdateMatrixTests.swift	new	K12	逐步重开清单，核对八百一十九组的有效次序、分支和原件版本	否
-modkit/Tests/PJDModKitTests/AndroidUpdateTests.swift	new	K12	实验目录、影片和更新，核查重导时的谱面、登记、启用后补号、末份拒绝、来源与损坏原件	否
+modkit/Tests/PJDModKitTests/AndroidUpdateTests.swift	new	K12	实验目录、影片和更新，核查重导的谱面、登记、补号、末份拒收与重新接收、嵌套包、来源和损坏原件	否
