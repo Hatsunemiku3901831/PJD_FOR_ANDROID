@@ -7,6 +7,7 @@ struct StaticMovieTests {
         #expect(throws: ModKitError.self) { try Jacket(Data("bad".utf8)) }
     }
 
+    #if canImport(AVFoundation)
     @Test func failureDoesNotStage() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -37,4 +38,5 @@ struct StaticMovieTests {
         }
         #expect(try Data(contentsOf: movie) == original)
     }
+    #endif
 }

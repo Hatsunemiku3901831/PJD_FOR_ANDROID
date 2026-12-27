@@ -46,12 +46,18 @@ package struct SongConversion {
     }
 
     package func convert(movie: URL, report: JSON, out: URL, source: Bool = false) throws -> JSON {
+        try write(media: movie, report: report, out: out, source: source, still: nil)
+    }
+
+    func write(media: URL, report: JSON, out: URL, source: Bool, still: StillBackground?) throws -> JSON {
         let actual = try source ? report : JSON.object(report.pairs.filter {
             !["cover_sha256","sprite","preview_sha256","purpose"].contains($0.0)
         })
-        let movieName = song["movie_file_name"]!, audioName = song["song_file_name"]!
+        guard let movieName = still?.group ?? song["movie_file_name"] else { throw ModKitError("\(item.pid) 缺少影片声明") }
+        let audioName = song["song_file_name"]!
+        let charts = still?.charts ?? self.charts, files = still?.files ?? self.files, part = still?.part ?? self.part
         var resources = [("db","database/song.txt"), ("cover","art/cover.farc"), ("thumbs","art/thumbs.farc"),
-                         (movieName,"movie/cover.mp4"), (audioName,"audio/song.ogg")]
+                         (movieName,still == nil ? "movie/cover.mp4" : "art/background.farc"), (audioName,"audio/song.ogg")]
         for (i, chart) in try charts.pairs.enumerated() {
             resources.append((chart.0, "charts/chart_\(i+1).dsc"))
         }
@@ -63,6 +69,7 @@ package struct SongConversion {
         if wide { required.append(longLyric) }
         if relaxed != nil { required.append(relaxedDSC) }
         if source { required.append(sourceMovie) }
+        if still != nil { required.append(stillBackground) }
         let version = item.config.get("version") ?? .null
         var pack: [(String,JSON)] = [
             ("format",.string("a1-song-pack/1")), ("id",.string(item.pid)), ("version", version.truth ? version : .string("1")),
@@ -82,7 +89,7 @@ package struct SongConversion {
             let file = out.appendingPathComponent(relative)
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             if key == "db" { try part.write(to: file) }
-            else { try FileManager.default.copyItem(at: key == movieName ? movie : files[key]!, to: file) }
+            else { try FileManager.default.copyItem(at: key == movieName ? media : files[key]!, to: file) }
             declarations.append((relative, try .object([("role", .string(role))] + record(file.path).pairs)))
         }
         let docs: JSON = ["files.json": .object(declarations), "pack.json": .object(pack), "songs.json": .array([.object(row)])]

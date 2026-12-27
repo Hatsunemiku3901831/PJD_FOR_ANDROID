@@ -21,7 +21,7 @@ package func loadPack(_ root: URL, choice: JSON, bindings: [String:Int] = [:], c
     }
     guard let database = blobs["db"] else { throw ModKitError("\(pid): missing database") }
     let data = try Data(contentsOf: database)
-    let (part, refs) = try extractSong(data, pv, slot, source: pid, bindings: bindings)
+    let (part, names) = try extractSong(data, pv, slot, source: pid, bindings: bindings)
     let parsed = try parsePV(data, pid)
     try require(Set(parsed.songs.keys) == [pv], "\(pid): unrelated database content")
     let song = parsed.songs[pv]!
@@ -39,13 +39,15 @@ package func loadPack(_ root: URL, choice: JSON, bindings: [String:Int] = [:], c
         return false
     }
     let special = try specialRequirements(pack, pid, pv, blobs, wide, geometry)
-    let extra = [relaxedDSC, sourceMovie].filter(requestedFeatures.compactMap { try? $0.text }.contains)
+    let extra = [relaxedDSC, sourceMovie, stillBackground].filter(requestedFeatures.compactMap { try? $0.text }.contains)
     let required = capabilities + (alts.isEmpty ? [] : ["another-song"]) + special + extra
     try require(pack["requires"].canonical() == JSON.strings(required).canonical(), "\(pid): unimplemented capability")
+    var refs = names
+    let (movie, role) = try packBackground(pid, song: song, extra: extra, blobs: blobs, refs: &refs)
     try require(Set(resources.map { Data($0.0.utf8) }) == Set((Array(refs.keys) + ["db","cover","thumbs"]).map { Data($0.utf8) }),
                "\(pid): missing or extra reference")
-    let audio = song["song_file_name"]!, movie = song["movie_file_name"]!
-    var roles = ["db":"database","cover":"art","thumbs":"art",audio:"audio",movie:"movie"]
+    let audio = song["song_file_name"]!
+    var roles = ["db":"database","cover":"art","thumbs":"art",audio:"audio",movie:role]
     for ref in alts { roles[ref] = "audio" }
     for (ref, name) in resources {
         try require(safeFile(.string(name)) == (roles[ref] ?? "charts"), "\(pid): file role conflict")
@@ -60,15 +62,17 @@ package func loadPack(_ root: URL, choice: JSON, bindings: [String:Int] = [:], c
     let plain = try JSON.object(declared.pairs.map { ($0.0, .object(try $0.1.pairs.filter { $0.0 != "source" })) })
     try require(charts.canonical() == plain.canonical() &&
                 item["title"].text.utf8.elementsEqual(song["song_name"]!.utf8), "\(pid): chart metadata")
-    if checkMedia && !extra.contains(sourceMovie) {
+    #if canImport(AVFoundation)
+    if checkMedia && !extra.contains(sourceMovie) && !extra.contains(stillBackground) {
         let report = try verifyMedia(blobs[movie]!,blobs[audio]!,chartEnd(charts))
         try require(item["media"].canonical() == report.canonical(), "\(pid): media fingerprint changed")
     }
+    #endif
     let logical = refs.mapValues { "rom_switch/" + $0 }
     var catalog: [(String,JSON)] = [
         ("key",.string("\(pid)/pv-\(pv)")), ("title",.string(song["song_name"]!)),
         ("slot",.int(slot)), ("charts",declared), ("resources",.fields(logical)),
-        ("background",.string("static-cover-test")),
+        ("background",.string(extra.contains(stillBackground) ? stillBackground : "static-cover-test")),
     ]
     if !alts.isEmpty { catalog.append(("alternates",alternates)) }
     if !special.isEmpty { catalog.append(("requires",.strings(special))) }

@@ -101,7 +101,7 @@ struct DeviceMovieTests {
         big(body.count + 8) + Data(name.utf8) + body
     }
 
-    private func mp4(subtitles: Bool = false) -> Data {
+    func mp4(subtitles: Bool = false) -> Data {
         func track(_ kind: String, _ entry: Data, _ times: Data = Data()) -> Data {
             let hdlr = box("hdlr", big(0, 0) + Data(kind.utf8))
             let mdhd = box("mdhd", big(0x0100_0000, 0, 0, 0, 0, 12800))

@@ -47,7 +47,7 @@ extension DeviceCatalog {
             try layer.write(patch, media: additions.media, romfs: romfs)
             plan = try font.plan(out, catalog: merged.songs, chartURL: chart)
             try layer.localize(self, product: merged, choices: sorted, font: plan)
-            _ = try checkExtension(out.appendingPathComponent("romfs"), slots: additions.identities.map(\.slot), wide: true)
+            _ = try checkExtension(out.appendingPathComponent("romfs"), slots: additions.identities.map(\.slot), wide: true, stills: additions.stills)
         }
         try layer.tables(additions.identities, rows: Array(merged.songs.suffix(sorted.count)), font: plan)
         return try layer.finish()

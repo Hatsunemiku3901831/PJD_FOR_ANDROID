@@ -103,7 +103,7 @@ python -B tools/gate.py check modkit
 
 产物在 `private/build/modkit/<linux 或 android>/<debug 或 release>/pjdmod`。Windows 负责调用 WSL2，Linux 版程序在发行版内运行。安卓产物的架构、段对齐和 NDK 标记由 [ELF 检查](../pjd/elf.py)核对。
 
-【静】当前先验交叉编译。非 UTF-8 ZIP 代码页、小图绘制、苹果影片接口和收件箱相关用例暂不运行。需要生成静态封面影片的导入用例也受影响。依赖未导入的外部 Python 包的偏移探针停用。完整列表见[测试入口](../pjd/modkit.py)。测试通过只表示本机验证了这些可运行的用例。
+【实】上游 248 条用例中，5 条收件箱和 3 条影片编解码依赖苹果系统，1 条探针需要未导入的 Python 工具。电脑逐项核对剩余 [239 条](../tests/modkit-portable.txt)，手机再去掉读仓库源码的 1 条。新增用例[单独计算](../pjd/modkit.py)。`python -B tools/make_codepages.py --check` 可复核内置的 932、936 表。
 
 ### 安卓内核验证
 
@@ -111,7 +111,9 @@ python -B tools/gate.py check modkit
 
 【实】独立单元测试使用 SDK 自带的动态 Swift Testing。部分 SDK 库的 GNU_RELRO 末尾未按 16 KiB 对齐，NDK 自带的动态 C++ 库标为 r28。它们只用于 4 KiB 页测试机的命令行测试，不能随应用发布。逐库结果保存在 `private/logs/S2/testing-runtime.log`。测试运行器和自编测试库仍走完整 ELF 检查。
 
-在已连接的测试机上单独复跑内核用例，先在电脑上生成同一版本的预期名单。测试过程用到 adb，结束清理项目的设备临时目录。
+【实】单独验手机用 `python -B tools/gate.py check modkit-phone`。在 `/data/local/tmp` 内创建独立目录，放入 CLI 和测试框架，校验 1 GiB 自制文件的摘要和耗时，再运行用例。结束时清理临时目录，不安装应用。两道内核门各限 5 分钟。
+
+需要分步对照电脑与手机的测试报告时，依次执行下面三条命令。
 
 ```powershell
 python -B tools/modkit.py test

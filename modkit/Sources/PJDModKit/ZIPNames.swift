@@ -66,7 +66,7 @@ func zipNames(_ file: FileHandle) throws -> [String] {
             }
             field += size
         }
-        let name = try unicode ?? zipName(raw, flags: flags, start: start)
+        let name = try (flags & 0x800 == 0 ? unicode : nil) ?? zipName(raw, flags: flags, start: start)
         entries.append((offset, name))
         pos = try next + header.short(pos + 32)
     }
@@ -81,6 +81,8 @@ private func zipName(_ bytes: Data, flags: Int, start: Int) throws -> String {
         let encoding = CFStringConvertEncodingToNSStringEncoding(CFStringConvertWindowsCodepageToEncoding(page))
         if let name = String(data: bytes, encoding: .init(rawValue: encoding)) { return name }
     }
+    #else
+    if let name = AndroidCodePage.cp932.decode(bytes) ?? AndroidCodePage.gbk.decode(bytes) { return name }
     #endif
     throw ModKitError("无法解码 ZIP 文件名 \(start)")
 }

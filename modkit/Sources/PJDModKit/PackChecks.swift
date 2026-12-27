@@ -56,7 +56,8 @@ package func analyzeCharts(_ entries: Properties, files: [String: URL], name: St
               let path = files[ref] else { throw ModKitError("\(name): missing chart or format \(ref)") }
         let data = try Data(contentsOf: path)
         let source = "\(name)/\(ref)"
-        let info = pack.hasPrefix("mods-") ? try inspectImport(data, declared, source: source)
+        let info = song[stillKey] != nil ? try inspectStill(data, declared, source: source)
+            : pack.hasPrefix("mods-") ? try inspectImport(data, declared, source: source)
             : try inspectDSC(data, declared, source: source, movieOnly: true, reviewedTime: rewind ? timePins : [])
         let revision = sha256(data)
         if xCover { try require(xRevisions.contains(revision), "\(name): X chart not in the reviewed output set") }

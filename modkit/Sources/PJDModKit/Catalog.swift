@@ -103,6 +103,8 @@ private let safeKeys = #/
 
 func resource(_ key: String, _ path: String, _ old: String, _ new: String, _ location: String) throws -> String? {
     let folder: String, suffix: Regex<Substring>
+    if key == "field.length" && path == "1" { return nil }
+    if key == stillKey && path.wholeMatch(of: #/SPR_EDIT_JK_[0-9A-F]{16}/#) != nil { return nil }
     if key == "song_file_name" {
         folder = "sound/song"
         suffix = #/\.ogg/#
@@ -189,7 +191,7 @@ package func validateSong(_ song: SongFields, _ location: String, bindings: [Str
               song[prefix + "pv_costume"] == value
         else { throw ModKitError("\(location): unbound costume") }
     }
-    for key in ["song_name", "song_file_name", "movie_file_name"] {
+    for key in try ["song_name", "song_file_name"] + mediaFields(song, location) {
         if (song[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             throw ModKitError("\(location): missing \(key)")
         }

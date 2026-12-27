@@ -52,7 +52,7 @@ package func extractArchive(_ file: URL, to root: URL, movies: Bool = false,
     }
     func readError() -> ModKitError {
         let detail = archive_error_string(reader).map { String(cString: $0) } ?? "读取失败"
-        return ModKitError("\(file.lastPathComponent) \(detail)")
+        return ModKitError(archive: file, detail: detail)
     }
     try input.seek(toOffset: 0)
     guard archive_read_open_fd(reader, input.fileDescriptor, 65536) == ARCHIVE_OK else { throw readError() }

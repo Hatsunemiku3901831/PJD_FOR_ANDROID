@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pjd.modkit import check_report
+from pjd.modkit import EXTRA, PORTABLE, REPO_TEST, check_portable, check_report
 
 
 class SwiftReport(unittest.TestCase):
@@ -14,6 +14,24 @@ class SwiftReport(unittest.TestCase):
             path = Path(directory) / "results.xml"
             path.write_text(f"<testsuites><testsuite>{cases}</testsuite></testsuites>", encoding="utf-8")
             return check_report(path, expected)
+
+    def test_new_case_does_not_cover_missing_upstream_case(self):
+        names = set(PORTABLE.read_text("utf-8").splitlines()) | EXTRA
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "results.xml"
+
+            def write(cases):
+                rows = (f'<testcase classname="PJDModKitTests.{suite}" name="{case}()" />'
+                        for suite, case in (name.split("/") for name in cases))
+                path.write_text("<testsuite>" + "".join(rows) + "</testsuite>", encoding="utf-8")
+
+            write(names)
+            check_portable(path, android=False)
+            write(names - {REPO_TEST})
+            check_portable(path, android=True)
+            write(names - {"DeviceLibraryTests/mixedArchive"} | {"AndroidTests/another"})
+            with self.assertRaisesRegex(ValueError, "mixedArchive"):
+                check_portable(path, android=False)
 
     def test_requires_repo_and_digest_cases(self):
         self.assertEqual(self.check(self.tests, 2), 2)

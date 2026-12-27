@@ -1,3 +1,4 @@
+#if canImport(AVFoundation)
 import Foundation
 import PJDModKit
 
@@ -27,3 +28,6 @@ let mediaCommands: [String: Operation] = [
     },
     "media-verify": { try verifyMedia($0.url("movie"), $0.url("ogg"), $0.endTicks) },
 ]
+#else
+let mediaCommands: [String: Operation] = [:]
+#endif

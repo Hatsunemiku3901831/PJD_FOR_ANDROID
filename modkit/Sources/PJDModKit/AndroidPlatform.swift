@@ -43,13 +43,3 @@ func autoreleasepool<T>(invoking body: () throws -> T) rethrows -> T {
     try body()
 }
 #endif
-
-#if !canImport(AVFoundation)
-package func verifyMedia(_ movie: URL, _ ogg: URL, _ ticks: @autoclosure () throws -> Int) throws -> JSON {
-    throw ModKitError("本平台没有影片解码检查")
-}
-
-package func prepareMovie(_ cover: URL, ogg: URL, endTicks: Int, out: URL, repeatStill: Bool) throws -> JSON {
-    throw ModKitError("本平台没有静态影片编码")
-}
-#endif

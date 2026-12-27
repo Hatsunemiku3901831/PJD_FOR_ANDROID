@@ -37,18 +37,9 @@ struct DeviceLibraryTests {
         #expect(try pack["notes"].strings == ["PC 插件 addon.dll 不会运行，靠它的效果会没有"])
     }
 
-    #if !canImport(Android)
     @Test func mixedArchive() throws {
-        let bad = try f.pack("bad", charts: [1], badAudio: 101)
-        let good = try f.pack("good", charts: [2])
         let archive = f.root.appendingPathComponent("mixed.zip")
-        let zip = Process()
-        zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
-        zip.currentDirectoryURL = f.root
-        zip.arguments = ["-qr", archive.lastPathComponent, bad.lastPathComponent, good.lastPathComponent]
-        try zip.run()
-        zip.waitUntilExit()
-        try #require(zip.terminationStatus == 0)
+        try androidMixedArchive.write(to: archive)
 
         let packs = try receive(archive)["packs"].items
         #expect(try packs.map { try $0["name"].text } == ["bad", "good"])
@@ -56,7 +47,6 @@ struct DeviceLibraryTests {
         let stored = try f.library.list()["packs"].items
         #expect(try stored.map { try $0["name"].text } == ["good"])
     }
-    #endif
 
     @Test func updateReplacesSong() throws {
         let first = try importSong("update", chart: 1)

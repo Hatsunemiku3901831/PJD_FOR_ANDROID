@@ -1,11 +1,11 @@
 path	kind	card	why	upstream
 profiles/v589824/0100F3100DA46000/images.tsv	new	A3	核对本体及 DLC 镜像的大小、文件与索引摘要	否
 modkit/Package.swift	edit	S1、S2	注册摘要、zlib 与自制跨端测试目标，隔开平台专属依赖和苹果收件箱用例	否
-modkit/Sources/CDigest/Digest.c	new	S1	复用已有 liblzma 的流式 SHA-256	否
+modkit/Sources/CDigest/Digest.c	new	S1、K1	复用 liblzma 流式摘要，arm64 整块交给 SHA-2 指令	否
 modkit/Sources/CDigest/include/CDigest.h	new	S1	隔离 liblzma 内部状态和 Swift 调用	否
-modkit/Sources/PJDModKit/AndroidPlatform.swift	new	S1	接上摘要、匿名映射及无 Objective-C 环境，明确报告缺失的影片能力	否
-modkit/Sources/PJDModKit/Archive.swift	edit	S1、S2	导入安卓文件接口，公开包内解压入口给跨端测试	是
-modkit/Sources/PJDModKit/DeviceCovers.swift	edit	S1	保留包内小图读取，隔开 CoreGraphics 绘制	是
+modkit/Sources/PJDModKit/AndroidPlatform.swift	new	S1、K1	接上摘要、匿名映射和无 Objective-C 的闭包，移除影片占位	否
+modkit/Sources/PJDModKit/Archive.swift	edit	S1、S2、K1	接通安卓文件接口和跨端解压，说明不支持的压缩方式	是
+modkit/Sources/PJDModKit/DeviceCovers.swift	edit	S1、K1	保留内置小图，非苹果系统使用自绘斜切小图	是
 modkit/Sources/PJDModKit/DeviceFormats.swift	edit	S1	仅在有 CryptoKit 时导入	是
 modkit/Sources/PJDModKit/DeviceInbox.swift	edit	S1	保留清单数据，隔开苹果文件协调和克隆	是
 modkit/Sources/PJDModKit/DeviceLibrary.swift	edit	S1、S2	安卓导入 errno，更新清单时复制旧 JSON 以保留回滚能力	是
@@ -14,15 +14,15 @@ modkit/Sources/PJDModKit/Files.swift	edit	S1	按平台导入 CryptoKit 和 Andro
 modkit/Sources/PJDModKit/Media.swift	edit	S1	隔开 AVFoundation 解码检查	是
 modkit/Sources/PJDModKit/MovieChroma.swift	edit	S1	隔开 CoreVideo 帧处理	是
 modkit/Sources/PJDModKit/StaticMovie.swift	edit	S1	保留 Jacket 解码，隔开苹果影片编码	是
-modkit/Sources/PJDModKit/ZIPNames.swift	edit	S1	无苹果代码页时只认 UTF-8 和 Unicode 扩展名	否
+modkit/Sources/PJDModKit/ZIPNames.swift	edit	S1、K1	接上内置 932 和 936，核对 UTF-8 标志	否
 modkit/Sources/pjdmod/main.swift	edit	S1	安卓使用 Android 模块的退出接口	是
 modkit/Sources/zlib/module.modulemap	new	S1	把系统 zlib 暴露为 Swift 模块	是
 modkit/Sources/zlib/shim.h	new	S1	从宿主或安卓 sysroot 引入 zlib.h	是
-modkit/Tests/PJDModKitTests/DigestTests.swift	new	S1	内存和文件两种入口核对三组标准向量	是
+modkit/Tests/PJDModKitTests/DigestTests.swift	new	S1、K1	核对四组标准向量、分块输入和文件入口	是
 modkit/Tests/PJDModKitTests/MergeTests.swift	edit	S1	修正仓库层级，仅去掉未导入的 pjdios Python 步骤	否
 modkit/Tests/PJDModKitTests/PresetTests.swift	edit	S1、S2	外部 Python 探针在电脑禁用，在安卓不编译	否
 modkit/Tests/PJDModKitTests/ArchiveTests.swift	edit	S2	使用安卓 locale 接口的非空句柄	是
-modkit/Tests/PJDModKitTests/DeviceLibraryTests.swift	edit	S2	安卓不编译依赖外部 zip 命令的用例	否
+modkit/Tests/PJDModKitTests/DeviceLibraryTests.swift	edit	S2、K1	混合包改读预制自制 ZIP，手机和电脑都执行	否
 modkit/Sources/pjdmod/DeviceCommands.swift	edit	S2	注册跨端测试的命令行入口	否
 modkit/Tests/device/Cases/Cases.swift	new	S2	用同一套自制请求运行内核操作	否
 modkit/Tests/device/Probe/Probe.swift	new	S2	试验动态库的字节输入输出接口和栈还原用例	否
@@ -51,3 +51,35 @@ profiles/v589824/0100F3100DA46000/shader_facts.tsv	新增	B2	着色器翻译查�
 profiles/v589824/0100F3100DA46000/shader_pairs.tsv	新增	B2	顶点与像素着色器配对	否
 profiles/v589824/0100F3100DA46000/pso_manifest.tsv	新增	B2	日版管线预热表	否
 profiles/v589824/0100F3100DA46000/bf_want.tsv	新增	B2	日版额外着色器变体请求	否
+modkit/Sources/CDigest/AndroidSHA256.h	new	K1	硬件支持时使用 arm64 SHA-2 指令处理整块	否
+modkit/Sources/PJDModKit/AndroidArchive.swift	new	K1	统一 ZIP 与 7z 的 bzip2 提示	否
+modkit/Sources/PJDModKit/AndroidCodePage.swift	new	K1	从内置单字节和双字节表解码文件名	否
+modkit/Sources/PJDModKit/AndroidCodePages.generated.swift	new	K1	由 Python 的 cp932 和 gbk 生成两张表	否
+modkit/Sources/PJDModKit/AndroidStill.swift	new	K1	生成静态背景和谱面并校验图集与能力声明	否
+modkit/Sources/PJDModKit/AndroidThumbnail.swift	new	K1	按四个顶点和采样覆盖率绘制斜切小图	否
+modkit/Sources/PJDModKit/Catalog.swift	edit	K1	校验静态背景的两个歌表字段和影片互斥	否
+modkit/Sources/PJDModKit/ConvertSelection.swift	edit	K1	非苹果平台不生成静态影片	否
+modkit/Sources/PJDModKit/Covers.swift	edit	K1	合表后追加检查静态图集引用	否
+modkit/Sources/PJDModKit/DSC.swift	edit	K1	允许静态背景谱省去影片指令	否
+modkit/Sources/PJDModKit/DeviceCharts.swift	edit	K1	按静图模式去掉 67 和 68	否
+modkit/Sources/PJDModKit/DeviceImport.swift	edit	K1	记录实际输出谱面及原谱的摘要	否
+modkit/Sources/PJDModKit/DeviceLayer.swift	edit	K1	检查应用后的静态精灵组	否
+modkit/Sources/PJDModKit/DeviceSceneLayer.swift	edit	K1	切换到场景时去掉静态背景字段	否
+modkit/Sources/PJDModKit/DeviceSongFields.swift	edit	K1	导入时由内核生成静态背景字段	否
+modkit/Sources/PJDModKit/LoadPack.swift	edit	K1	核对静图资源，隔开苹果解码检查	否
+modkit/Sources/PJDModKit/MergeInputs.swift	edit	K1	允许声明过的静态背景资源	否
+modkit/Sources/PJDModKit/PackChecks.swift	edit	K1	按静图标记检查背景谱	否
+modkit/Sources/PJDModKit/SongConversion.swift	edit	K1	静图和影片共用写包流程	否
+modkit/Sources/PJDModKit/SongMerge.swift	edit	K1	合并静态精灵，隔开苹果解码检查	否
+modkit/Sources/pjdmod/MediaCommands.swift	edit	K1	隔离苹果专属媒体命令	否
+modkit/Tests/PJDModKitTests/AndroidArchiveTests.swift	new	K1	对照中日文文件名和四种压缩包、UTF-8 标志及 bzip2	否
+modkit/Tests/PJDModKitTests/AndroidCodePageTests.swift	new	K1	穷举 932 和 936 的字节组合	否
+modkit/Tests/PJDModKitTests/AndroidMixedArchive.swift	new	K1	用两个自制歌曲包生成固定的 ZIP 夹具	否
+modkit/Tests/PJDModKitTests/AndroidStillTests.swift	new	K1	核对静态图、能力顺序、合表和成绩身份	否
+modkit/Tests/PJDModKitTests/CatalogTests.swift	edit	K1	为长曲号的影片断言提供自制的缓存影片	否
+modkit/Tests/PJDModKitTests/DeviceChartsTests.swift	edit	K1	为原影片路径补自制 MP4 夹具	否
+modkit/Tests/PJDModKitTests/DeviceMovieTests.swift	edit	K1	复用现有自制 MP4 构造器	否
+modkit/Tests/PJDModKitTests/MediaTests.swift	edit	K1	非苹果系统只排除影片解码用例	否
+modkit/Tests/PJDModKitTests/StaticMovieTests.swift	edit	K1	非苹果系统只排除两条编码器用例	否
+modkit/Sources/PJDModKit/JSON.swift	edit	K1	固定使用日版表，不再读取环境变量	否
+modkit/Tests/PJDModKitTests/AndroidPlatformTests.swift	new	K1	核对版本表及小图的边缘覆盖率	否

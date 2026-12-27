@@ -16,8 +16,13 @@ extension SongConversion {
             }
         }
         let fresh = movies.appendingPathComponent(item.pid)
+        #if canImport(AVFoundation)
         let report = try prepareMovie(cover, ogg: audio, endTicks: end, out: fresh, repeatStill: true)
         return try convert(movie: fresh.appendingPathComponent("movie.mp4"), report: report, out: out)
+        #else
+        let still = try StillBackground(self, folder: fresh)
+        return try write(media: still.image, report: still.report, out: out, source: false, still: still)
+        #endif
     }
 }
 

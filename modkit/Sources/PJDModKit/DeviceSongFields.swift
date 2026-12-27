@@ -41,7 +41,7 @@ struct DeviceSong {
                 while value.last == " " || value.last == "\t" { value.removeLast() }
             }
             // resource() also returns nil for accepted fields that need no rewriting.
-            let accepted = key != "pre_play_script" && (try? resource(key, value, name, name, "") ?? "") != nil
+            let accepted = key != "pre_play_script" && !key.hasPrefix("field.") && (try? resource(key, value, name, name, "") ?? "") != nil
             if accepted { kept[key] = value } else { dropped[key] = value }
         }
         let picked = try PickedCharts(&kept, files: files, movie: movie, out: out)

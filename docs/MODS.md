@@ -356,7 +356,7 @@ DML 新版提案里的 include 条件表、单独的翻唱表还没发布，不�
 
 | 规则 | 现在的代码怎么做 | 文件 | 卡 |
 | --- | --- | --- | --- |
-| P02 | 文件名先试 932 再试 936，用的是苹果的转换函数。没有“半角片假名或私用区字符时改用简中”这一步。表由 K1 内置，选择规则在 K5 补 | `ZIPNames` | K5 |
+| P02 | 【实】已内置 932、936 两张表。半角片假名或私用区字符时改选简中的规则待补 | `ZIPNames` | K5 |
 | P03 | 只要求剩余空间有压缩包的 3 倍，不看解开后的真实大小 | `DeviceImport` | K5 |
 | P04 | 另外还收私有的 `pack.json` 包 | `DeviceImport`、`SongPlan` | K5 |
 | P05 | 不认占位包，一律报“找不到 config.toml 或 pack.json” | `DeviceImport` | K5 |
@@ -412,8 +412,8 @@ DML 新版提案里的 include 条件表、单独的翻唱表还没发布，不�
 | B01、B02 | 只看歌表里的字段，不看谱里有没有 3D 指令。6111 这类会误当成 3D | `DeviceScenes` | K9 |
 | B05 | 220 MB、37 个舞台、256 个特效写死在代码里 | `DeviceScenes` | K9 |
 | B10 | 三种坏 MP4 没有拦。大于 512 MiB 的影片整首拒收。尺寸上限是苹果设备的，不问手机。奇数宽的 VP9 可能错色 | `DeviceMovie`、`DeviceImport` | K8 |
-| B14 | 用苹果的编码器把封面做成静止影片，不是 IMAGE 图。K1 换做法，C4 先在真机上试，K7 用真包看 | `StaticMovie` | K1、K7 |
-| B15 | 只在 `spr_sel_pvtmb*.farc` 里按号找，不认 `_EX`，不查登记表。斜切小图用苹果的绘图库，由 K1 换掉 | `DeviceCovers` | K1、K7 |
+| B14 | 【实】已生成 IMAGE 静图并回读合表。待 C4 先在游戏中试，K7 用真包看 | `AndroidStill` | C4、K7 |
+| B15 | 【实】已能自行绘制斜切小图。取包内图仍只在 `spr_sel_pvtmb*.farc` 里按号找，不认 `_EX`，不查登记表 | `DeviceCovers` | K7 |
 | B16 | 没有封面或认不出，整首拒收 | `DeviceCovers` | K7 |
 | F05 | 格子用完或缺字形，导入时拒收，应用时整次失败。登记和坐标归 K7，字形归 C8 | `ChineseFont` | K7、C8 |
 | G01 | 有歌或有衣装的包，不能给别的歌提供舞台。只有舞台、背景图、道具而没有登记表的包，也不提示 | `DeviceImport`、`DeviceScenes` | K9 |

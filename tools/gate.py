@@ -24,12 +24,13 @@ GATES = {
     "inputs": [*PYTHON, "tools/build.py", "inputs", "--check"],
     "recipe": [*PYTHON, "-m", "pjd.recipe_build"],
     "modkit": [*PYTHON, "tools/modkit.py", "test"],
+    "modkit-phone": [*PYTHON, "-m", "pjd.device_tests", "phone"],
     "native-build": [*PYTHON, "-m", "pjd.ctest", "build"],
     "native": [*PYTHON, "-m", "pjd.ctest", "run"],
     "generated": [*PYTHON, "-m", "pjd.generate", "--verify"],
     "android": [*PYTHON, "tools/build.py", "apk"],
 }
-ALONE = {"native"}
+ALONE = {"native", "modkit-phone"}
 
 
 def main():
@@ -59,7 +60,12 @@ def main():
 def passes(name, logs):
     log, start = logs / f"{name}.log", time.monotonic()
     with log.open("wb") as out:
-        code = subprocess.run(GATES[name], cwd=ROOT, stdout=out, stderr=subprocess.STDOUT).returncode
+        limit = {"modkit": 300, "modkit-phone": 300, "generated": 120, "android": 180}.get(name)
+        try:
+            code = subprocess.run(GATES[name], cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, timeout=limit).returncode
+        except subprocess.TimeoutExpired:
+            out.write(f"{name} 超过 {limit} 秒\n".encode())
+            code = 1
     print(f"{'ok  ' if code == 0 else 'FAIL'} {name} {time.monotonic() - start:.0f}s {log.relative_to(ROOT).as_posix()}",
           flush=True)
     return code == 0

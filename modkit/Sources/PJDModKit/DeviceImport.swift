@@ -451,14 +451,15 @@ private struct DeviceTrack {
                                  out: work.appendingPathComponent("converted/\(id)/pack"))
             let job = try SongConversion(song?.item ?? item, slot: slot, root: work, bindings: refs.costumes,
                                          relaxed: song?.sources)
-            charts = job.charts
             if let movie {
+                charts = job.charts
                 let duration = try audioDuration(Data(contentsOf: job.audio, options: .alwaysMapped)).description
                 let report = try movie.info.merging(["ogg_duration": .string(duration)])
                 choice = try job.convert(movie: movie.file, report: report, out: out, source: true)
                 notes = try movieNotes(charts, movie.info)
             } else {
                 choice = try job.convert(media: media, movies: movies, out: out)
+                charts = try JSON.read(out.appendingPathComponent("songs.json").path).items[0]["charts"]
             }
             background = [("pv", ["base": .string(movie == nil ? "cover" : "movie"),
                                   "charts": .strings(song?.notes ?? []), "movie": .strings(notes)])]

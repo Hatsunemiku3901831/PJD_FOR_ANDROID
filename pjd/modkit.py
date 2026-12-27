@@ -2,6 +2,8 @@
 
 import hashlib
 import subprocess
+import sys
+from pathlib import Path
 from xml.etree import ElementTree
 
 from pjd.elf import check_elf
@@ -9,38 +11,38 @@ from pjd.toolchain import TOOLS, wsl_command
 
 ANDROID = "aarch64-unknown-linux-android31"
 
-# 只排除确实调用未接入平台接口的用例。苹果收件箱由 Package.swift 排除。
-PENDING = {
-    "ArchiveTests": "zipFilenames",  # 同一条参数化用例还需要 932、936。
-    "DeviceCoversTests": "drawsMissingThumbnail drawsOverOddThumbnail rewritesCover",
-    "StaticMovieTests": "failureDoesNotStage generatedFixture",
-    "MediaTests": "rejectsNonMovie",
-    # 以下各组都会生成静态影片，静态背景接入后一起恢复。
-    "CatalogTests": "longSourceNumbers",
-    "DeviceChartsTests": "loadsRelaxedPack",
-    "DeviceScenesTests": "brokenMotionKeepsSong cancelBetweenAssets deleteRemovesScenes",
-    "DeviceSongFieldsTests": "importsSceneSongAsCover renumbersAfterUnknownButton trimsLyricEnding",
-    "DeviceLibraryTests": (
-        "ambiguousAndDisabledPacks applyEnabledSongs bootErrorRebuildsAll deletedSlotsStayReserved "
-        "duplicateAcrossPacks failedComposeKeepsLayer failedOverlayRollsBack keepsDLLPack "
-        "keepsMountedAndLatestLayers lowJPCostumeWins missingScenePartStillLists mixedArchive "
-        "noScenesKeepsLayerNumbers partialImport rebuildsOnlyChangedLayers reimportedCostumeKeepsBinding "
-        "songPackIsUnchanged songUsesAnotherPack songUsesOwnPackCostume updateReplacesSong"
-    ),
+# 取自 PJDIOS 的 248 条 @Test，去掉收件箱 5 条、苹果编解码 3 条、外部 Python 探针 1 条。
+PORTABLE = Path(__file__).resolve().parents[1] / "tests/modkit-portable.txt"
+REPO_TEST = "MergeTests/shortLyricsDoNotDisableHostFeatures"
+EXTRA = {
+    "DigestTests/nistSHA256", "DigestTests/fragmentedSHA256",
+    "AndroidCodePageTests/cp932", "AndroidCodePageTests/gbk",
+    "AndroidArchiveTests/unicodePaths", "AndroidArchiveTests/utf8Flag", "AndroidArchiveTests/bzip2",
+    "AndroidStillTests/stillAndMovieHaveSameIdentity", "AndroidStillTests/rejectsInvalidRequirements",
+    "AndroidStillTests/scalesDownWithBlackBorders",
+    "AndroidPlatformTests/fixedTables", "AndroidPlatformTests/thumbnailCoverage",
 }
-SKIP = [f"{suite}/{name}" for suite, names in PENDING.items() for name in names.split()]
 
 
 def test(cfg):
+    subprocess.run([sys.executable, "-B", "tools/make_codepages.py", "--check"], cwd=cfg.root, timeout=8, check=True)
     out = cfg.build / "modkit"
     out.mkdir(parents=True, exist_ok=True)
     directory = subprocess.check_output(wsl_command(cfg.tools, "wslpath", "-a", out.as_posix()),
                                         timeout=5).decode().strip()
-    swift(cfg, "test", "--parallel", "--skip", "|".join(SKIP), "--xunit-output", f"{directory}/results.xml")
-    # 上游按 @Test 数，收件箱 5 条、外部命令 1 条另计。新增 SHA-256 用例独立计数。
-    original = 248 - 5 - 1 - len(SKIP)
-    passed = check_report(out / "results-swift-testing.xml", original + 1)
-    print(f"通过上游 {passed - 1}/248 条，另通过 SHA-256 三组向量。")
+    swift(cfg, "test", "--parallel", "--xunit-output", f"{directory}/results.xml")
+    check_portable(out / "results-swift-testing.xml", android=False)
+
+
+def check_portable(path, *, android):
+    baseline = set(PORTABLE.read_text("utf-8").splitlines())
+    if android:
+        baseline.remove(REPO_TEST)
+    required = 238 if android else 239
+    if len(baseline) != required:
+        raise ValueError(f"上游用例清单应有 {required} 条，实际 {len(baseline)} 条")
+    check_report(path, required + len(EXTRA), required=baseline | EXTRA)
+    print(f"上游逐项通过 {required}/248 条，另外通过 {len(EXTRA)} 条")
 
 
 def build(cfg, android, release, product="pjdmod"):
@@ -103,11 +105,10 @@ def passed_cases(path):
     return passed
 
 
-def check_report(path, expected):
+def check_report(path, expected, required=(REPO_TEST, "DigestTests/nistSHA256")):
     passed = passed_cases(path)
-    for name in ("MergeTests/shortLyricsDoNotDisableHostFeatures", "DigestTests/nistSHA256"):
-        if name not in passed:
-            raise ValueError(f"缺少 {name}")
+    if missing := set(required) - passed:
+        raise ValueError(f"缺少必过用例 {sorted(missing)}")
     if len(passed) != expected:
         raise ValueError(f"应通过 {expected} 条用例，实际通过 {len(passed)} 条")
     return len(passed)

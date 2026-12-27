@@ -230,6 +230,14 @@ extension CatalogTests {
             let folder = try URL(fileURLWithPath: entry["folder"].text)
             let item = try #require(discoverSongs(folder).first)
             let job = try SongConversion(item, slot: .int(983+i), root: f.root, bindings: [:])
+            #if !canImport(AVFoundation)
+            let cache = f.root.appendingPathComponent("media/\(item.pid)")
+            let movie = DeviceMovieTests().mp4()
+            try movie.writeFile(cache.appendingPathComponent("movie.mp4"))
+            let report: JSON = try ["end_ticks": .int(job.end), "cover_sha256": .string(digest(job.cover.path)),
+                                    "ogg_sha256": .string(digest(job.audio.path)), "movie_sha256": .string(sha256(movie))]
+            try report.save(cache.appendingPathComponent("report.json").path)
+            #endif
             let choice = try job.convert(media: f.root.appendingPathComponent("media"),
                                          movies: f.root.appendingPathComponent("movies"),
                                          out: f.root.appendingPathComponent("ready/songs/\(item.pid)"))

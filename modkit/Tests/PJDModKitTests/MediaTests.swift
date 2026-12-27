@@ -18,12 +18,14 @@ struct MediaTests {
         #expect(throws: ModKitError.self) { try frameCount(MediaDuration(1, 1), 0) }
     }
 
+    #if canImport(AVFoundation)
     @Test func rejectsNonMovie() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ogg")
         try sine.write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         #expect(throws: ModKitError.self) { try verifyMedia(file, file, 100000) }
     }
+    #endif
 }
 
 // One second of synthetic stereo 440 Hz sine at 16384 Hz.

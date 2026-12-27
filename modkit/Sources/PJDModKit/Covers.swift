@@ -63,15 +63,17 @@ package func extendArt(_ rom: URL, _ art: [CoverInput], wide: Bool) throws -> [(
     return try appendArt(db, thumb, art, edenShape, wide: wide)
 }
 
-package func checkExtension(_ rom: URL, slots: [Int], wide: Bool, fromJP: Bool = false, previews: Int = 0) throws -> JSON {
+package func checkExtension(_ rom: URL, slots: [Int], wide: Bool, fromJP: Bool = false, previews: Int = 0,
+                            stills: [String] = []) throws -> JSON {
     let db = try SpriteDB(Data(contentsOf: rom.appendingPathComponent(spriteFile)), wide: wide)
     let atlas = try Atlas(farcUnpack(Data(contentsOf: rom.appendingPathComponent(album))).1)
     let shape = fromJP ? jpShape : edenShape
     let pages = shape[0], oldCount = shape[1], base = fromJP ? jpSets+previews : edenSets
-    try require(db.groups.count == base + slots.count && (slots.isEmpty ? atlas.nt == pages : atlas.nt > pages)
+    try require(db.groups.count == base + slots.count + stills.count && (slots.isEmpty ? atlas.nt == pages : atlas.nt > pages)
                 && atlas.sprites.dropFirst(oldCount).elementsEqual(slots.map(label)), "扩展封面组、曲号或缩略图页数不符")
     let shift = wide ? 15 : 16
     let refs = Dictionary(uniqueKeysWithValues: db.rows.map { ($0.name,$0.info) })
+    try checkStills(stills, db: db, refs: refs, shift: shift)
     try require(Set(refs.values).count == db.rows.count, "扩展表内存在重叠索引")
     for page in pages..<atlas.nt {
         try require(refs["SPRTEX_SEL_PVTMB_MERGE_D5COMP_\(page)"] == (textureFlag | sharedGroup << shift | page),

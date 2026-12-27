@@ -53,7 +53,7 @@ extension MergeInputs {
         for choice in choices { sources[try choice["id"].text] = root }
         let additions = try collect(root, product: &product, choices: choices, bindings: bindings, labels: labels,
                                     sources: sources)
-        let wide = wideSprites(choices.count + product.previews, fromJP: product.fromJP)
+        let wide = wideSprites(choices.count + additions.stills.count + product.previews, fromJP: product.fromJP)
         let patch = try mergedTables(product, additions, wide: wide)
         let mod = root.appendingPathComponent("MOD")
         try writeContent(mod, product: product, patch: patch, media: additions.media)
@@ -61,7 +61,7 @@ extension MergeInputs {
         let manifest = try digest(mod.appendingPathComponent("manifest.json").path)
         _ = try validateOutput(mod, expected: manifest, profile: profile)
         _ = try checkExtension(mod.appendingPathComponent("romfs"), slots: additions.identities.map(\.slot),
-                               wide: wide, fromJP: product.fromJP, previews: product.previews)
+                               wide: wide, fromJP: product.fromJP, previews: product.previews, stills: additions.stills)
         return ["manifest": .string(manifest), "additions": .array(additions.identities.map(\.array)),
                 "from_jp": .bool(product.fromJP), "previews": .int(product.previews)]
     }
@@ -106,9 +106,13 @@ extension MergeInputs {
             do {
                 // verifyMedia's AVFoundation objects are autoreleased and keep the movie open; drain them per song.
                 // Songs already in the library had their media verified on import; declarations still hashes every file.
+                #if canImport(AVFoundation)
                 loaded = try autoreleasepool {
                     try loadPack(sources[pid] ?? root, choice: choice, bindings: refs?.costumes ?? [:], checkMedia: sources[pid] != nil)
                 }
+                #else
+                loaded = try loadPack(sources[pid] ?? root, choice: choice, bindings: refs?.costumes ?? [:], checkMedia: false)
+                #endif
             } catch {
                 let reason = (error as? ModKitError)?.message ?? error.localizedDescription
                 throw ModKitError("歌曲 \(pid) 校验失败，\(reason)")
@@ -159,6 +163,7 @@ extension MergeInputs {
                 ? try mergeArt(sprites, additions.art, jp: jp, wide: wide, spriteDB: product.assets[spritePath])
                 : try extendArt(rom, additions.art, wide: wide)
             for (name, data) in images { patch[name] = data }
+            try registerStills(additions.stills, in: &patch, wide: wide)
         }
         let db = additions.parts.isEmpty ? current : try extendPV(current, additions.parts)
         let list = fields.isEmpty ? gm : try appendList(gm, fields)

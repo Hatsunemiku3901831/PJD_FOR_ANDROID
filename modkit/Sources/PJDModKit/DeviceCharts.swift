@@ -10,7 +10,7 @@ let relaxedNotices: Set<String> = Set([26, 28, 73, 83].map { "opcode \($0) outsi
 ])
 
 /// movie: the movie plays. Same bytes as strip in ref/intake.py.
-package func backgroundChart(_ chart: Data, movie: Bool) throws -> Data {
+package func backgroundChart(_ chart: Data, movie: Bool, still: Bool = false) throws -> Data {
     let commands = try chartCommands(chart)
     let time = commands.firstIndex { $0.op == 1 }, play = Data.words([67, 1])
     let own = movie ? commands.firstIndex { $0.words == play } : nil
@@ -19,7 +19,7 @@ package func backgroundChart(_ chart: Data, movie: Bool) throws -> Data {
     for (i, command) in commands.enumerated() {
         if gameplay.contains(command.op) { out.append(command.words) }
         if i == time { out.append(.words([14, 1, 4, 0, 0])) }
-        if i == start { out.append(.words([67, 1, 68, 1])) }
+        if !still && i == start { out.append(.words([67, 1, 68, 1])) }
     }
     return out
 }

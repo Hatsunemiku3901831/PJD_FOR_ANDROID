@@ -64,7 +64,9 @@ struct DeviceChartsTests {
 
     @Test func loadsRelaxedPack() throws {
         let fixture = try DeviceFixture()
-        let report = try fixture.library.importSource(fixture.pack("song", charts: [1]), available: .max,
+        let source = try fixture.pack("song", charts: [1])
+        try DeviceMovieTests().mp4().writeFile(source.appendingPathComponent("rom/movie/pv_101.mp4"))
+        let report = try fixture.library.importSource(source, available: .max,
                                                       media: fixture.media, imported: "2026-12-24T00:00:00Z")
         let song = try report["packs"].items[0]["songs"].items[0], id = try song["id"].text
         let folder = fixture.mods.appendingPathComponent("ready/songs/" + id)

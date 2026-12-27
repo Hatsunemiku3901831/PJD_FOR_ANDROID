@@ -83,7 +83,7 @@ private func drawnThumbnail(_ jacket: Jacket) throws -> Data {
     }
     return pixels
     #else
-    throw ModKitError("本平台没有小图绘制")
+    return androidThumbnail(jacket)
     #endif
 }
 

@@ -24,7 +24,7 @@ package struct DSCReport {
 }
 
 package func inspectDSC(_ data: Data, _ declared: Int? = nil, source: String = "<dsc>",
-                        movieOnly: Bool = false, reviewedTime: Set<String> = []) throws -> DSCReport {
+                        movieOnly: Bool = false, still: Bool = false, reviewedTime: Set<String> = []) throws -> DSCReport {
     if data.count > 180000 { throw ModKitError("\(source) +0x2bf20: exceeds the JP reader's 180000-byte window") }
     guard data.count >= 8, data.count % 4 == 0 else {
         throw ModKitError("\(source) +0x\(String(data.count, radix: 16)): incomplete DSC word or stream")
@@ -105,7 +105,7 @@ package func inspectDSC(_ data: Data, _ declared: Int? = nil, source: String = "
         throw ModKitError("\(location(i)): invalid TIME/MUSIC_PLAY/PV_END sequence")
     }
     if counts[6] == nil { flag("no TARGET instructions") }
-    if movieOnly && (movies.count != 1 || counts[68] == nil || movies[0] >= end) { flag(movieNotice) }
+    if movieOnly && !still && (movies.count != 1 || counts[68] == nil || movies[0] >= end) { flag(movieNotice) }
     return DSCReport(header: header, declaredFormat: declared, targets: counts[6] ?? 0, end: end, music: music,
                      movies: movies, lyrics: lyrics.sorted(), counts: counts, review: review)
 }

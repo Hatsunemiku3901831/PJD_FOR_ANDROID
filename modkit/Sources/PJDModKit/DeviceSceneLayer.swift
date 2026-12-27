@@ -257,7 +257,7 @@ private func scenePV(_ plan: SceneLayerPlan, rows: [String: JSON], songs: [Strin
         let (slot, movie) = songs[name]!, pv = try pvName(slot) + "."
         let song = try rows[id]!["songs"][name]
         let base = table[slot]!
-        for (key, value) in base where movie || !key.hasPrefix("movie_") {
+        for (key, value) in base where !key.hasPrefix("field.") && (movie || !key.hasPrefix("movie_")) {
             db[pv + key] = key.hasSuffix(".script_file_name") ? String(value.dropLast(4)) + "_3d.dsc" : value
         }
         guard let date = Int((base["date"] ?? "0").trimmingCharacters(in: .whitespaces)) else {
