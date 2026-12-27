@@ -1,7 +1,9 @@
 import Foundation
+import PJDFCases
 import PJDModKit
 
 let deviceCommands: [String: Operation] = [
+    "device-check": deviceCheck,
     "device-inspect": { request in
         try ["files": .array(request["files"].strings.map { try inspectFormat(URL(fileURLWithPath: $0)) })]
     },

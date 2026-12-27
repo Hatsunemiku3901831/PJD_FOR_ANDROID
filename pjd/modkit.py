@@ -43,15 +43,16 @@ def test(cfg):
     print(f"通过上游 {passed - 1}/248 条，另通过 SHA-256 三组向量。")
 
 
-def build(cfg, android, release):
+def build(cfg, android, release, product="pjdmod"):
     target = "android" if android else "linux"
     mode = "release" if release else "debug"
-    options = ("--product", "pjdmod", "--configuration", mode)
+    options = ("--product", product, "--configuration", mode)
     swift(cfg, "build", *options, android=android)
     folder = swift(cfg, "build", *options, "--show-bin-path", android=android, capture=True)
-    out = cfg.build / "modkit" / target / mode / "pjdmod"
+    binary = "pjdmod" if product == "pjdmod" else f"lib{product}.so"
+    out = cfg.build / "modkit" / target / mode / binary
     out.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(wsl_command(cfg.tools, "cp", f"{folder}/pjdmod", out.relative_to(cfg.root).as_posix()),
+    subprocess.run(wsl_command(cfg.tools, "cp", f"{folder}/{binary}", out.relative_to(cfg.root).as_posix()),
                    cwd=cfg.root, check=True, timeout=15)
     if android:
         check_elf(out, TOOLS["ndkSwift"].version)
@@ -61,25 +62,36 @@ def build(cfg, android, release):
 def swift(cfg, action, *args, android=False, capture=False):
     # 每份副本独占一套 Linux 文件系统中的构建缓存。路径作为独立参数传入。
     workspace = hashlib.sha256(str(cfg.root).encode()).hexdigest()[:16]
-    base = cfg.tools["ndkSwift"].parent.parent
+    ndk = cfg.tools["ndkSwift"]
+    # r30 自带的 libc++_shared.so 仍标为 r28。只让这次链接使用 NDK 自带的静态 C++ 链接脚本。
+    cxx = ndk / "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android" / ANDROID.split("android")[1]
     script = """
+        set -e
         export PATH="$1:$PATH" ANDROID_HOME="$2"
         scratch="$HOME/.cache/pjdfa/$3"
         action=$4
-        shift 4
+        cxx=$5
+        shift 5
+        if [ -n "$cxx" ]; then
+            mkdir -p "$scratch/link"
+            cp "$cxx/libc++.a" "$scratch/link/libc++.so"
+            set -- "$@" --static-swift-stdlib -Xlinker "-L$scratch/link"
+        fi
         exec timeout -k 3s 285s swift "$action" --package-path modkit --scratch-path "$scratch" "$@"
     """
-    name = workspace + ("/android" if android else "/linux")
-    sdk = ("--swift-sdk", ANDROID) if android else ()
+    # 官方 SDK 只提供动态的 Testing。测试框架和安卓产品分开构建。
+    tests = android and "--build-tests" in args
+    name = workspace + ("/android-tests" if tests else "/android" if android else "/linux")
+    sdk = ("--swift-sdk", ANDROID, "-Xlinker", "-z", "-Xlinker", "common-page-size=16384") if android else ()
     command = wsl_command(cfg.tools, "sh", "-c", script, "swift", cfg.executable("swift").parent,
-                          base, name, action, *sdk, *args)
+                          ndk.parent.parent, name, action, cxx if android and not tests else "", *sdk, *args)
     result = subprocess.run(command, cwd=cfg.root, check=True, timeout=290,
                             stdout=subprocess.PIPE if capture else None)
     if capture:
         return result.stdout.decode().strip()
 
 
-def check_report(path, expected):
+def passed_cases(path):
     passed = set()
     for case in ElementTree.parse(path).iter("testcase"):
         name = case.attrib["classname"].split(".")[-1] + "/" + case.attrib["name"].split("(")[0]
@@ -88,6 +100,11 @@ def check_report(path, expected):
         if any(case.find(tag) is not None for tag in ("skipped", "failure", "error")):
             raise ValueError(f"{name} 未通过")
         passed.add(name)
+    return passed
+
+
+def check_report(path, expected):
+    passed = passed_cases(path)
     for name in ("MergeTests/shortLyricsDoNotDisableHostFeatures", "DigestTests/nistSHA256"):
         if name not in passed:
             raise ValueError(f"缺少 {name}")

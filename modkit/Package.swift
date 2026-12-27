@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .library(name: "PJDModKit", targets: ["PJDModKit"]),
+        .library(name: "PJDFProbe", type: .dynamic, targets: ["PJDFProbe"]),
         .executable(name: "pjdmod", targets: ["pjdmod"]),
     ],
     targets: [
@@ -24,7 +25,9 @@ let package = Package(
         .target(name: "CArchive", dependencies: ["CLzma"], path: "Vendor/CArchive", exclude: ["COPYING"],
                 cSettings: [.define("HAVE_CONFIG_H")], linkerSettings: [.linkedLibrary("z")]),
         .target(name: "PJDModKit", dependencies: ["TOMLDecoder", "CVorbis", "CArchive", "CDigest", "zlib"]),
-        .executableTarget(name: "pjdmod", dependencies: ["PJDModKit", "zlib"]),
+        .target(name: "PJDFCases", dependencies: ["PJDModKit"], path: "Tests/device/Cases"),
+        .target(name: "PJDFProbe", dependencies: ["PJDFCases", "PJDModKit"], path: "Tests/device/Probe"),
+        .executableTarget(name: "pjdmod", dependencies: ["PJDModKit", "zlib", "PJDFCases"]),
         .testTarget(name: "PJDModKitTests", dependencies: ["PJDModKit"], exclude: ["DeviceInboxTests.swift"]),
     ],
     swiftLanguageModes: [.v5]

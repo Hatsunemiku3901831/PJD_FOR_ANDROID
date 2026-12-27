@@ -105,6 +105,22 @@ python -B tools/gate.py check modkit
 
 【静】当前先验交叉编译。非 UTF-8 ZIP 代码页、小图绘制、苹果影片接口和收件箱相关用例暂不运行。需要生成静态封面影片的导入用例也受影响。依赖未导入的外部 Python 包的偏移探针停用。完整列表见[测试入口](../pjd/modkit.py)。测试通过只表示本机验证了这些可运行的用例。
 
+### 安卓内核验证
+
+【实】命令行与 JNI 试验库选静态链接 Swift 运行库和 C++ 标准库。使用 r30 的链接脚本，不改 NDK 或 Swift 安装目录。试验 APK 只有两份自编库，逐份核对 r30 和两项 16 KiB 对齐。试验代码在 [Tests/device](../modkit/Tests/device) 下，不接入游戏进程。
+
+【实】独立单元测试使用 SDK 自带的动态 Swift Testing。部分 SDK 库的 GNU_RELRO 末尾未按 16 KiB 对齐，NDK 自带的动态 C++ 库标为 r28。它们只用于 4 KiB 页测试机的命令行测试，不能随应用发布。逐库结果保存在 `private/logs/S2/testing-runtime.log`。测试运行器和自编测试库仍走完整 ELF 检查。
+
+在已连接的测试机上单独复跑内核用例，先在电脑上生成同一版本的预期名单。测试过程用到 adb，结束清理项目的设备临时目录。
+
+```powershell
+python -B tools/modkit.py test
+python -B -m pjd.device_tests prepare
+python -B -m pjd.device_tests run
+```
+
+本机如有 S2 的私有 JNI 试验应用，`python -B -m pjd.device` 可重做六种运行方式的逐字节对照、内核用例和调试崩溃还原。未剥符号的库必须与运行版本相同。单独还原用 `python -B -m pjd.symbolize <崩溃日志> <同一构建未剥符号的库>`。
+
 ## 本机设置
 
 根目录建 `local.properties`，不入库：
@@ -153,7 +169,6 @@ python -B tools/build.py inputs --check
 
 | 内容 | 哪张卡补 |
 | --- | --- |
-| 内核的真机检查 | S2 |
 | 编译、安装、推送、启动 | B2、B12、B3 |
 | 无人值守测试 | B8 |
 | 从零构建的完整说明 | D5 |

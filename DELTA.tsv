@@ -1,14 +1,14 @@
 path	kind	card	why	upstream
 profiles/v589824/0100F3100DA46000/images.tsv	new	A3	核对本体及 DLC 镜像的大小、文件与索引摘要	否
-modkit/Package.swift	edit	S1	注册摘要及 zlib 模块，移除平台专属依赖和苹果收件箱用例	否
+modkit/Package.swift	edit	S1、S2	注册摘要、zlib 与自制跨端测试目标，隔开平台专属依赖和苹果收件箱用例	否
 modkit/Sources/CDigest/Digest.c	new	S1	复用已有 liblzma 的流式 SHA-256	否
 modkit/Sources/CDigest/include/CDigest.h	new	S1	隔离 liblzma 内部状态和 Swift 调用	否
 modkit/Sources/PJDModKit/AndroidPlatform.swift	new	S1	接上摘要、匿名映射及无 Objective-C 环境，明确报告缺失的影片能力	否
-modkit/Sources/PJDModKit/Archive.swift	edit	S1	安卓文件描述符和文件类型来自 Android 模块	是
+modkit/Sources/PJDModKit/Archive.swift	edit	S1、S2	导入安卓文件接口，公开包内解压入口给跨端测试	是
 modkit/Sources/PJDModKit/DeviceCovers.swift	edit	S1	保留包内小图读取，隔开 CoreGraphics 绘制	是
 modkit/Sources/PJDModKit/DeviceFormats.swift	edit	S1	仅在有 CryptoKit 时导入	是
 modkit/Sources/PJDModKit/DeviceInbox.swift	edit	S1	保留清单数据，隔开苹果文件协调和克隆	是
-modkit/Sources/PJDModKit/DeviceLibrary.swift	edit	S1	安卓使用 Android 模块提供的 errno	是
+modkit/Sources/PJDModKit/DeviceLibrary.swift	edit	S1、S2	安卓导入 errno，更新清单时复制旧 JSON 以保留回滚能力	是
 modkit/Sources/PJDModKit/FArC.swift	edit	S1	兼容 Android 与 Linux 不同的 mmap 返回类型	是
 modkit/Sources/PJDModKit/Files.swift	edit	S1	按平台导入 CryptoKit 和 Android 文件接口	是
 modkit/Sources/PJDModKit/Media.swift	edit	S1	隔开 AVFoundation 解码检查	是
@@ -20,7 +20,12 @@ modkit/Sources/zlib/module.modulemap	new	S1	把系统 zlib 暴露为 Swift 模�
 modkit/Sources/zlib/shim.h	new	S1	从宿主或安卓 sysroot 引入 zlib.h	是
 modkit/Tests/PJDModKitTests/DigestTests.swift	new	S1	内存和文件两种入口核对三组标准向量	是
 modkit/Tests/PJDModKitTests/MergeTests.swift	edit	S1	修正仓库层级，仅去掉未导入的 pjdios Python 步骤	否
-modkit/Tests/PJDModKitTests/PresetTests.swift	edit	S1	标记依赖外部 Python 探针的用例不可用	否
+modkit/Tests/PJDModKitTests/PresetTests.swift	edit	S1、S2	外部 Python 探针在电脑禁用，在安卓不编译	否
+modkit/Tests/PJDModKitTests/ArchiveTests.swift	edit	S2	使用安卓 locale 接口的非空句柄	是
+modkit/Tests/PJDModKitTests/DeviceLibraryTests.swift	edit	S2	安卓不编译依赖外部 zip 命令的用例	否
+modkit/Sources/pjdmod/DeviceCommands.swift	edit	S2	注册跨端测试的命令行入口	否
+modkit/Tests/device/Cases/Cases.swift	new	S2	用同一套自制请求运行内核操作	否
+modkit/Tests/device/Probe/Probe.swift	new	S2	试验动态库的字节输入输出接口和栈还原用例	否
 modkit/Vendor/CArchive/config.h	edit	S1	关闭非苹果平台的 bz2、iconv 和苹果专属定义	是
 modkit/Vendor/CArchive/include/android_lf.h	new	S1	核对安卓 arm64 的文件偏移类型	是
 modkit/Vendor/CArchive/include/localcharset.h	new	S1	让 Linux 解包使用与 Bionic 相同的 UTF-8 文件名	是

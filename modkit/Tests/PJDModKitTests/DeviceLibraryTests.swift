@@ -37,6 +37,7 @@ struct DeviceLibraryTests {
         #expect(try pack["notes"].strings == ["PC 插件 addon.dll 不会运行，靠它的效果会没有"])
     }
 
+    #if !canImport(Android)
     @Test func mixedArchive() throws {
         let bad = try f.pack("bad", charts: [1], badAudio: 101)
         let good = try f.pack("good", charts: [2])
@@ -55,6 +56,7 @@ struct DeviceLibraryTests {
         let stored = try f.library.list()["packs"].items
         #expect(try stored.map { try $0["name"].text } == ["good"])
     }
+    #endif
 
     @Test func updateReplacesSong() throws {
         let first = try importSong("update", chart: 1)

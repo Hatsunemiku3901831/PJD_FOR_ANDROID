@@ -324,7 +324,8 @@ struct DeviceUpdate {
         let destination = root.appendingPathComponent(name)
         if exists(destination) {
             let previous = work.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.linkItem(at: destination, to: previous)
+            // 安卓测试目录不能给旧的 JSON 建硬链接。先复制清单，替换和回滚次序不变。
+            try FileManager.default.copyItem(at: destination, to: previous)
             try replace(staged, destination)
             changes.append((previous, destination))
         } else {

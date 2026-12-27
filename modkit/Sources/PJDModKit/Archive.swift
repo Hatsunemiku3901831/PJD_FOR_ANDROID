@@ -27,7 +27,7 @@ package func discoverInbox(_ mods: URL, scratch: URL) throws -> [JSON] {
     return try discoverPackages(entries)
 }
 
-func extractArchive(_ file: URL, to root: URL, movies: Bool = false,
+package func extractArchive(_ file: URL, to root: URL, movies: Bool = false,
                     member: (Int?, Int) throws -> Void = { _, _ in }) throws {
     let input = try FileHandle(forReadingFrom: file)
     defer { try? input.close() }

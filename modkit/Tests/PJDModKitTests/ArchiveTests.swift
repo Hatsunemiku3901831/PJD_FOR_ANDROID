@@ -1,3 +1,6 @@
+#if canImport(Android)
+import Android
+#endif
 import Foundation
 import Testing
 @testable import PJDModKit
@@ -11,7 +14,7 @@ final class ArchiveTests {
         let file = root.appendingPathComponent("package")
         let target = root.appendingPathComponent("output")
         try bytes.writeFile(file)
-        let locale = newlocale(LC_CTYPE_MASK, "C", nil)
+        let locale = newlocale(LC_CTYPE_MASK, "C", nil)!
         let previous = uselocale(locale)
         defer {
             uselocale(previous)

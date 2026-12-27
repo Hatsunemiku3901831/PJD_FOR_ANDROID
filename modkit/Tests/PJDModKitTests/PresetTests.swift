@@ -52,6 +52,7 @@ struct PresetTests {
         }
     }
 
+    #if !canImport(Android)
     @Test(.disabled("依赖未导入的 pjdios.voice_probe 和 NumPy")) func offsetMeasurements() throws {
         // The historical NumPy probe remains outside the conversion library.
         let probe = Process(), pipe = Pipe()
@@ -77,6 +78,7 @@ struct PresetTests {
         }
         #expect(try groups[4].items.allSatisfy { try Double($0["correlation"].pythonString)! == 0 })
     }
+    #endif
 
     @Test func unapprovedWriteRejectedWithoutMutation() throws {
         let base = [("title","A"), ("mode","standard")]
