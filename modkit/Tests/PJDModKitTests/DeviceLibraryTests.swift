@@ -228,7 +228,7 @@ struct DeviceLibraryTests {
         // K12，inputs 记本批各份的有序摘要和收下的序号。
         let keys = ["author", "base", "bytes", "costumes", "folder", "format", "id", "imported", "input", "inputs", "items", "kit",
                     "name", "notes", "omitted", "resources", "scene", "skipped", "songs", "source", "version"]
-        #expect(try doc.pairs.map(\.0).sorted() == keys)
+        #expect(try doc.pairs.map(\.0).sorted() == (keys + ["sha256"]).sorted())
         #expect(try pack.pairs.map(\.0).sorted() == (keys + ["enabled", "result"]).sorted())
         let inputs: JSON = ["hashes": .array([try doc["input"]]), "accepted": .int(1)]
         #expect(try doc["inputs"].matches(inputs))

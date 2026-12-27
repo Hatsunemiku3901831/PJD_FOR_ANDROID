@@ -104,7 +104,7 @@ struct AndroidIntake {
                 try plans.add(id, enabled: row["enabled"].boolean)
                 let doc = try JSON.object(row.pairs.filter { $0.0 != "enabled" })
                 update.titles[id] = try displayName(doc)
-                try update.save(doc, as: "Packs/\(id)/pack.json")
+                try update.save(doc.withRecordDigest(), as: "Packs/\(id)/pack.json")
             }
             try plan.ledger.save(to: &update)
             try update.save(plans)

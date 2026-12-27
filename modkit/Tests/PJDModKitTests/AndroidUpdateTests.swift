@@ -686,7 +686,7 @@ extension AndroidUpdateTests {
                 let saved = try JSON.read(f.mods.appendingPathComponent(path).path)
                 let hashes = try [first, second].map { try sha256(payloadFiles($0.path).canonical()) }
                 let inputs: JSON = ["hashes": .strings(hashes), "accepted": .int(1)]
-                try f.library.edit { try $0.save(saved.merging(["inputs": inputs]), as: path) }
+                try f.library.edit { try $0.save(saved.merging(["inputs": inputs]).withRecordDigest(), as: path) }
                 let revision = "c49d107cdd9e3f3974d338f04eee68bdaa9551c29682a9076625ec2e3e19b82c"
                 for time in ["B", "C"] {
                     let before = try payloadFiles(f.mods.path)

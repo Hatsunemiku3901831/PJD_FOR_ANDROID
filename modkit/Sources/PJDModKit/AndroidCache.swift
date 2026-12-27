@@ -13,13 +13,13 @@ struct AndroidCache {
             (id, try docs[id].map { JSON.string(try sha256($0.stored)) } ?? .null)
         })
         let selection: JSON = ["packs": .array(packs), "converted": hashes]
-        try selection.save(store.root.appendingPathComponent("selection.json").path)
+        try selection.withRecordDigest().save(store.root.appendingPathComponent("selection.json").path)
         return ids.compactMap { docs[$0] }
     }
 
     init(_ store: URL, ids: [String]) throws {
         let path = try checkedFile(store.path, "selection.json")
-        guard let selection = try? JSON.read(path) else { throw ModKitError("selection.json 读不出来") }
+        guard let selection = try? JSON.readRecord(path) else { throw ModKitError("selection.json 读不出来") }
         let packs = try selection["packs"].items
         self.packs = packs
         try require(packs.count == ids.count, "selection.json 的选择数量不符")
@@ -28,8 +28,7 @@ struct AndroidCache {
         converted = try zip(ids, packs).compactMap { id, pack in
             try AndroidWork.check()
             try checkPackRecord(pack, id: id, file: "selection.json")
-            try require(!id.contains("/") && safeRelative(id) == id && pack["enabled"].boolean &&
-                        pack["input"].text.wholeMatch(of: #/[0-9a-f]{64}/#) != nil, "selection.json 的 \(id) 记录不符")
+            try require(!id.contains("/") && safeRelative(id) == id, "selection.json 的 \(id) 记录不符")
             let name = "Packs/\(id)/pack.json"
             guard let hash = hashes[Data(id.utf8)] else { throw ModKitError("selection.json 缺少 \(id)") }
             let file = try checkedFile(store.path, name)
@@ -45,10 +44,25 @@ struct AndroidCache {
     }
 }
 
-// 库与上次应用各读自己选定的记录，入口共用相同的必填字段。
+// 自身摘要只在落盘时附加，读回先剥掉，再供列表、重合和重导共用。
+extension JSON {
+    private var recordBody: JSON {
+        get throws { try .object(pairs.filter { $0.0 != "sha256" }) }
+    }
+
+    func withRecordDigest() throws -> JSON {
+        let body = try recordBody
+        return try body.merging(["sha256": .string(fingerprint(body))])
+    }
+
+    static func readRecord(_ path: String) throws -> JSON {
+        let stored = try JSON.read(path)
+        let body = try stored.recordBody
+        try require(stored["sha256"].text == fingerprint(body), "记录摘要不符")
+        return body
+    }
+}
+
 func checkPackRecord(_ doc: JSON, id: String, file: String) throws {
     try require(doc["format"].text == "pjdfa-pack/1" && doc["id"].text == id, file)
-    _ = try doc["name"].text
-    _ = try doc["input"].text
-    _ = try doc["songs"].items
 }

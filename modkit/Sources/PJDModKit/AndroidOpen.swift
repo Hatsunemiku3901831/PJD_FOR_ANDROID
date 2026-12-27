@@ -53,7 +53,7 @@ extension DeviceLibrary {
     func installedRecord(_ id: String) throws -> JSON {
         let path = "Packs/\(id)/pack.json"
         do {
-            let doc = try JSON.read(root.appendingPathComponent(path).path)
+            let doc = try JSON.readRecord(root.appendingPathComponent(path).path)
             try checkPackRecord(doc, id: id, file: path)
             return doc
         } catch {
