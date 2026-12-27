@@ -5,6 +5,8 @@ import hashlib
 import json
 import shutil
 
+import recovery as cases
+
 
 def failures(check, root):
     check.prepare(root, "disable")
@@ -16,6 +18,8 @@ def failures(check, root):
     names = result.parent / "tables/names.tsv"
     cache_path = next(p for p in check.read(mods / result)["files"] if p.startswith("../../cache/"))
     cache = (mods / result.parent / cache_path).resolve().relative_to(mods)
+    conversion = Path("cache") / check.read(mods / "current")["cache"]
+    stored = conversion / "Packs" / check.SONG / "pack.json"
     cases = [
         ("缺结果", result, None, "MOD 结果不完整，重新应用就好"),
         ("坏结果", result, b"{", "MOD 结果不完整，重新应用就好"),
@@ -30,6 +34,9 @@ def failures(check, root):
         ("格式", Path("library.json"), b'{"format":"pjdfa-library/9"}', "版本更新了，请重新导入 MOD。成绩不受影响"),
         ("坏登记", Path("ledger.json"), b"[", "ledger.json"),
         ("缺登记", Path("ledger.json"), None, "ledger.json"),
+        ("缺转换记录", stored, None, "MOD 结果不完整，重新应用就好"),
+        ("坏转换记录", stored, b"{", "MOD 结果不完整，重新应用就好"),
+        ("缺转换索引", conversion / "selection.json", None, "MOD 结果不完整，重新应用就好"),
     ]
     seed = root / "source"
     shutil.copytree(mods, seed)
@@ -60,7 +67,10 @@ def failures(check, root):
         check.compare(check.snapshot(mods), before, label)
         if name.name not in ("ledger.json", "library.json"):
             check.command(root, "apply")
-            assert check.command(root, "open")["state"] == "ready"
+            opened = check.command(root, "open")
+            assert opened["state"] == "ready"
+            assert check.read(mods / opened["result"])["packs"] == [check.SONG, light["id"]]
+            assert (mods / opened["result"]).parent.joinpath("tables/roster.tsv").stat().st_size
     print(f"逐件破坏 {len(cases)} 项通过", flush=True)
 
 
@@ -69,10 +79,22 @@ def references(check, mods):
     plans = check.read(mods / "mods.json")["plans"]
     ids = set(check.read(mods / "library.json")["packs"])
     assert all(set(row["order"]) == ids for row in plans)
+    current = check.read(mods / "current")
+    result = mods / current["result"]
+    selected = check.read(mods / "cache" / current["cache"] / "selection.json")
+    assert [row["id"] for row in selected["packs"]] == check.read(result)["packs"]
+    for pack, sha in selected["converted"].items():
+        converted = mods / "cache" / current["cache"] / "Packs" / pack / "pack.json"
+        if sha is not None:
+            assert check.digest(converted) == sha
+        else:
+            assert not converted.exists()
+    inputs = {row["input"] for row in selected["packs"]}
     for pack in ids:
         name = f"Packs/{pack}/pack.json"
         expected.add(name)
-        key = check.read(mods / name)["input"]
+        inputs.add(check.read(mods / name)["input"])
+    for key in inputs:
         index = f"files/{key}/index.json"
         expected.add(index)
         doc = check.read(mods / index)
@@ -85,10 +107,23 @@ def references(check, mods):
             assert check.digest(mods / path) == row["sha256"]
             assert (mods / path).stat().st_size == row["bytes"]
             expected.add(path)
-    current = check.read(mods / "current")
-    result = mods / current["result"]
     expected.add(current["result"])
-    for path, size in check.read(result)["files"].items():
+    doc = check.read(result)
+    # 独立读路径表，不能只拿被测清单当作引用期望。两个游戏路径可以共用同一实物。
+    sizes = {name: (result.parent / name).stat().st_size for name in doc["tables"]}
+    if doc["packs"]:
+        table = result.parent / "files.map"
+        sizes[table.name] = table.stat().st_size
+        previous = b""
+        for line in table.read_bytes().splitlines(keepends=True):
+            game, physical, number = line.removesuffix(b"\n").split(b"\t")
+            assert line.endswith(b"\n") and previous < game and game.startswith(b"/")
+            previous = game
+            path = physical.decode()
+            assert number.isdigit() and int(number) == (result.parent / path).stat().st_size
+            sizes[path] = int(number)
+    assert sizes == doc["files"]
+    for path, size in sizes.items():
         file = (result.parent / path).resolve()
         expected.add(file.relative_to(mods).as_posix())
         assert file.is_file() and file.stat().st_size == size, file
@@ -146,9 +181,13 @@ def clean(check, root):
     # 再造一个同名但无任何实物引用的目录，连内容与索引都有效，仍应清掉。
     shutil.copytree(patch, orphan / "data")
     (orphan / "index.json").write_bytes(canonical + b"\n")
+    extra = mods / "Packs/孤儿/pack.json"
+    extra.parent.mkdir()
+    shutil.copyfile(mods / "Packs" / first["id"] / "pack.json", extra)
     before = check.snapshot(mods)
     expected = references(check, mods)
     assert expected < before.keys()
+    assert (len(before), len(expected)) == cases.clean_counts(), (len(before), len(expected))
     for flags in (dict(mounted=["901"]), dict(busy=True)):
         assert check.command(root, "open", **flags)["state"] == "busy"
         check.compare(check.snapshot(mods), before, "使用时不清理")
@@ -159,6 +198,8 @@ def clean(check, root):
     after = check.snapshot(mods)
     check.compare(after, {p: before[p] for p in expected}, "按引用清理")
     assert expected == references(check, mods)
+    assert (len(before), len(after)) == cases.clean_counts(), (len(before), len(after))
+    assert not extra.parent.exists(), "无引用的包记录应连同目录清掉"
     assert not orphan.exists(), "清理错误地把 inputs.hashes 当成了引用"
     assert check.command(root, "open") == reply
     again = check.command(root, "import", source=str(patch), imported="原始摘要目录清理后")["packs"][0]
@@ -201,3 +242,184 @@ def reuse(check, root):
     assert all((mods / f).stat().st_ino == i for f, i in inodes.items() if mods / f not in broken)
     print(f"同包重导 {len(events)} 处中断，重开前可读，补缺修坏三件通过", flush=True)
     return len(events)
+
+
+def recovery(check, root):
+    check.prepare(root, "disable")
+    mods = root / "mods"
+    light = next(p for p in check.command(root, "list")["packs"] if p["name"] == "Light")
+    lamp = light["id"]
+    old = Path(check.command(root, "apply")["result"])
+    original = check.read(mods / old)
+    target = f"../../files/{light['input']}/data/rom/light_param/a.txt"
+    record = Path("Packs") / lamp / "pack.json"
+    source = (mods / old.parent / target).resolve()
+    sample = Path("Packs") / check.SONG / "pack.json"
+    first = check.read(mods / sample)["input"]
+    old_song = check.snapshot(mods / old.parent / "out")
+    old_tables = check.snapshot(mods / old.parent / "tables")
+    seed = root / "seed"
+    shutil.copytree(mods, seed)
+    bad_map = ("遗漏", "换目标", "错大小", "乱序", "多项", "截行")
+    bad_pack = ("缺记录", "坏记录", "停用健康包", "停用坏包", "换序", "删除未应用", "更新未应用", "新增未应用")
+    for label in bad_map + bad_pack:
+        shutil.rmtree(mods)
+        shutil.copytree(seed, mods)
+        result = mods / old
+        table = result.parent / "files.map"
+        rows = table.read_bytes()
+        assert target.encode() in rows
+        if label in bad_map:
+            check.command(root, "delete", id=lamp)
+            doc = check.read(result)
+            if label == "遗漏":
+                del doc["files"][target]
+            elif label == "多项":
+                doc["files"][target.replace("rom/light_param/a.txt", "config.toml")] = (root / "Light/config.toml").stat().st_size
+            elif label == "换目标":
+                table.write_bytes(rows.replace(target.encode(), target.replace("/a.txt", "/b.txt").encode()))
+            elif label == "错大小":
+                table.write_bytes(rows.replace(target.encode() + b"\t3\n", target.encode() + b"\t4\n"))
+            elif label == "乱序":
+                table.write_bytes(b"".join(reversed(rows.splitlines(keepends=True))))
+            elif label == "截行":
+                table.write_bytes(rows[:-1])
+                doc["files"][table.name] -= 1
+            if doc != original:
+                result.write_text(json.dumps(doc))
+            else:
+                assert table.read_bytes() != rows
+            before = check.snapshot(mods)
+            reply = check.command(root, "open")
+            assert reply["state"] == "base" and reply["result"] is None, (label, reply)
+            assert any("MOD 结果不完整，重新应用就好" in m for m in reply["messages"]), reply
+            check.compare(check.snapshot(mods), before, label)
+            assert source.exists()
+            check.command(root, "apply")
+            assert check.command(root, "open")["state"] == "ready"
+            assert not source.exists()
+            continue
+
+        if label == "停用健康包":
+            check.command(root, "disable", id=check.SONG)
+        if label == "停用坏包":
+            check.command(root, "disable", id=lamp)
+        if label == "换序":
+            check.command(root, "order", order=[lamp, check.SONG])
+        if label == "删除未应用":
+            check.command(root, "delete", id=check.SONG)
+        if label == "更新未应用":
+            changed = root / "changed"
+            shutil.copytree(root / "Sample", changed)
+            song = changed / "rom/mod_pv_db.txt"
+            song.write_text(song.read_text().replace("song_name=甲", "song_name=乙"))
+            newer = check.receive(root, changed)
+            assert newer["id"] == check.SONG and newer["input"] != first and newer["songs"][0]["title"] == "乙"
+        if label == "新增未应用":
+            check.command(root, "plan-copy", name="未应用")
+            check.receive(root, check.pack(root, "Extra", "b.txt", "乙"))
+        if label not in ("缺记录", "坏记录"):
+            assert check.command(root, "list")["pending"]
+            assert check.command(root, "open")["result"] == old.as_posix(), label
+            references(check, mods)
+            if label in ("删除未应用", "更新未应用"):
+                # 0910。前次应用的整组包都是重合所需的输入，直至玩家应用新选择。
+                for path in ("index.json", "data/config.toml", "data/rom/mod_pv_db.txt"):
+                    assert (mods / "files" / first / path).is_file()
+            source.write_bytes(b"")
+        elif label == "缺记录":
+            (mods / record).unlink()
+        else:
+            (mods / record).write_bytes(b"{")
+        (mods / "tmp/不能清理").write_bytes(b"orphan")
+        before = check.snapshot(mods)
+        reply = check.command(root, "open")
+        assert reply["state"] == "ready" and reply["unavailable"] == [lamp], (label, reply)
+        warning = "pack.json" if label in ("缺记录", "坏记录") else "a.txt"
+        assert any("《Light》的文件不完整，请重新导入" in m and warning in m for m in reply["messages"]), reply
+        active = mods / reply["result"]
+        assert check.read(active)["packs"] == [check.SONG], (label, reply)
+        check.compare(check.snapshot(active.parent / "out"), old_song, label)
+        check.compare(check.snapshot(active.parent / "tables"), old_tables, label)
+        assert all((active.parent / path).stat().st_size == size for path, size in check.read(active)["files"].items())
+        after = check.snapshot(mods)
+        for path in before:
+            if path != "current" and not path.startswith(("applied/", "cache/")):
+                assert after.get(path) == before[path], (label, path)
+        assert check.command(root, "open") == reply
+        check.compare(check.snapshot(mods), after, (label, "再次开库"))
+        listing = check.command(root, "list")
+        assert listing["pending"] == (label not in ("停用坏包", "缺记录", "坏记录")), label
+        assert lamp in [p["id"] for p in listing["packs"]]
+        if label in ("缺记录", "坏记录"):
+            assert "pack.json" in next(p for p in listing["packs"] if p["id"] == lamp)["reason"]
+        if label != "停用坏包":
+            check.command(root, "apply", failure=True)
+            check.compare(check.snapshot(mods), after, (label, "主动应用失败"))
+        fixed = check.receive(root, root / "Light")
+        assert fixed["result"] == "updated" and fixed["id"] == lamp and fixed["input"] == light["input"]
+        assert fixed["enabled"] == (label != "停用坏包")
+        assert check.digest(source) == check.digest(root / "Light/rom/light_param/a.txt")
+        assert check.read(mods / record)["id"] == lamp
+        for path in ("library.json", "ledger.json", "mods.json", sample.as_posix()):
+            assert check.snapshot(mods).get(path) == before.get(path), (label, path)
+        opened = check.command(root, "open")
+        assert opened["result"] == reply["result"] and not opened["unavailable"] and not opened["messages"]
+        assert check.command(root, "list")["pending"] == (label != "停用坏包"), label
+        check.command(root, "apply")
+        opened = check.command(root, "open")
+        rows = [p for p in check.command(root, "list")["packs"] if p["enabled"]]
+        assert check.read(mods / opened["result"])["packs"] == [p["id"] for p in rows]
+        assert not check.command(root, "list")["pending"]
+        references(check, mods)
+        if label in ("删除未应用", "更新未应用"):
+            assert not (mods / "files" / first).exists()
+    print(f"映射与清单 {len(bad_map)} 项、坏包隔离与重导 {len(bad_pack)} 项逐件通过", flush=True)
+
+
+def combined(check, root):
+    check.prepare(root, "base")
+    mods = root / "mods"
+    movie = root / "Sample/rom/movie/pv_101.usm"
+    movie.parent.mkdir()
+    shutil.copyfile(Path(check.FIXTURE) / "sample.usm", movie)
+    first = check.receive(root, root / "Sample")
+    lamp = check.receive(root, check.pack(root, "Light", "a.txt", "甲"))
+    patch = root / "patch"
+    patch.mkdir()
+    shutil.copyfile(root / "Sample/config.toml", patch / "config.toml")
+    (patch / "benign.txt").write_bytes(b"note")
+    newer = check.receive(root, patch)
+    assert newer["input"] != first["input"] and newer["updateRule"] == "U05"
+    applied = mods / check.command(root, "apply")["result"]
+    shared = mods / "files" / first["input"] / "data/rom/movie/pv_101.usm"
+    assert any((applied.parent / p).resolve() == shared for p in check.read(applied)["files"])
+    check.command(root, "disable", id=check.SONG)
+    assert check.command(root, "open")["result"] == applied.relative_to(mods).as_posix()
+    before = check.snapshot(mods)
+    cache = mods / "cache" / check.read(mods / "current")["cache"]
+    converted = cache / "Packs" / check.SONG / "pack.json"
+    saved = converted.read_bytes()
+    old_output = {part: check.snapshot(applied.parent / part) for part in ("tables", "out")}
+    (mods / "Packs" / lamp["id"] / "pack.json").unlink()
+    converted.unlink()
+    failed = check.snapshot(mods)
+    reply = check.command(root, "open")
+    assert reply["state"] == "base" and not reply["result"], reply
+    assert any("MOD 结果不完整" in m and "pack.json" in m for m in reply["messages"])
+    check.compare(check.snapshot(mods), failed, "转换记录丢失时不准悄悄丢掉健康歌曲")
+    converted.write_bytes(saved)
+    reply = check.command(root, "open")
+    assert reply["state"] == "ready" and reply["unavailable"] == [lamp["id"]]
+    active = mods / reply["result"]
+    assert check.read(active)["packs"] == [check.SONG]
+    assert any((active.parent / p).resolve() == shared for p in check.read(active)["files"])
+    assert check.digest(shared) == before[shared.relative_to(mods).as_posix()]
+    for folder, expected in old_output.items():
+        check.compare(check.snapshot(active.parent / folder), expected, folder)
+    check.receive(root, root / "Light")
+    reply = check.command(root, "open")
+    assert not reply["unavailable"] and not reply["messages"]
+    assert not applied.exists()
+    references(check, mods)
+    print("坏包记录与转换记录同时缺失时保留现场，修复后沿用 U05 共用影片", flush=True)

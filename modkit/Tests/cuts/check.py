@@ -12,12 +12,13 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import damage
+import recovery
 
 RUNNER, FIXTURE = sys.argv[1:3]
 OPERATIONS = ("import", "replace", "patch", "missing-chart", "group-enable", "group-whole",
               "delete", "disable", "enable", "order", "plan-copy", "plan-rename",
-              "plan-switch", "plan-delete", "apply", "base", "ledger")
-CATEGORIES = ("broken", "clean", "overlap", "reuse")
+              "plan-switch", "plan-delete", "apply", "apply-assigned", "base", "ledger") + recovery.CUTS
+CATEGORIES = ("broken", "clean", "overlap", "reuse", "recovery", "combined") + recovery.CASES
 SONG = "mods-sample-95a2f1ed"
 # identity.md 的谱 A。直接核对固定值，不能用一次正常执行的修订作为所有重开的期望。
 REVISION = "e9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818"
@@ -145,6 +146,9 @@ def prepare(root, op):
         return op, dict(source=str(root / "Sample"))
     if op in ENABLE_CASES:
         return "import", dict(source=str(group_source(root, op)), imported="次轮")
+    if op == "apply":
+        with (root / "Sample/config.toml").open("a") as config:
+            config.write("\nenabled = false\n")
     first = receive(root, root / "Sample")
     assert first["id"] == SONG
     if op == "ledger":
@@ -180,11 +184,17 @@ def prepare(root, op):
         return op, dict(id=SONG)
     if op == "order":
         return op, dict(order=[lamp["id"], SONG])
-    if op == "apply":
-        command(root, "disable", id=SONG)
+    if op in ("apply", "apply-assigned"):
+        if op == "apply-assigned":
+            command(root, "disable", id=SONG)
+        else:
+            assert not first["enabled"]
         command(root, "apply")
         command(root, "enable", id=SONG)
-        return op, {}
+        ledger = read(root / "mods/ledger.json")["songs"]
+        assert len(ledger) == int(op == "apply-assigned")
+        assert command(root, "list")["pending"]
+        return "apply", {}
     if op == "plan-copy":
         return op, dict(name="甲")
     command(root, "plan-copy", name="甲")
@@ -233,7 +243,7 @@ def snapshot_state(root):
             for p in folder.rglob("*") if p.is_file()}
 
 
-PARTS = {"apply": 12, "base": 2, "import": 2, "replace": 2, "patch": 2,
+PARTS = {"apply": 12, "apply-assigned": 12, "INTERRUPT-PACK": 12, "INTERRUPT-ADD": 12, "base": 2, "import": 2, "replace": 2, "patch": 2,
          "missing-chart": 3, "group-enable": 2, "group-whole": 4}
 
 
@@ -243,6 +253,12 @@ def trial(root, label):
     count = PARTS.get(op, 1)
     index = int(part or 1)
     assert 1 <= index <= count
+    if op in recovery.CUTS:
+        result = recovery.interrupted(sys.modules[__name__], root, op, index, count)
+        elapsed = time.monotonic() - start
+        assert elapsed <= 60, (op, elapsed)
+        print(f"{label} 核对 {len(result[3])} 处，{elapsed:.2f} 秒", flush=True)
+        return result
     operation, args = prepare(root, op)
     verify(root, op)
     seed = root / "seed"
@@ -255,6 +271,15 @@ def trial(root, label):
     verify(root, op)
     after = snapshot_state(root)
     assert before != after, op
+    if op in ("apply", "apply-assigned"):
+        rows = read(root / "mods/ledger.json")["songs"]
+        assert rows == [{"id": SONG + "-101", "pack": SONG, "original": 101, "slot": 983}]
+        assert (before["mods/ledger.json"] != after["mods/ledger.json"]) == (op == "apply")
+        switched, registered = [i for i, (call, path) in enumerate(events, 1) if call.startswith("rename")
+                                and path in ("/mods/current", "/mods/ledger.json")]
+        assert events[switched - 1][1] == "/mods/current" and registered > switched
+        if index == 1:
+            print(f"{op} 登记 {int(op == 'apply-assigned')} → 1，101→983，指针与登记改名 {switched}/{registered}", flush=True)
     if op in ENABLE_CASES:
         number = ENABLE_CASES[op]
         rows = read(root / "mods/ledger.json")["songs"]
@@ -285,6 +310,10 @@ def trial(root, label):
         reached = command(root, operation, cut=n, **args)
         assert len(reached) == n, (op, n)
         assert any(name.startswith("rename") and path == marker for name, path in reached) == (n >= boundary)
+        if op == "apply" and switched <= n < registered:
+            assert digest(root / "mods/current") == after["mods/current"]
+            assert not read(root / "mods/ledger.json")["songs"]
+            assert command(root, "list", failure=True)["code"] == "busy"
         if (root / "mods/publishing").exists():
             assert command(root, "list", failure=True)["code"] == "busy"
         verify(root, op)
@@ -337,8 +366,13 @@ def shard(label):
     with tempfile.TemporaryDirectory(prefix="pjdfa-cuts-", dir=disk) as tmp:
         if label in CATEGORIES:
             start = time.monotonic()
-            run = {"broken": damage.failures, "clean": damage.clean, "overlap": overlap, "reuse": damage.reuse}[label]
-            count = run(sys.modules[__name__], Path(tmp)) or 0
+            if label in recovery.CASES:
+                recovery.exercise(sys.modules[__name__], Path(tmp), label)
+                count = 0
+            else:
+                run = {"broken": damage.failures, "clean": damage.clean, "overlap": overlap, "reuse": damage.reuse,
+                       "recovery": damage.recovery, "combined": damage.combined}[label]
+                count = run(sys.modules[__name__], Path(tmp)) or 0
             assert time.monotonic() - start <= 60
             return label, count, 0, list(range(1, count + 1))
         if label.split(".")[0] not in OPERATIONS:

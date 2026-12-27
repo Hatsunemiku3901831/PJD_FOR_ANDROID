@@ -34,6 +34,18 @@ struct AndroidWorkFixtureTests {
                 let sample = try fixture.pack(name, charts: charts, first: number)
                 try FileManager.default.copyItem(at: sample, to: out.appendingPathComponent(name))
             }
+            // K13 恢复。甲乙的原号相同，谱不同。衣装样本复用设备库的 COS 1954 夹具。
+            let suit = try fixture.folder("suit")
+            try fixture.addCostumes([(31, 1954)], to: suit)
+            let costume = try fixture.pack("bound", charts: [2],
+                                           fields: ["performer.0.chara=MIK", "performer.0.pv_costume=1954"])
+            let others = try [suit, costume, fixture.pack("B", charts: [2]),
+                              fixture.pack("C", charts: [1], first: 102),
+                              fixture.pack("eden-A", charts: [1], first: 1369),
+                              fixture.pack("eden-B", charts: [2], first: 1369)]
+            for source in others {
+                try FileManager.default.copyItem(at: source, to: out.appendingPathComponent(source.lastPathComponent))
+            }
             #endif
         }
     }

@@ -120,7 +120,7 @@ modkit/Sources/PJDModKit/DeviceResources.swift	edit	K2、K5	区分已归属材�
 modkit/Sources/pjdmod/AndroidKit.swift	new	K2、K13	发布冲突与回调重入共用忙提示，命令行和 C 共用应答，写入失败报告空间，调试操作仅调试版可见	否
 modkit/Sources/pjdmod/CatalogCommands.swift	edit	K2	与设备入口共用 JSON 路径读取方法	否
 modkit/Tests/PJDModKitTests/AndroidKitTests.swift	new	K2、K5	核对真实解包空间、分块取消与原件清单对外应答	否
-modkit/Tests/PJDModKitTests/AndroidWorkFixtureTests.swift	new	K2、K13	从自制夹具准备可供工作进程重复导入的一首歌和底，导出清理用影片和启用后重导的自制样本	否
+modkit/Tests/PJDModKitTests/AndroidWorkFixtureTests.swift	new	K2、K13	从自制夹具准备可供工作进程重复导入的一首歌和底，导出清理用影片、衣装绑定、同号歌曲和启用后重导的自制样本	否
 modkit/include/pjd_kit.h	new	K2	用 C 声明内核的三个函数和回调的有效期	否
 modkit/include/pjd_kit.map	new	K2	限制动态库只导出三个 C 函数	否
 modkit/Sources/PJDModKit/AndroidLedger.swift	new	K4、K13	独立记录曲号、衣装号和物品号，旧两列与分号请求共用身份解析，编辑内读取本次暂存登记	否
@@ -185,6 +185,7 @@ modkit/Tests/PJDModKitTests/AndroidUpdateMatrixTests.swift	new	K12	逐步重开�
 modkit/Tests/PJDModKitTests/AndroidUpdateTests.swift	new	K12	实验目录、影片和更新，核查重导的谱面、登记、补号、末份拒收与重新接收、嵌套包、来源和损坏原件	否
 modkit/Sources/PJDModKit/AndroidDisk.swift	new	K13	发布前同步文件和目录，按一次改名生效的清单完成落位	否
 modkit/Sources/PJDModKit/AndroidOpen.swift	new	K13	空闲开库时清理无引用的内容，核对登记、文件和结果	否
-modkit/Tests/cuts/check.py	new	K13	逐点终止导入、缺谱更新与启用后重导等任务，核对库、登记、结果与重做摘要	否
-modkit/Tests/cuts/damage.py	new	K13	造损坏文件，核对旧件、共用影片和方案的引用，清理原始补丁摘要下的孤儿内容	否
+modkit/Tests/cuts/check.py	new	K13	逐点终止导入、缺谱更新与启用后重导等任务，核对库、登记、结果与重做摘要，覆盖恢复补号和登记已有或为空的应用	否
+modkit/Tests/cuts/damage.py	new	K13	造损坏文件，核对旧件、共用影片和方案的引用，清理原始补丁摘要下的孤儿内容，按上次应用保留整组输入	否
 modkit/Tests/cuts/observe.c	new	K13	只在 Linux 验收命令记录实际写入、删除、改名和同步	否
+modkit/Tests/cuts/recovery.py	new	K13	按恢复表核对覆盖、待应用变更、衣装、发号及结果与登记的中断恢复	否
