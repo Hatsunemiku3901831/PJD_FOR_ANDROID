@@ -111,7 +111,16 @@ UPDATE = {
         "AndroidUpdateTests/emptyAndMissing", "AndroidUpdateTests/textAndBackups",
     },
 }
+SONGS = {
+    "AndroidSongTests/" + name for name in (
+        "names", "field", "motions", "plugins", "lines", "required", "date", "format",
+        "separate", "bad", "absent", "audio", "common", "normal", "length", "edition",
+        "accepted", "broken", "header", "timing", "negative", "reverse", "visual",
+        "button", "five", "limit", "updatedTable",
+    )
+}
 EXTRA = {
+    *SONGS, "AndroidSongSamplesTests/inspectSources",
     *set.union(*UPDATE.values()),
     *set.union(*LIBRARY.values()), *IDENTITIES, "AndroidEdenTests/sourceIdentity",
     "DigestTests/nistSHA256", "DigestTests/fragmentedSHA256",
@@ -197,7 +206,8 @@ def build(cfg, android, release, product="pjdmod"):
     return out
 
 
-def swift(cfg, action, *args, android=False, capture=False, fixture=None, eden=None, ids=False, library=False, cuts=False):
+def swift(cfg, action, *args, android=False, capture=False, fixture=None, eden=None, ids=False, library=False,
+          cuts=False, songs=False):
     # 每份副本独占一套 Linux 文件系统中的构建缓存。路径作为独立参数传入。
     workspace = hashlib.sha256(str(cfg.root).encode()).hexdigest()[:16]
     ndk = cfg.tools["ndkSwift"]
@@ -232,6 +242,8 @@ def swift(cfg, action, *args, android=False, capture=False, fixture=None, eden=N
         name += "-library"
     if cuts:
         name += "-cuts"
+    if songs:
+        name += "-songs"
     if "PJDKit" in args:
         name += "-kit" + ("-release" if android and "release" in args else "")
     sdk = ("--swift-sdk", ANDROID, "-Xlinker", "-z", "-Xlinker", "common-page-size=16384") if android else ()

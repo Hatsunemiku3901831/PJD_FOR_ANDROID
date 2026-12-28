@@ -23,7 +23,7 @@ func assignedFiles(_ input: AndroidInput, songs: [JSON], facts: @autoclosure () 
         guard let row = rows[track.pid] else { continue }
         paths.insert("mod_pv_field.txt")
         paths.insert(String(format: "2d/spr_sel_pv%03d.farc", track.pv))
-        for (name, _) in try row["charts"].pairs { paths.insert(name.dropFirst(4).lowercased()) }
+        for (_, chart) in try row["charts"].pairs { paths.insert(try chart["path"].text) }
         for (key, name) in track.song where key == "song_file_name" ||
             (key.hasPrefix("another_song.") && key.hasSuffix(".song_file_name")) {
             paths.insert(name.dropFirst(4).lowercased())

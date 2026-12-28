@@ -6,7 +6,7 @@ let sourceMovie = "source-movie"
 let gameplay: Set<Int> = [0, 1, 6, 24, 25, 26, 28, 32, 58, 65, 73, 83]
 let relaxedNotices: Set<String> = Set([26, 28, 73, 83].map { "opcode \($0) outside supported movie subset" } + [
     "TARGET without initial flying time or after PV_END", "non-default PV_BRANCH_MODE", geometryNotice,
-    "TARGET_FLYING_TIME outside observed range",
+    "TARGET_FLYING_TIME outside observed range", "unobserved LYRIC index or color",
 ])
 
 /// movie: the movie plays. Same bytes as strip in ref/intake.py.

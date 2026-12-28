@@ -1,30 +1,5 @@
 import Foundation
 
-private let buttons = Set(try! tables["dsc"]["_BUTTONS"].items.map { try $0.integer })
-
-func packNotes(_ folder: URL, _ config: JSON) throws -> [String] {
-    var seen = Set<String>()
-    var notes = try dllNames(folder, config)
-        .map { ($0.replacing("\\", with: "/") as NSString).lastPathComponent }
-        .sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
-        .filter { seen.insert($0.lowercased()).inserted }
-        .map { name in
-            switch name.lowercased() {
-            case "editeffect.dll", "editmot.dll", "opdplus.dll", "opdplaygen.dll",
-                 "expatch.dll", "leaderboardblocker.dll", "pv701.dll":
-                "PC 插件 \(name) 用不上，已忽略"
-            case "xsongpack.dll": "PC 插件 XSongPack.dll 不会运行，会少粒子、反射和字幕"
-            default: "PC 插件 \(name) 不会运行，靠它的效果会没有"
-            }
-        }
-    for key in ["dependencies", "depends", "dependency"] {
-        for value in try config.get(key)?.items ?? [] where (try? dependency(value, enabled: enabledMods)) == nil {
-            notes.append("作者写明要先装《\(value.pythonString)》")
-        }
-    }
-    return notes
-}
-
 struct DeviceSong {
     let item: DMLSong
     let dropped: SongFields
@@ -35,8 +10,11 @@ struct DeviceSong {
 
     init(_ item: DMLSong, files: DevicePackFiles, movie: Bool, out: URL) throws {
         let name = try pvName(item.pv)
+        var original = item.song
+        let picked = try PickedCharts(&original, pv: item.pv, files: files, movie: movie, out: out)
+        try require(!picked.charts.isEmpty, "没有可用谱面")
         var kept = SongFields(), dropped = SongFields()
-        for (key, var value) in item.song where !key.hasPrefix("difficulty.encore.") && !key.hasPrefix("movie_") {
+        for (key, var value) in original where !key.hasPrefix("difficulty.encore.") && !key.hasPrefix("movie_") {
             if key.hasPrefix("lyric") {
                 while value.last == " " || value.last == "\t" { value.removeLast() }
             }
@@ -44,7 +22,6 @@ struct DeviceSong {
             let accepted = key != "pre_play_script" && !key.hasPrefix("field.") && (try? resource(key, value, name, name, "") ?? "") != nil
             if accepted { kept[key] = value } else { dropped[key] = value }
         }
-        let picked = try PickedCharts(&kept, files: files, movie: movie, out: out)
         kept["movie_file_name"] = "rom/movie/\(name).mp4"
         kept["movie_surface"] = "FRONT"
         kept["movie_pv_type"] = "ONLY"
@@ -60,67 +37,8 @@ struct DeviceSong {
         movieOnly = item.song["movie_pv_type"] == "ONLY"
         charts = picked.charts
         sources = picked.sources
-        notes = picked.notes
+        notes = songNotes(picked.notes)
     }
-}
-
-struct PickedCharts {
-    var records = [(String, JSON)]()
-    var charts = [(source: String, name: String)](), sources = [String: String](), notes = [String]()
-
-    init(_ kept: inout SongFields, files: DevicePackFiles, movie: Bool, out: URL?) throws {
-        for level in ["easy", "normal", "hard", "extreme"] {
-            let stem = "difficulty.\(level)."
-            var rows = [SongFields](), editions = Set<String>()
-            let length = kept.removeValue(forKey: stem + "length") ?? "0"
-            guard let n = Int(length.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-                throw ModKitError("invalid \(stem)length")
-            }
-            // An author-supplied negative length must produce an empty sequence.
-            for i in stride(from: 0, to: n, by: 1) {
-                var row = kept.take("\(stem)\(i).")
-                guard let path = row["script_file_name"], case let source = path.dropFirst(4).lowercased(),
-                      files.files[source] != nil else { continue }
-                let chart = try files.read(source)
-                if let reason = try refusal(chart, &row, editions) {
-                    if !notes.contains("\(level)：\(reason)") { notes.append("\(level)：\(reason)") }
-                    continue
-                }
-                editions.insert(row["edition"]!)
-                row["script_format"] = String(format: "0x%08x", try chart.word(0))
-                if let out {
-                    let background = try backgroundChart(chart, movie: movie)
-                    try background.writeFile(out.appendingPathComponent(path))
-                    if background != chart { sources[path] = sha256(chart) }
-                } else {
-                    records.append((path, ["difficulty": .string(level), "edition": .int(Int(row["edition"]!.trimmingCharacters(in: .whitespacesAndNewlines))!),
-                                           "revision": .string(sourceRevision(chart))]))
-                }
-                charts.append((source, path))
-                rows.append(row)
-            }
-            for (i, row) in rows.enumerated() {
-                for (key, value) in row { kept["\(stem)\(i).\(key)"] = value }
-            }
-            kept[stem + "length"] = String(rows.count)
-        }
-        if charts.isEmpty { throw ModKitError(notes.isEmpty ? "没有谱面文件" : notes.joined(separator: "；")) }
-    }
-}
-
-private func refusal(_ chart: Data, _ row: inout SongFields, _ editions: Set<String>) throws -> String? {
-    let types = Set(try chartCommands(chart).filter { $0.op == 6 }.map { try $0.words.word(4) })
-    if types.isEmpty { return "谱面里没有音符" }
-    if !types.isSubset(of: buttons) { return "用了 New Classics 的新音符" }
-    guard var edition = row["edition"] else { throw ModKitError("missing edition") }
-    if editions.contains(edition), row["attribute.extra"] == "1" {
-        edition = "1"
-        row["edition"] = edition
-    }
-    guard let number = Int(edition.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-        throw ModKitError("invalid edition")
-    }
-    return editions.contains(edition) || number > 1 ? "版次 \(edition) 用不上" : nil
 }
 
 // 谱面和封面在暂存区改写。音频直接交给歌曲转换器，不在暂存区复制。
@@ -179,14 +97,4 @@ func movieNotes(_ charts: JSON, _ info: JSON) throws -> [String] {
     if short > 0.5 { notes.append(String(format: "影片比歌短 %.1f 秒，放完以后背景是黑的", short)) }
     if abs(shape - 16 / 9) > 0.02 { notes.append("影片不是 16:9，会被拉宽") }
     return notes
-}
-
-private extension SongFields {
-    mutating func take(_ prefix: String) -> SongFields {
-        var rows = SongFields()
-        for key in keys where key.hasPrefix(prefix) {
-            rows[String(key.dropFirst(prefix.count))] = removeValue(forKey: key)
-        }
-        return rows
-    }
 }

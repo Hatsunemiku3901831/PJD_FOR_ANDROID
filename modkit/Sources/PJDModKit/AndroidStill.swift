@@ -61,7 +61,9 @@ struct StillBackground {
         for (index, entry) in try job.charts.pairs.enumerated() {
             let chart = try Data(contentsOf: files[entry.0]!)
             let path = folder.appendingPathComponent("still_\(index).dsc")
-            try backgroundChart(chart, movie: false, still: true).write(to: path)
+            // T05。旧版 Doatz 原谱直接进入静图转换，双结束例外仍按原始摘要认。
+            let view = try chartView(chart, digest: entry.1["revision"].text)
+            try backgroundChart(view, movie: false, still: true).write(to: path)
             files[entry.0] = path
         }
         self.files = files

@@ -397,6 +397,8 @@ struct AndroidIdentityTests {
             try cover.writeFile(folder.appendingPathComponent("rom/2d/spr_sel_pv\(code).farc"))
             let audio = "rom/sound/song/\(pv).ogg"
             try sine.writeFile(folder.appendingPathComponent(audio))
+            // S03。独立生成的大包同样提供五个必需键。
+            db += "\(pv).song_name_reading=A\n\(pv).bpm=120\n\(pv).date=1\n"
             db += "\(pv).song_name=甲\n\(pv).song_file_name=\(audio)\n\(pv).movie_file_name=rom/movie/\(pv).usm\n"
             for (level, edition, variant) in charts {
                 let chart = Data.words([0x14050921,1,0,25,67,1,68,1,58,1200,6,1,variant,86000,0,220000,500,0,1,100000,32,0])

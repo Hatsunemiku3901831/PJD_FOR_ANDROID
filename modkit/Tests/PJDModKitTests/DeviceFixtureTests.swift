@@ -56,6 +56,11 @@ final class DeviceFixture {
             pv_\(id).song_name=甲
 
             """
+            // S03。所有完整的自制歌都明确声明五个必需键。
+            for value in ["song_name_reading=A", "bpm=120", "date=20261201"] {
+                let prefix = value.prefix { $0 != "=" } + "="
+                if !fields.contains(where: { $0.hasPrefix(prefix) }) { db += "pv_\(id).\(value)\n" }
+            }
             for field in fields { db += "pv_\(id).\(field)\n" }
             let chart = Data.words([0x14050921,1,0,25,67,1,68,1,58,1200,6,1,120000+variant,86000,0,220000,500,0,1,100000,32,0])
             try chart.writeFile(rom.appendingPathComponent("script/pv_\(id)_easy.dsc"))

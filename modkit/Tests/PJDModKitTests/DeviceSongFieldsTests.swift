@@ -40,9 +40,11 @@ struct DeviceSongFieldsTests {
                                          to: scripts.appendingPathComponent("pv_101_easy_ex.dsc"))
         try unknown.write(to: scripts.appendingPathComponent("pv_101_easy.dsc"))
         let (song, fields) = try imported(folder)
-        #expect(try song["pv"]["charts"].strings == ["easy：用了 New Classics 的新音符"])
+        // T11。未知按键只丢原槽，不能把整包认成 New Classics。
+        #expect(try song["pv"]["charts"].strings == ["简单第 1 槽：rom/script/pv_101_easy.dsc +0x18：有不支持的音符，没收下这张谱"])
         #expect(fields["difficulty.easy.length"] == "1")
-        #expect(fields["difficulty.easy.0.script_file_name"] == "rom/script/pv_101_easy_ex.dsc")
+        // T01、T03。压紧后的第一槽用规范名称，版次仍为 1。
+        #expect(fields["difficulty.easy.0.script_file_name"] == "rom/script/pv_101_easy.dsc")
         #expect(fields["difficulty.easy.0.edition"] == "1")
         #expect(fields["difficulty.easy.1.script_file_name"] == nil)
     }
@@ -53,7 +55,8 @@ struct DeviceSongFieldsTests {
         try chart.write(to: folder.appendingPathComponent("rom/script/pv_101_easy.dsc"))
         let song = try receive(folder)
         #expect(try song["status"].text == "rejected")
-        #expect(try song["reason"].text == "easy：谱面里没有音符")
+        // S08、I13。说明整首拒绝的原因和具体档位。
+        #expect(try song["reason"].text == "没有可用谱面，简单第 1 槽：谱面里没有音符")
     }
 
     @Test func trimsLyricEnding() throws {

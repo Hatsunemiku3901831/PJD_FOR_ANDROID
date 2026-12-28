@@ -130,7 +130,7 @@ struct AndroidUpdate {
         }
         for table in active where table.key == "mod_pv_db.txt" {
             let data = try Data(contentsOf: table.file.url)
-            let rows = try parsePV(data, table.file.path, invalidID: { _ in }).rows
+            let rows = try parsePV(data, table.file.path, invalidID: { _ in }, report: { _ in }).rows
             for row in rows where row.key.hasSuffix("_file_name") {
                 let names = row.key == "movie_file_name" ? declaredMovies(row.value)
                     : [String(row.value.replacing("\\", with: "/").lowercased().trimmingPrefix("rom/"))]

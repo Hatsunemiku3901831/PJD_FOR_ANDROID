@@ -6,7 +6,6 @@ struct AndroidIntake {
     var hashes = [String: [String]]()
     var packs: [JSON], ledger: AndroidLedger
     var notes = [String](), reports = [JSON]()
-    var facts: DeviceFacts?
     var storage: AndroidStorage
     private var changes = [String: (sources: Set<String>, index: Int)]()
 
@@ -21,9 +20,7 @@ struct AndroidIntake {
                          supplied: JSON?, imported: String, folder: String, origin: JSON, step: DeviceStep) throws {
         let songs = try input.songRows { try step("转制", $0, input.tracks.count, 0) }
         let files = input.files
-        let depot = try facts ?? DeviceFacts(library.base.files)
-        facts = depot
-        let parts = try library.inspectParts(input, songs: songs, facts: depot, step: step)
+        let parts = try library.inspectParts(input, songs: songs, facts: library.catalog.facts(), step: step)
         if parts.get("reason") != nil && item.nested {
             notes.append("找到了里面的包，已跳过外层空目录 \(folder)")
             return
@@ -31,15 +28,10 @@ struct AndroidIntake {
         let old = choice.old, original = choice.original
         let omitted = item.original.omitted
         let enabled = try old.map { try packs[$0]["enabled"].boolean } ?? input.roots.enabled
-        var messages = try packNotes(input.folder, input.config) + input.roots.notes + files.notes + parts["notes"].strings
+        var messages = try packNotes(input, omitted: omitted, view: choice.view)
+        messages += try input.roots.notes + files.notes + input.notes + parts["notes"].strings
         if input.unnamed { messages.append("这个包没有写名字，换了文件名再导入会当成另一个包") }
         if !enabled && old == nil { messages.append("已导入，暂未启用") }
-        for path in omitted where path.lowercased().hasSuffix(".dll") {
-            let name = (path as NSString).lastPathComponent
-            if !messages.contains(where: { $0.contains(name) }) {
-                messages.append("PC 插件 \(name) 不会运行，靠它的效果会没有")
-            }
-        }
         if replay == nil, let old {
             messages += try choice.messages(packs[old], title: files.title, enabled: enabled, songs: songs)
         }

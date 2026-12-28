@@ -49,7 +49,8 @@ struct DeviceLibraryTests {
         #expect(try report["rejected"].matches(.null))
         let pack = try #require(report["packs"].items.first)
         #expect(try pack["result"].text == "imported")
-        #expect(try pack["notes"].strings == ["PC 插件 addon.dll 不会运行，靠它的效果会没有"])
+        // D17。用实际文件名提示，不执行插件。
+        #expect(try pack["notes"].strings == ["PC 插件 addon.dll 不会运行，依赖它的效果会缺失"])
     }
 
     @Test func mixedArchive() throws {

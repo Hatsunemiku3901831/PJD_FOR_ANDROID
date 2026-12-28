@@ -46,7 +46,7 @@ extension DeviceLibrary {
             guard try row["status"].text == "ok", let background = row.get("pv") else { return nil }
             let id = try row["id"].text
             if !preview.pending, let item = selected?.get(id) { return (id, item) }
-            return try (id, ["shown": background["base"], "notes": .strings(background["charts"].strings + background["movie"].strings)])
+            return try (id, songBackground(background))
         })
         let error = root.appendingPathComponent("boot-error.txt")
         return try ["packs": .array(packs), "plans": preview.plans.plans, "current": .string(preview.plans.current),
@@ -60,10 +60,7 @@ extension DeviceLibrary {
         try .object(enabledSongs(packs).compactMap { song in
             guard try song["status"].text == "ok", let pv = song.get("pv") else { return nil }
             let id = try song["id"].text
-            let state = plan.states[id], shown = state?.shown == true
-            var notes = try (state?.notes ?? []) + pv["charts"].strings
-            if !shown { notes += try pv["movie"].strings }
-            return try (id, ["shown": shown ? .string("3d") : pv["base"], "notes": .strings(notes)])
+            return try (id, songBackground(pv, scene: plan.states[id]))
         })
     }
 
@@ -141,7 +138,6 @@ extension DeviceLibrary {
 
     func orderedPackages(_ state: AndroidPlans? = nil) throws -> [JSON] {
         let state = try state ?? plans()
-        var facts: DeviceFacts?
         let installed = exists(root.appendingPathComponent("library.json"))
         return try state.order.map { id in
             let path = root.appendingPathComponent("Packs/\(id)/pack.json")
@@ -149,9 +145,7 @@ extension DeviceLibrary {
             if !state.disabled.contains(id), let key = pack.get("base"), try key.text != catalog.manifest {
                 // 补删 DLC 后重新查询有效资源。旧包清单和原件保持不动。
                 let input = try AndroidPack(pack, library: self).input
-                let data = try facts ?? DeviceFacts(base.files)
-                facts = data
-                pack = try refreshParts(pack, input: input, facts: data)
+                pack = try refreshParts(pack, input: input, facts: catalog.facts())
             }
             return try pack.merging(["enabled": .bool(!state.disabled.contains(id))])
         }

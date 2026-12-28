@@ -10,6 +10,7 @@ struct DevicePackFiles {
     private(set) var notes = [String]()
     var movieRecords = [String: JSON]()
     var originals: URL?
+    var official = [String: String]()
 
     var costumes: Bool {
         files["mod_gm_module_tbl.farc"] != nil || files["mod_gm_customize_item_tbl.farc"] != nil

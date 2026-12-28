@@ -27,10 +27,6 @@ package func audioDuration(_ data: Data) throws -> MediaDuration {
     try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
         let bytes = raw.bindMemory(to: UInt8.self)
         let (frames, rate) = try vorbisPages(bytes)
-        var error: Int32 = 0
-        let decoded = pjd_vorbis_samples(bytes.baseAddress, Int32(bytes.count), &error)
-        guard error == 0 else { throw ModKitError("Vorbis decode error \(error)") }
-        guard decoded == frames else { throw ModKitError("Vorbis sample count \(decoded) differs from \(frames)") }
         return MediaDuration(frames, rate)
     }
 }

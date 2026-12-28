@@ -8,7 +8,7 @@ extension DeviceLibrary {
         guard !packs.isEmpty else { return }
         let work = try temporary()
         defer { try? FileManager.default.removeItem(at: work) }
-        let facts = try DeviceFacts(base.files)
+        let facts = try catalog.facts()
         var batch = AndroidBatch(work: work), written = 0
         var entries = [DevicePackage]()
         for source in packs {
@@ -204,13 +204,7 @@ private struct DevicePackage {
     }
 
     func sceneSongs() throws -> [SceneSong] {
-        let files = input.files
-        var fields = [Int: SongFields]()
-        for table in try files.sceneTables("mod_pv_field.txt", sceneFields) {
-            for (pv, row) in table {
-                fields[pv, default: [:]].merge(row) { first, _ in first }
-            }
-        }
+        let fields = input.sceneFields
         var songs = [SceneSong]()
         for entry in rows where try entry["status"].text == "ok" {
             let id = try entry["id"].text
@@ -224,20 +218,6 @@ private struct DevicePackage {
         }
         return songs
     }
-
-    private func sceneFields(_ bytes: Data) throws -> [Int: SongFields] {
-        guard let text = String(data: bytes.withoutBOM, encoding: .utf8) else {
-            throw ModKitError("invalid UTF-8 properties")
-        }
-        var fields = [Int: SongFields]()
-        for line in text.split(whereSeparator: \.isNewline) {
-            if let m = line.wholeMatch(of: #/pv_(\d+)\.([^=]+)=(.*)/#), let id = Int(m.1) {
-                fields[id, default: [:]][String(m.2)] = String(m.3)
-            }
-        }
-        return fields
-    }
-
 }
 
 private struct DeviceTrack {
@@ -257,12 +237,12 @@ private struct DeviceTrack {
             let movies = work.appendingPathComponent("movies")
             let out = work.appendingPathComponent("ready/songs/" + id)
             var (movie, notes) = try deviceBackground(item, files: files, out: movies.appendingPathComponent(id))
-            // These two are converted as they always were, so that their scores carry over.
+            // 两份核过的旧歌表仍要先修非谱面字段（例如 3360 的另唱大小写）。按同一规则复查谱面。
             let song = [dingzhen, doatz].contains(item.sourceHash) ? nil
                 : try DeviceSong(item, files: files, movie: movie != nil,
                                  out: work.appendingPathComponent("converted/\(id)/pack"))
             let job = try SongConversion(song?.item ?? item, slot: slot, root: work, bindings: refs.costumes,
-                                         relaxed: song?.sources, originals: files.originals)
+                                         relaxed: song?.sources ?? [:], originals: files.originals)
             if let movie {
                 charts = job.charts
                 let duration = try audioDuration(Data(contentsOf: job.audio, options: .alwaysMapped)).description
@@ -273,11 +253,12 @@ private struct DeviceTrack {
                 choice = try job.convert(media: media, movies: movies, out: out)
                 charts = try JSON.read(out.appendingPathComponent("songs.json").path).items[0]["charts"]
             }
-            background = [("pv", ["base": .string(movie == nil ? "cover" : "movie"),
-                                  "charts": .strings(song?.notes ?? []), "movie": .strings(notes)])]
+            let pv = try row["pv"].merging(["base": .string(movie == nil ? "cover" : "movie"), "movie": .strings(notes)])
+            background = [("pv", pv)]
             scene = song.map { ($0, movie != nil) }
         }
         let identity = try SongIdentity(["slot": slot, "key": .string("\(id)/pv-\(original)"), "charts": charts])
+        try require(identity.revision == row["revision"].text, "应用时谱面修订与导入记录不同")
         let entry = try row.merging(["status": .string("ok"), "lock": choice["lock"],
                                      "revision": .string(identity.revision), "charts": charts, "bindings": refs])
         return try (entry.merging(.object(background)), scene)

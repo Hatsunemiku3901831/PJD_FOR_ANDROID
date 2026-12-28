@@ -374,31 +374,15 @@ DML 新版提案里的 include 条件表、单独的翻唱表还没发布，不�
 | --- | --- | --- | --- |
 | P08、A06 | 包里有歌，就不转同名资源。转了公共场景，就跳过衣装和资源 | `DeviceImport` | K10 |
 | P09、F04 | 衣装表或文字表坏一处，整包拒收，歌也没了 | `DeviceCostumes` | K10 |
-| P09、S01 | `mod_pv_field.txt` 有一个字节不是 UTF-8，整包拒收 | `DeviceImport` | K6 |
 | P13 | 不读没有前缀的 `pv_field.txt`，也不提示。F 2nd 因此缺舞台 | `DeviceImport` | K9 |
-| P15 | 不提示包里有 New Classics 文件，只在单张谱上提示 | `DeviceSongFields` | K6 |
 | P28 | 不处理 `mod_sp_skp_db.txt` | `DeviceCostumes` | K10 |
 | P30、F01 | 文字表只读找到的第一份，会先读语言目录里的。只有衣装包才读，没有衣装的文字包被当成空包 | `DeviceCostumes`、`DevicePackFiles` | K10 |
 | R05 | 两个根里的封面内容不同，就报冲突，拒收 | `DML` | K7 |
-| S01、S02 | 一行格式不对、同一个键写了两个值，整包拒收 | `Catalog` | K6 |
-| S03 | 只要求 `song_name` 和 `song_file_name`，另外三个键不查 | `Catalog` | K6 |
-| S04 | 日期不是整数时照收，等到写 3D 才报错，**整次应用都失败** | `DeviceSceneLayer` | K6 |
-| S05 | 不看声明的谱面版本，直接按文件头改写 | `DeviceSongFields` | K6 |
-| S07 | 少了或名字不合规矩的谱悄悄丢掉，不写原因 | `DeviceSongFields` | K6 |
-| S09–S12 | 没有翻唱这回事，一律报“没有谱面文件” | `DeviceSongFields` | K14 |
-| S15 | 只在自己的包里找。音轨归 K14，封面归 K7，影片归 K8 | `DeviceSongFields`、`DeviceCovers` | K14、K7、K8 |
-| S16 | 把整首解码一遍，比对采样数，比规则严 | `Audio` | K6 |
+| S09–S12 | 无自带谱已单列，尚未绑定原歌 | `DeviceSongFields` | K14 |
+| S15 | 只查本包和官方主音轨清单。跨包音轨与官方路径写入归 K14，封面归 K7，影片归 K8 | `DeviceSongFields`、`DeviceCovers` | K14、K7、K8 |
 | S17 | 缺一条另唱，或另唱写着别的曲号、有大写字母、两条共用一个文件，整首拒收 | `Catalog` | K14 |
-| T01、T03 | 谱面名必须是 `rom/script/pv_<自己的号>_<难度>[_x].dsc`，否则那一档被丢掉。两档共用一张谱，整首拒收 | `Catalog` | K6 |
-| T01、T02 | `length` 不是整数、版次缺失或无效，整首拒收 | `DeviceSongFields` | K6 |
-| T04–T07 | 一张谱读不完整、起止不对、时间为负或倒退，整首拒收 | `DSC` | K6 |
-| T08、T09 | 时间一倒退就拒收，只对 Eden 预设里核过的谱放行 | `DSC` | K6 |
-| T10 | 不收 `0x12020220` | `DSC` | K6 |
-| T11 | 歌词颜色的透明度不是 ff，或歌词号小于 −1，整首拒收 | `DSC` | K6 |
 | L02、L08、L09 | 超过 255 字节，或歌词号到 150，整首拒收。不合并重复句子 | `PackChecks`、`Catalog` | K14 |
 | L06、L07、E02 | 缺一句就整首拒收 | `PackChecks` | K14 |
-| D01 | `dll=[""]` 会多出一条没有名字的提示 | `DML`、`DeviceSongFields` | K6 |
-| D03–D16 | 只认 8 个插件，其余都用同一句话 | `DeviceSongFields` | K6 |
 | B01、B02 | 只看歌表里的字段，不看谱里有没有 3D 指令。6111 这类会误当成 3D | `DeviceScenes` | K9 |
 | B05 | 220 MB、37 个舞台、256 个特效写死在代码里 | `DeviceScenes` | K9 |
 | B10 | 三种坏 MP4 没有拦。大于 512 MiB 的影片整首拒收。尺寸上限是苹果设备的，不问手机。奇数宽的 VP9 可能错色 | `DeviceMovie`、`DeviceImport` | K8 |
@@ -411,7 +395,6 @@ DML 新版提案里的 include 条件表、单独的翻唱表还没发布，不�
 | G03 | 只在没有歌的包之间排次序 | `DeviceSceneLayer`、`DeviceLibrary` | K9 |
 | G04 | 两个歌曲包有同名素材时，后一个用了前一个的，或报撞名退回影片 | `DeviceSceneLayer` | K9 |
 | G05 | 动作头比登记的少，整个公共包或整首歌的 3D 都放弃 | `DeviceSceneTables` | K9 |
-| P09、G01 | 动作包里带一行官方歌，就按歌曲包处理，然后拒收 | `DeviceImport` | K6 |
 | A02、A03 | 模型名和日版或别的包相同就拒收，不改名重发 | `DeviceCostumes` | K10 |
 | A04 | 【实，仅电脑】已能按总次序重算推荐衣装，未找到时回退默认衣装。角色部件与真包搭配另验 | `DeviceImport`、`DeviceLibrary` | K10 |
 | A07、A08 | 两种情况同一句话，补装 DLC 以后也不会重试 | `DeviceResources` | K10 |

@@ -20,8 +20,7 @@ let chartCommands: [String: Operation] = [
         let declared: Int?
         if case .null = try request["declared_format"] { declared = nil }
         else { declared = try request["declared_format"].integer }
-        let times = Set(try request["reviewed_time"].items.map { try $0.text })
         return try inspectDSC(request.bytes("data"), declared, source: request["source"].text,
-                              movieOnly: request["movie_only"].boolean, reviewedTime: times).response()
+                              movieOnly: request["movie_only"].boolean).response()
     },
 ]

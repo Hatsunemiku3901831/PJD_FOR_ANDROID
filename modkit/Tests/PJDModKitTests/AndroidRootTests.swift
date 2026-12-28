@@ -120,7 +120,8 @@ struct AndroidRootTests {
             #expect(try rows.map { try $0["title"].text } == ["乙", "甲", "甲"])
             #expect(try rows[0].get("revision")?.text == hard)
             #expect(try rows[1]["revision"].text == easy)
-            #expect(try rows[2]["reason"].text == "easy：谱面里没有音符")
+            // S08、I13。各根均无可用谱面。
+            #expect(try rows[2]["reason"].text == "没有可用谱面，简单第 1 槽：谱面里没有音符")
         }
         try f.library.apply(mounted: [])
         let db = try appliedFile(f.mods, databasePath)

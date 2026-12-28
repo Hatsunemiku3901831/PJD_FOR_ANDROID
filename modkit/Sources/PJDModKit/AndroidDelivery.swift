@@ -68,7 +68,8 @@ extension DeviceLibrary {
                 // 上次收下的那份之后，各份首次面对的就是库里现有内容，照普通导入重新判定。
                 let replay = repeats[item.id].flatMap { item.number <= $0 ? $0 : nil }
                 let choice = try batch.prepare(item, replay: replay)
-                let input = try AndroidInput(choice.view, name: title, originals: choice.view.folder)
+                let input = try AndroidInput(choice.view, name: title, originals: choice.view.folder,
+                                             official: catalog.facts().paths)
                 if replay == nil { try choice.original.files.save(item.payload.appendingPathComponent("index.json").path) }
                 try batch.accept(input, choice: choice, item: item, replay: replay, supplied: supplied,
                                  imported: imported, folder: relative, origin: origin) {

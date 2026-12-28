@@ -15,11 +15,11 @@ private func rewind(_ extra: [Int32] = []) -> Data {
           [1, 85000, 58, 1200, 6, 1, 180000, 140000, 1000, 220000, 500, 1, 1, 330000, 32, 0])
 }
 
-private func rejectsRewind(_ data: Data, pins: Set<String>) throws {
+private func rejectsRewind(_ data: Data) throws {
     do {
-        _ = try inspectDSC(data, reviewedTime: pins)
+        _ = try inspectDSC(data)
         Issue.record("accepted decreasing TIME")
-    } catch let error as ModKitError { #expect(error.message.contains("decreasing TIME")) }
+    } catch let error as ModKitError { #expect(error.message.contains("音符或歌词时间倒退")) }
 }
 
 struct DSCTests {
@@ -66,17 +66,17 @@ struct DSCTests {
 
     @Test func emptyTimeRequiresExactBytes() throws {
         let data = rewind()
-        try rejectsRewind(data, pins: timePins)
-        let pins: Set<String> = [sha256(data)]
-        try rejectsRewind(data, pins: [])
-        let info = try inspectDSC(data, movieOnly: true, reviewedTime: pins)
+        // T08、T09。空回退不再检查原包摘要，画面事件只能在非关键段内保留。
+        let info = try inspectDSC(data, movieOnly: true)
+        #expect(info.notices == ["空段时间回退，保留原谱"])
+        #expect(try inspectDSC(rewind([14, 1])).notices == ["只有画面时间回退，保留原谱"])
         #expect(info.movies == [45000])
         #expect(info.targets == 1)
-        try rejectsRewind(rewind([24, 1, -1]), pins: pins)
+        try rejectsRewind(rewind([24, 1, -1]))
     }
 
     @Test func emptyTimeNeverWithGameplay() throws {
         let other = rewind([24, 1, -1])
-        try rejectsRewind(other, pins: [sha256(other)])
+        try rejectsRewind(other)
     }
 }

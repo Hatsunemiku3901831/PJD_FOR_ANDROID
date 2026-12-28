@@ -161,7 +161,8 @@ package func discoverSongs(_ folder: URL, metadata: (JSON,String)? = nil, device
 
 // R06。先按根序收齐同号登记。仅有冲突时才需在列歌阶段读谱，普通文件沿用 R05 的整包索引。
 func songRegistrations(_ config: JSON, prefix: String, included: [URL],
-                       index: @autoclosure () throws -> DevicePackFiles, invalidID: ((String) -> Void)?) throws -> [DMLSong] {
+                       index: @autoclosure () throws -> DevicePackFiles, report: @escaping (String) -> Void = { _ in },
+                       invalidID: ((String) -> Void)?) throws -> [DMLSong] {
     let lookup = try index()
     let roots = try lookup.originals == nil ? AndroidRoots.content(included).map { $0.deletingLastPathComponent() } : []
     let files = lookup.registrations["mod_pv_db.txt"] ?? []
@@ -170,7 +171,7 @@ func songRegistrations(_ config: JSON, prefix: String, included: [URL],
     for file in files {
         try checkPlain(file.path)
         let data = try Data(contentsOf: file)
-        let parsed = try parsePV(data, file.path, invalidID: invalidID)
+        let parsed = try parsePV(data, file.lastPathComponent, invalidID: invalidID, report: report)
         let hash = sha256(data)
         let rows = Dictionary(grouping: parsed.rows, by: \.number)
         for pv in parsed.songs.keys.sorted() {
@@ -190,7 +191,7 @@ func songRegistrations(_ config: JSON, prefix: String, included: [URL],
     return try order.map { pv in
         let candidates = groups[pv]!
         guard candidates.count > 1 else { return candidates[0] }
-        return try AndroidInput.firstValid(candidates, files: lookup)
+        return try AndroidInput.firstValid(candidates, files: lookup, report: report)
     }
 }
 

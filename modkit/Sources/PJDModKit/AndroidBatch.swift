@@ -27,7 +27,7 @@ struct AndroidPack {
             try AndroidWork.propagate(error)
             throw ModKitError("《\(name)》的 \(checking) 不完整，请重新导入")
         }
-        input = try AndroidInput(view, name: doc["name"].text, originals: data)
+        input = try AndroidInput(view, name: doc["name"].text, originals: data, official: library.catalog.facts().paths)
     }
 }
 

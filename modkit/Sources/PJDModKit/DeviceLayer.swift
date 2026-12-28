@@ -12,6 +12,7 @@ struct DeviceCatalog {
     let manifest: String
     let product: Product
     let romfs: Set<Data>
+    let facts: () throws -> DeviceFacts
     let font: ChineseFont
     let sprites: SharedSprites
 }
@@ -23,6 +24,14 @@ extension DeviceCatalog {
         manifest = try sha256(base.doc.stored)
         product = try inputs.deviceProduct()
         romfs = try Set(base.doc["romfs"].strings.map { Data($0.utf8) })
+        // 列表和开关不用解析资源表。收包、换底和转制按需读一次，共用同一份路径。
+        var cached: DeviceFacts?
+        facts = { [files = base.files] in
+            if let cached { return cached }
+            let data = try DeviceFacts(files)
+            cached = data
+            return data
+        }
         self.font = try font ?? inputs.chineseFont()
         self.sprites = sprites
     }

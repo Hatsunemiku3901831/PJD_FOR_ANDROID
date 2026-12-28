@@ -46,51 +46,80 @@ extension Data {
     var newLine: Data { range(of: Data([13,10])) != nil ? Data([13,10]) : Data([10]) }
 }
 
-package func parsePV(_ data: Data, _ source: String, only: Int? = nil, invalidID: ((String) -> Void)? = nil) throws
-    -> (songs: [Int: SongFields], rows: [PVRow]) {
+// S01、S02。导入表逐行报告，正式表和写出后的回读保持严格。
+package func parsePV(_ data: Data, _ source: String, only: Int? = nil, invalidID: ((String) -> Void)? = nil,
+                     report: ((String) -> Void)? = nil) throws -> (songs: [Int: SongFields], rows: [PVRow]) {
     var songs = [Int: SongFields](), rows = [PVRow]()
-    var invalid = Set<String>()
-    for (i, row) in data.withoutBOM.lines(keepingEnds: true).enumerated() where !row.isCommentOrBlank {
+    var invalid = Set<String>(), last = [Int: [String: Int]](), repeated = [Int: [String]]()
+    for (i, row) in data.withoutBOM.lines(keepingEnds: true).enumerated() {
         let location = "\(source):\(i + 1)"
-        let malformed = ModKitError("\(location): malformed PV record")
-        guard row.starts(with: "pv_".utf8), let dot = row.firstIndex(of: 46) else { throw malformed }
-        let digits = row[(row.startIndex + 3)..<dot]
-        // 导入时逐首报告越界原号。正式表和合成后的回读仍要求每行都合法。
-        let parsed = digits.decimal
-        if let invalidID, !(1...maxSourcePV).contains(parsed ?? 0) {
-            let magnitude = digits.first == 45 ? digits.dropFirst() : digits
-            guard !magnitude.isEmpty, magnitude.allSatisfy({ (48...57).contains($0) }) else { throw malformed }
-            let value = String(decoding: digits, as: UTF8.self)
-            let id = Int(value).map(String.init) ?? value
-            if invalid.insert(id).inserted { invalidID(id) }
+        let parsed: PVRow
+        do {
+            if row.isCommentOrBlank {
+                if report != nil && String(data: row, encoding: .utf8) == nil { throw ModKitError("UTF-8") }
+                continue
+            }
+            guard let item = try pvRecord(row, line: i + 1, location: location, only: only,
+                                          importing: report != nil, invalidID: invalidID, invalid: &invalid) else { continue }
+            parsed = item
+        } catch {
+            guard let report else { throw error }
+            report("\(source)：已跳过第 \(i + 1) 行，其余内容照常读取")
             continue
         }
-        guard let number = parsed else { throw malformed }
-        if let only, number != only { continue }
-        let stop = row.endIndex - (row.last == 10 ? (row.dropLast().last == 13 ? 2 : 1) : 0)
-        let field = row[(dot + 1)..<stop]
-        guard let equal = field.firstIndex(of: 61), equal > field.startIndex,
-              field[..<equal].allSatisfy({ (65...90).contains($0) || (97...122).contains($0)
-                  || (48...57).contains($0) || $0 == 46 || $0 == 95 }),
-              !field.contains(0), !field.contains(13) else { throw malformed }
-        let pv = try pvName(number)
-        guard row[..<dot].elementsEqual(pv.utf8) else {
-            throw ModKitError("\(location): noncanonical PV id \(number)")
+        let number = parsed.number, key = parsed.key
+        if let old = songs[number]?[key] {
+            if report != nil {
+                repeated[number, default: []].append("\(source) 第 \(parsed.line) 行，原号 \(number) 的 \(key) 重复，采用最后一行")
+            } else if !old.utf8.elementsEqual(parsed.value.utf8) {
+                throw ModKitError("\(location): conflicting \(try pvName(number)).\(key)")
+            }
         }
-        let key = String(decoding: field[..<equal], as: UTF8.self)
-        guard let value = String(data: field[(equal+1)...], encoding: .utf8) else {
-            throw ModKitError("\(location): invalid UTF-8")
-        }
-        if let old = songs[number]?[key], !old.utf8.elementsEqual(value.utf8) {
-            throw ModKitError("\(location): conflicting \(pv).\(key)")
-        }
-        songs[number, default: [:]][key] = value
-        rows.append(PVRow(number: number, key: key, value: value, eol: row[stop...], line: i + 1))
+        songs[number, default: [:]][key] = parsed.value
+        if report != nil { last[number, default: [:]][key] = parsed.line }
+        rows.append(parsed)
     }
-    guard !songs.isEmpty || !invalid.isEmpty else {
+    if let report {
+        rows.removeAll { last[$0.number]?[$0.key] != $0.line }
+        for pv in repeated.keys.sorted() { songNotes(repeated[pv]!).forEach(report) }
+    }
+    guard report != nil || !songs.isEmpty || !invalid.isEmpty else {
         throw ModKitError("\(source): empty PV fragment or missing PV \(only.map(String.init) ?? "None")")
     }
     return (songs, rows)
+}
+
+private func pvRecord(_ row: Data, line: Int, location: String, only: Int?, importing: Bool,
+                      invalidID: ((String) -> Void)?, invalid: inout Set<String>) throws -> PVRow? {
+    let malformed = ModKitError("\(location): malformed PV record")
+    guard row.starts(with: "pv_".utf8), let dot = row.firstIndex(of: 46) else { throw malformed }
+    let digits = row[(row.startIndex + 3)..<dot]
+    let parsed = digits.decimal
+    if let invalidID, !(1...maxSourcePV).contains(parsed ?? 0) {
+        let magnitude = digits.first == 45 ? digits.dropFirst() : digits
+        guard !magnitude.isEmpty, magnitude.allSatisfy({ (48...57).contains($0) }) else { throw malformed }
+        let value = String(decoding: digits, as: UTF8.self)
+        let id = Int(value).map(String.init) ?? value
+        if invalid.insert(id).inserted { invalidID(id) }
+        return nil
+    }
+    guard let number = parsed else { throw malformed }
+    if let only, number != only { return nil }
+    let stop = row.endIndex - (row.last == 10 ? (row.dropLast().last == 13 ? 2 : 1) : 0)
+    let field = row[(dot + 1)..<stop]
+    guard let equal = field.firstIndex(of: 61), equal > field.startIndex,
+          field[..<equal].allSatisfy({ (65...90).contains($0) || (97...122).contains($0)
+              || (48...57).contains($0) || $0 == 46 || $0 == 95 }),
+          !field.contains(0), !field.contains(13) else { throw malformed }
+    let pv = try pvName(number)
+    guard importing || row[..<dot].elementsEqual(pv.utf8) else {
+        throw ModKitError("\(location): noncanonical PV id \(number)")
+    }
+    let key = String(decoding: field[..<equal], as: UTF8.self)
+    guard let value = String(data: field[(equal+1)...], encoding: .utf8) else {
+        throw ModKitError("\(location): invalid UTF-8")
+    }
+    return PVRow(number: number, key: key, value: value, eol: row[stop...], line: line)
 }
 
 extension Data {
@@ -255,7 +284,7 @@ package func validateSong(_ song: SongFields, _ location: String, bindings: [Str
 }
 
 private let chartPatterns: [(String, Regex<Substring>)] = [
-    ("edition", #/[0-9]+/#), ("version", #/[0-9]+/#), ("level", #/PV_LV_(?:0[0-9]_[05]|10_0)/#),
+    ("edition", #/[0-9]+/#), ("version", #/[0-9]+/#),  // T01。星级不影响收谱。
     ("script_format", #/0x[0-9a-fA-F]{8}/#), ("script_file_name", #/.+/#),
 ]
 

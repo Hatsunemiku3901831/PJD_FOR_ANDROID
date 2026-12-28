@@ -66,7 +66,8 @@ struct AndroidWinnerTests {
         let rows = try f.library.list()["packs"].items[0]["songs"].items
         try #require(rows.count == 2)
         #expect(try rows[0]["status"].text == "rejected")
-        #expect(try rows[0]["reason"].text == "easy：谱面里没有音符")
+        // S08、I13。全坏行让给下一个包。
+        #expect(try rows[0]["reason"].text == "没有可用谱面，简单第 1 槽：谱面里没有音符")
         #expect(try rows[0]["slot"].matches(.null))
         #expect(try apply(f) == ["983\t\(ids[0])-821/pv-821\t\(easy)\t0", "984\t\(ids[1])-820/pv-820\t\(easy)\t0"])
     }

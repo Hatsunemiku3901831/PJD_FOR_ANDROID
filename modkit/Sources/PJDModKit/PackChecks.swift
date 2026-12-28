@@ -52,7 +52,6 @@ package func analyzeCharts(_ entries: Properties, files: [String: URL], name: St
                            review: PackReview? = nil) throws -> JSON {
     let pack = review ?? .forSong(String(name.prefix { $0 != "/" }))
     let xCover = try pack.method == reviewed["X_COVER"].text
-    let rewind = try pack.capability == reviewed["REWIND"].text
     var lyrics = Set<Int>()
     for (key, text) in entries where key.hasPrefix("lyric.") {
         guard let match = key.wholeMatch(of: #/lyric\.([0-9]{3})/#) else {
@@ -73,7 +72,7 @@ package func analyzeCharts(_ entries: Properties, files: [String: URL], name: St
         let source = "\(name)/\(ref)"
         let info = song[stillKey] != nil ? try inspectStill(data, declared, source: source)
             : pack.imported ? try inspectImport(data, declared, source: source)
-            : try inspectDSC(data, declared, source: source, movieOnly: true, reviewedTime: rewind ? timePins : [])
+            : try inspectDSC(data, declared, source: source, movieOnly: true)
         let revision = sha256(data)
         if xCover { try require(xRevisions.contains(revision), "\(name): X chart not in the reviewed output set") }
         if controls { try require(controlsByHash[revision] != nil, "\(name): unreviewed control revision") }

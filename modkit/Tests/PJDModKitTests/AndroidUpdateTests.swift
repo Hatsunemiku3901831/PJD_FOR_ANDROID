@@ -664,7 +664,7 @@ extension AndroidUpdateTests {
     }
 
     @Test(arguments: ["歌表", "道具", "嵌套道具", "空外层", "新合格"]) func replayLate(_ sample: String) throws {
-        // GROUP-LATE。只有合成后才读到的坏表，原样重导仍应说明拒收原因。
+        // GROUP-LATE。合成后才读到的歌表坏行按 S01 跳过。缺字段的道具表仍应说明拒收原因。
         func snapshot(_ f: DeviceFixture) throws -> JSON {
             let files = try payloadFiles(f.mods.path)
             for (path, _) in try files.pairs where path.hasSuffix(".json") || path == "current" {
@@ -704,7 +704,8 @@ extension AndroidUpdateTests {
                 return
             }
             let empty = sample == "空外层", nested = empty || sample == "嵌套道具"
-            if sample == "歌表" {
+            let songTable = sample == "歌表"
+            if songTable {
                 try put(first, "b/" + db, "bad\n")
             } else if !empty {
                 try put(first, "b/rom/mod_hand_item_data.txt", "data.0.point=1\n")
@@ -716,20 +717,23 @@ extension AndroidUpdateTests {
                 let report = try f.library.importSource(root, available: .max, media: f.media, imported: time)
                 let rows = try report["packs"].items, success = time == "A" ? "imported" : "updated"
                 let folders = ["01"] + (empty ? [] : ["02"]) + (nested ? ["02/child"] : [])
-                let results = [success] + (empty ? [] : ["rejected"]) + (nested ? [success] : [])
+                let results = [success] + (empty ? [] : [songTable ? "updated" : "rejected"]) + (nested ? [success] : [])
                 #expect(try rows.map { try $0["folder"].text } == folders)
                 #expect(try rows.map { try $0["result"].text } == results, "第 \(time) 次，首次后应用 \(applied)")
                 let notice = "找到了里面的包，已跳过外层空目录 02"
                 #expect(try report["notes"].strings.contains(notice) == empty)
-                if !empty {
-                    let end = sample == "歌表" ? "b/rom/mod_pv_db.txt:1: malformed PV record" : "data.0.item_str"
+                if songTable {
+                    let row = try #require(rows.first { try $0["folder"].text == "02" })
+                    #expect(try row["updateRule"].text == "U05")
+                    #expect(try row["notes"].strings.contains("mod_pv_db.txt：已跳过第 1 行，其余内容照常读取"))
+                } else if !empty {
                     let row = try rows.first { try $0["folder"].text == "02" }
-                    #expect(row?.get("reason")?.pythonString.hasSuffix(end) == true)
+                    #expect(row?.get("reason")?.pythonString.hasSuffix("data.0.item_str") == true)
                 }
                 if applied && time == "A" { try f.library.apply(mounted: []) }
                 let listing = try f.library.list(), packs = try listing["packs"].items
                 try #require(packs.count == (nested ? 2 : 1))
-                #expect(try packs[0]["inputs"]["accepted"].integer == 1)
+                #expect(try packs[0]["inputs"]["accepted"].integer == (songTable ? 2 : 1))
                 #expect(try numbers(packs[0]) == [40])
                 #expect(try packs[0]["songs"].items[0]["slot"].integer == 983)
                 if nested { #expect(try numbers(packs[1]) == [80]) }
