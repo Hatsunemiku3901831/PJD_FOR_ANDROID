@@ -20,6 +20,27 @@
 - 【实】[新门](../../native/ext/hooks.c) 在切栈前把上游帧首地址加 800 写入 `+792`，即压入 x29 和 x30 之后的 sp。[pjd_guest_sp](../../native/session/pjd_host.c) 再加 16 得到客体原 sp。回调可修改 x0–x17、x19–x28、SIMD 和标志位。
 - 【实】无回调时直接返回改写块，执行原指令。首次回调按线程分配 512 KiB 栈，线程退出时释放。嵌套回调留在当前大栈。用 `python -B tools/gate.py B1 native` 验证。该命令自动先编译，编译失败不向手机推送旧文件。
 
+**功能插件**
+
+【静】[安卓名单](../../profiles/v589824/0100F3100DA46000/features.json)里的 `enabled` 只管模块生成，独立于苹果和内核的同名文件。设备条件按真处理，内容类插件也须明确列名。原有 `play-events` 保留三个观察点，`autoplay` 的开关仍由测试会话控制。下面只列 PJDIOS 的 14 个插件。
+
+| 名字 | 安卓安排 | 理由 |
+| --- | --- | --- |
+| `achievement-display` | C1 已启用 | 选曲页达成率显示改两处 |
+| `edit-motion-stop` | C1 已启用 | 设备上停止强制循环编辑动作，改一处 |
+| `song-limit`、`long-lyrics`、`chart-unlock`、`device-names` | C2 接上宿主回调后启用 | 分别处理扩展成绩、长歌词、难度和衣装名 |
+| `high-frame-rate`、`motion-step` | C3 一起启用 | 60 帧时两者均不改写。参数在 `params` 下按插件名登记 |
+| `wide-sprites` | C7 挂上底以后启用 | 改 13 处，不能直接读官方窄表 |
+| `zh-hans` | C8 | 没有模块改写，苹果的贴图代码不在安卓编译 |
+| `song-id`、`module-id` | 不启用 | 数据由内核使用 |
+| `keyboard` | 不启用 | 苹果头文件，安卓已共用键位表 |
+| `touch-pad` | 不启用 | 苹果界面，安卓用运行层触控 |
+
+- 【静】[装载器](../../pjd/features.py)先合读[共用表](../../profiles/v589824/0100F3100DA46000/hooks.tsv)和[安卓表](../../profiles/v589824/0100F3100DA46000/hooks-android.tsv)，保留原表行号。只从仓库的 `features/` 读取插件。临时导入[兼容层](../../pjd/shim/pjdios/)，只调用 `cuts` 和 `observers`。识别 `content`、`check` 和 `host_sources`，均不执行。未知接口、漏行、编号和范围冲突都停止生成。
+- 【静】`cut` 按字节读，`observe` 的原字按小端 32 位数核对。观察点先按插件名、表内原次序收集，再按 `order` 稳定排序，未写时为 100。门可以声明低 8 位或完整编号。两张表和显示档、基础补丁共用地址检查。`data` 留给会话，不写进模块。安卓不生成 `pjd_eden_catalog.h`，C2 从版本资料取 build ID 和成绩表地址，另备官方难度表，歌单在启动时读。
+- 【静】`copies` 只登记从原模块搬来的片段。`cut` 和 `source` 是模块内地址，`start` 是相对改写起点的字节数，`size` 按字节计。高刷三行的原字节由插件从核过 SHA-256 和 build ID 的代码段取。首行从偏移 16 开始的 20 字节另核原址，标为[照抄](../formats/recipe.md)。其余字面内容先按行检查，最终五个模块再独立检查一次。
+- 【实，仅电脑】[自制用例](../../tests/test_features.py)按设备版方式启用 14 件，得到 22 处改写、25 个观察点和一条数据。合入演奏事件后共 28 个观察点。安卓当前名单只出三处插件改写和三个演奏观察点。生成清单的 `features` 列明名单，生成器摘要覆盖所有带 `feature.json` 的插件、兼容层及两张表，孤立的未登记目录不参与。
+
 **构建和入口**
 - 【实】主进程按 [GameFiles.kt](../../android/app/src/main/java/dev/pjdfa/game/GameFiles.kt) 核对格式 1 清单、生成物名单和大小、镜像大小及头与索引的摘要。点图标时不算整份生成物的 SHA-256，等长内容变化留给部署和完整检查识别。生成器摘要只由电脑端比对。内核和工作 JNI 只在 [`:work`](manager.md) 装载。
 - 【静】[GameActivity.kt](../../android/app/src/main/java/dev/pjdfa/game/GameActivity.kt) 在装载运行层前设置主机模式、60 帧、简体中文和让出阈值。`EXT_APP_MODULES` 指向 `generated/mods`。`DM_RELEASE` 排除外部 `env.txt` 入口和控制文件 `DM_CTL`。调试包可读两者，测试会话用 `EXT_APP_ENV_ONLY` 阻止环境文件改写玩家存档和成绩路径。
@@ -86,7 +107,6 @@
 | 触控手感、实体手柄、键盘拔插 | B5，手感等用户 |
 | 四种异常退出都能认出来 | B6、B7 |
 | 输入模式的自动演奏能不能按住长条、给对滑键方向 | B8 |
-| PJDIOS 的 `hooks.py` 依赖没有导入的 `pjdios` 包，插件怎么装载 | C1 |
 | 非调试签名的包能不能正常进游戏 | C5 |
 | WebM 容器 | K8 出文件，D2 真机 |
 

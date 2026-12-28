@@ -10,7 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from pjd import config, manifest, recipe, recipe_build, recipe_check, shaders
+from pjd import config, features, manifest, recipe, recipe_build, recipe_check, shaders
 
 
 def input_headers(profile, out):
@@ -99,10 +99,10 @@ def generate(cfg, display="720p", framerate=60, *, verify=False):
         raise ValueError(f"当前版本尚未支持 {framerate} 帧")
     sources = manifest.sources(cfg)
     plan = dict(format=manifest.FORMAT, generator=manifest.generator(cfg), display=display, framerate=framerate,
-                inputs={key: manifest.digest(path) for key, path in sources.items()})
+                features=features.enabled(cfg.profile), inputs={key: manifest.digest(path) for key, path in sources.items()})
     if not verify and (output / "manifest.json").is_file():
         old = manifest.read(output)
-        if all(old[key] == value for key, value in plan.items()):
+        if all(old.get(key) == value for key, value in plan.items()):
             manifest.compare(old["files"], manifest.files(output, cfg.profile))
             print("输入与生成器未变，已核对并复用现有产物")
             return output

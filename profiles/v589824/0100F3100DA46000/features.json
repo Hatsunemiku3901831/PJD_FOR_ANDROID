@@ -1,0 +1,10 @@
+{
+  "enabled": [
+    "achievement-display",
+    "edit-motion-stop",
+    "play-events"
+  ],
+  "copies": [
+    {"feature": "high-frame-rate", "cut": "0x2010a4", "start": 16, "source": "0x2010b0", "size": 20}
+  ]
+}

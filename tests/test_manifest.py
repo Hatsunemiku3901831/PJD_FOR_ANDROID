@@ -61,9 +61,23 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(data["files"]["shaders.dmsv"], {"bytes": 3, "sha256": sha})
         self.assertRegex(data["generator"], r"^[0-9a-f]{64}$")
         self.assertEqual((data["format"], data["display"], data["framerate"]), (1, "720p", 60))
+        self.assertEqual(data["features"], ["sample"])
         manifest.check(self.cfg, self.output)
         generate.generate(self.cfg)
         self.build.assert_called_once()
+
+    def test_feature_names_and_pre_plugin_manifest(self):
+        generate.generate(self.cfg)
+        data = manifest.read(self.output)
+        data["features"] = ["changed"]
+        self.write(self.output / "manifest.json", json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "插件"):
+            manifest.check(self.cfg, self.output)
+        del data["features"]
+        self.write(self.output / "manifest.json", json.dumps(data))
+        generate.generate(self.cfg)
+        self.assertEqual(self.build.call_count, 2)
+        self.assertEqual(manifest.read(self.output)["features"], ["sample"])
 
     def test_content_changes_force_regeneration(self):
         generate.generate(self.cfg)

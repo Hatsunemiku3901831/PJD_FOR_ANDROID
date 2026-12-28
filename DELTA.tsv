@@ -254,3 +254,4 @@ modkit/Tests/PJDModKitTests/ArtTests.swift	edit	K10	核封面改名及目录长�
 modkit/Sources/PJDModKit/AndroidSceneStudy.swift	new	K10	在进程内按原件清单与底和内核版本保留上一批场景分析值，不存号段、别名或归档正文	否
 modkit/Sources/PJDModKit/AndroidCore.swift	new	K15	仅按核过的另唱记录改日版歌表和日期，按表序压紧	否
 modkit/Tests/PJDModKitTests/AndroidCoreTests.swift	new	K15	核对素材库、自带谱、另唱、同开与十轮连续应用	否
+profiles/v589824/0100F3100DA46000/features.json	new	C1	安卓启用名单及改写照抄来源，保留演奏事件	否

@@ -13,6 +13,14 @@ EXEMPT = {0, 0xD503201F}  # 全零填充和 AArch64 NOP 都中断连续匹配。
 REGISTER = re.compile(r"\b([wx]\d+)\b")
 
 
+def check_literals(source, literals):
+    """改写前按登记行给出来源错误。成品仍独立对全部模块做一次 audit。"""
+    pairs = {}
+    for name, offset, block in literals:
+        _index_literals(name, offset, block, source, pairs)
+    _matches({"main": source}, pairs)
+
+
 def audit(modules, extra_sources=None):
     """返回每个二字巧合的 (输出模块, 文件偏移, 原模块, 虚拟偏移)。"""
     sources = {name: unpack_nso(raw) for name, (raw, _) in modules.items()}

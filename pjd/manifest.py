@@ -3,9 +3,8 @@
 import csv
 import hashlib
 import json
-import re
 
-from pjd import config, inputs, recipe, recipe_build, shaders
+from pjd import config, features, inputs, recipe, recipe_build, shaders
 from pjd.runtime import DM
 
 FORMAT = 1
@@ -38,17 +37,15 @@ def generator(cfg):
 
 def _generator_files(cfg):
     yield from cfg.profile.rglob("*")
-    for name in ("play-events", "autoplay"):
-        yield from (cfg.root / "features" / name).rglob("*")
-    features = cfg.profile / "features.json"
-    if features.is_file():
-        for name in json.loads(features.read_text("utf-8"))["enabled"]:
-            if not re.fullmatch("[a-z0-9-]+", name):
-                raise ValueError(f"{features} 未知插件名 {name!r}")
-            yield from (cfg.root / "features" / name).rglob("*")
+    plugins = cfg.root / "features"
+    names = {"play-events", "autoplay", *features.enabled(cfg.profile)}
+    names.update(path.parent.name for path in plugins.glob("*/feature.json"))
+    for name in names:
+        yield from (plugins / name).rglob("*")
+    yield from (cfg.root / "pjd/shim").rglob("*.py")
     yield cfg.root / "requirements.txt"
     for name in ("generate", "manifest", "shaders", "runtime", "recipe", "recipe_build", "recipe_check", "hooks",
-                 "config", "inputs", "toolchain"):
+                 "features", "config", "inputs", "toolchain"):
         yield cfg.root / "pjd" / f"{name}.py"
     dm = cfg.root / DM.relative_to(config.ROOT)
     for name in ("patch_nso", "sdk_patches", "nso_code", "nso_asm", "ext_hooks", "ext_recipe"):
@@ -106,6 +103,8 @@ def read(output):
 def check(cfg, output):
     data = read(output)
     display_preset(cfg.profile, data["display"])
+    if data.get("features") != features.enabled(cfg.profile):
+        raise ValueError("插件名单有变化，请重新生成")
     if data["generator"] != generator(cfg):
         raise ValueError("生成器内容有变化，请重新生成")
     current = sources(cfg)
