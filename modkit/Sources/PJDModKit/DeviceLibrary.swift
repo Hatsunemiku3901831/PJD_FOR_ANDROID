@@ -121,13 +121,15 @@ extension DeviceLibrary {
         try edit { update in
             let (cache, packs) = try preview.materialize(sources, mounted: mounted, update: &update)
             let out = update.work.appendingPathComponent("result")
-            let pv = try cache.assemble(packs, sources: sources, preview: preview, out: out)
+            var notes = [String: [String]]()
+            let pv = try cache.assemble(packs, sources: sources, preview: preview, out: out, notes: &notes)
             try AndroidWork.check()
             try update.move(out, to: "applied/" + next)
-            let messages = try JSON.object(packs.compactMap { pack -> (String, JSON)? in
-                guard let notes = pack.get("notes") else { return nil }
-                return (try pack["id"].text, notes)
-            })
+            for pack in packs {
+                let id = try pack["id"].text
+                notes[id, default: []] += try pack.get("notes")?.strings ?? []
+            }
+            let messages = JSON.object(notes.keys.sorted().map { ($0, .strings(notes[$0]!)) })
             let current: JSON = ["result": .string(result), "cache": .string(preview.key),
                                  "messages": messages, "pv": pv]
             try AndroidWork.check()

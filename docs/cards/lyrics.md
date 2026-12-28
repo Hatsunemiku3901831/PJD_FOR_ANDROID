@@ -2,7 +2,7 @@
 
 **范围** 歌词来源、缺句、长句、句数上限、简体中文补字。
 
-**现状** 【实，仅电脑】[内核](../../modkit/Sources/PJDModKit/AndroidLyrics.swift)按入选谱整理歌词，绘制与补字留待真机验收。
+**现状** 【实，仅电脑】[内核](../../modkit/Sources/PJDModKit/AndroidLyrics.swift)按入选谱整理歌词，补字表由[内核](../../modkit/Sources/PJDModKit/ChineseFont.swift)生成。实际绘制留待真机验收。
 
 出处：`R/` = 本机 `local/research/`，`IOS/` = PJDIOS `ba4bea4`。
 

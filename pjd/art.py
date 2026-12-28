@@ -1,4 +1,4 @@
-"""封面验收。自制图和本机 18 包分开跑，仅读图与补图，不计入整包应用。"""
+"""封面与补字验收。分为自制图、18 包封面和字表三片，不计入整包应用。"""
 
 import argparse
 import json
@@ -7,10 +7,12 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from pjd import config, modkit, scene_model, scenes, song_model, songs
+from pjd import config, font_check, modkit, scene_model, scenes, song_model, songs
 
 FIXTURES = modkit.ART | {name for name in modkit.PORTABLE.read_text("utf-8").splitlines()
                          if name.startswith("DeviceCoversTests/")}
+FONTS = modkit.FONTS | {"ChineseFontTests/appendOnlyAndBlockAlignment"}
+SHARDS = ("fixtures", "samples", "fonts")
 LOCKED = "封面是加密的，用了占位图"
 UNKNOWN = "封面图的格式不认识，用了占位图"
 NOTES = {("Restore Cut Songs", pv): LOCKED for pv in (19, 27, 207)}
@@ -77,6 +79,13 @@ def shard(cfg, runner, root, name):
     out.mkdir(parents=True)
     if name == "fixtures":
         songs.test(cfg, runner, out, FIXTURES, start + 60)
+    elif name == "fonts":
+        missing = font_check.prepare(cfg, out)
+        songs.test(cfg, runner, out, FONTS, start + 60, request="PJD_FONT_CASE")
+        font_check.fixtures(out)
+        if json.loads((out / "real-missing.json").read_bytes()) != missing:
+            raise ValueError("18 包逐包缺字与独立读表不同")
+        print("自制表复制 1080 字，附加 54 字，缺 27 字。18 包 218 首仅 MasochistEdit 缺 U+3314")
     else:
         samples(cfg, runner, out, start + 60)
     elapsed = time.monotonic() - start
@@ -87,14 +96,14 @@ def shard(cfg, runner, root, name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("shard", nargs="?", choices=("fixtures", "samples"))
+    parser.add_argument("shard", nargs="?", choices=SHARDS)
     args = parser.parse_args()
     cfg = config.load(require_inputs=args.shard != "fixtures")
     runner = songs.build_runner(cfg)
     logs = cfg.logs / "art" / str(time.time_ns())
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=len(SHARDS)) as pool:
         jobs = [pool.submit(shard, cfg, runner, logs, name)
-                for name in ([args.shard] if args.shard else ["fixtures", "samples"])]
+                for name in ([args.shard] if args.shard else SHARDS)]
         for job in jobs:
             job.result()
 

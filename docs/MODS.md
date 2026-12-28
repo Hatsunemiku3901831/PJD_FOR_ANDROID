@@ -388,7 +388,7 @@ DML 新版提案里的 include 条件表、单独的翻唱表还没发布，不�
 | B14 | 【实】已生成 IMAGE 静图并回读合表。待 C4 先在游戏中试，K7 用真包看 | `AndroidStill` | C4、K7 |
 | B15 | 【实】已能自行绘制斜切小图。取包内图仍只在 `spr_sel_pvtmb*.farc` 里按号找，不认 `_EX`，不查登记表 | `DeviceCovers` | K7 |
 | B16 | 【静】缺封面时用小图或占位图。格式 11 尚不能读，小图挂载和游戏内显示待验 | [贴图格式](formats/texture.md) | K7 |
-| F05 | 格子用完或缺字形，导入时拒收，应用时整次失败。登记和坐标归 K7，字形归 C8 | `ChineseFont` | K7、C8 |
+| F05 | 【静】应用时记录缺字并继续。字形名单与实际显示待验 | `ChineseFont` | K7、C8 |
 | A02、A03 | 模型名和日版或别的包相同就拒收，不改名重发 | `DeviceCostumes` | K10 |
 | A04 | 【实，仅电脑】已能按总次序重算推荐衣装，未找到时回退默认衣装。角色部件与真包搭配另验 | `DeviceImport`、`DeviceLibrary` | K10 |
 | A07、A08 | 两种情况同一句话，补装 DLC 以后也不会重试 | `DeviceResources` | K10 |

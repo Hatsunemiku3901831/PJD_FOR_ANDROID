@@ -2,7 +2,7 @@ import Foundation
 
 extension DeviceBase {
     package func compose(_ root: URL, out: URL, choices: [JSON], bindings: JSON, labels: [String:String]) throws -> String {
-        try DeviceCatalog(self).compose(root, out: out, choices: choices, bindings: bindings, labels: labels)
+        try DeviceCatalog(self).compose(root, out: out, choices: choices, bindings: bindings, labels: labels).layer
     }
 }
 
@@ -38,7 +38,7 @@ extension DeviceCatalog {
 
     func compose(_ root: URL, out: URL, choices: [JSON], bindings: JSON, labels: [String:String],
                  sources: [String:URL] = [:], originals: [String:AndroidPack] = [:],
-                 reference: ((String, URL) throws -> Void)? = nil) throws -> String {
+                 order: [FontSource] = [], reference: ((String, URL) throws -> Void)? = nil) throws -> (layer: String, missing: Glyphs) {
         try AndroidWork.check()
         let layer = try DeviceLayer(out, base: manifest, files: product.doc["files"])
         var merged = product
@@ -47,13 +47,18 @@ extension DeviceCatalog {
                                            sources: sources, originals: originals)
         let plan: FontPlan
         if sorted.isEmpty {
-            plan = FontPlan(raw: nil, cells: [], extra: [])
+            plan = try font.allocate(order.flatMap(\.names))
+            if plan.raw != nil {
+                let dir = out.appendingPathComponent(fontPath).deletingLastPathComponent()
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                try applyFont(plan.files(), to: out)
+            }
         } else {
             try AndroidWork.check()
             let patch = try inputs.mergedTables(merged, additions, wide: true)
             let links = try layer.write(patch, media: additions.media, romfs: romfs, reference: reference)
             try AndroidWork.check()
-            plan = try font.plan(out, catalog: merged.songs) { path in
+            plan = try font.devicePlan(out, catalog: merged.songs, order: order) { path in
                 if reference != nil, let file = additions.media[path]?.0 { return file }
                 return out.appendingPathComponent("romfs/" + path)
             }
@@ -61,7 +66,7 @@ extension DeviceCatalog {
             _ = try checkExtension(out.appendingPathComponent("romfs"), slots: additions.identities.map(\.slot), wide: true, fromJP: true, stills: additions.stills)
         }
         try layer.tables(additions.identities, rows: Array(merged.songs.suffix(sorted.count)), font: plan)
-        return try layer.finish()
+        return (try layer.finish(), plan.missing)
     }
 }
 

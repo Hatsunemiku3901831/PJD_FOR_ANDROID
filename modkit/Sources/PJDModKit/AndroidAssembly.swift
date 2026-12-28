@@ -2,7 +2,7 @@ import Foundation
 
 // 各转换器只负责自己的合表。库里已有的实物交给同一个路径表，跨层重名由写表器报错。
 extension DeviceLibrary {
-    func assemble(_ packs: [JSON], sources: AndroidSources, preview: AndroidPreview, out: URL) throws -> JSON {
+    func assemble(_ packs: [JSON], sources: AndroidSources, preview: AndroidPreview, out: URL, notes: inout [String: [String]]) throws -> JSON {
         let names = sources.packs.map { $0.input.id }
         let key = try androidBaseKey(images: base.doc["images"].text, kit: base.doc["kit"].text)
         var result = try AndroidResult(root: preview.library.root, out: out, base: key, packs: names, cache: root)
@@ -20,11 +20,17 @@ extension DeviceLibrary {
             }
         }
         try AndroidWork.step("应用", 0, 4, 0)
-        if !songs.choices.isEmpty {
+        let order = try packs.map { try FontSource($0, root: root) }
+        if !songs.choices.isEmpty || order.contains(where: { !$0.names.isEmpty }) {
             let owner = owners.joined(separator: "、")
-            _ = try catalog.compose(root, out: music, choices: songs.choices, bindings: songs.bindings,
-                                    labels: songs.labels, originals: original) { path, file in
+            let composed = try catalog.compose(root, out: music, choices: songs.choices, bindings: songs.bindings,
+                                    labels: songs.labels, originals: original, order: order) { path, file in
                 try result.add(path, from: file, owner: owner)
+            }
+            if !composed.missing.isEmpty, let i = order.firstIndex(where: { !$0.slots.isEmpty || !$0.names.isEmpty }) {
+                let chars = String(String.UnicodeScalarView(composed.missing.sorted()))
+                let id = try packs[i]["id"].text
+                notes[id, default: []].append("还有 \(composed.missing.count) 个字只能显示为方框：\(chars)")
             }
             try result.generated(music, owner: owner)
         }

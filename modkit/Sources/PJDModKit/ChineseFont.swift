@@ -91,10 +91,27 @@ package struct ChineseFont {
     }
 
     package func plan(_ mod: URL, catalog: [JSON]? = nil, chartURL: ((String) -> URL)? = nil) throws -> FontPlan {
-        let coverage = try audit(mod, catalog: catalog, chartURL: chartURL)["coverage"]
-        var needed = Glyphs()
-        for (_, field) in try coverage.pairs { needed.formUnion(try field["15"]["missing"].text.unicodeScalars) }
-        if needed.isEmpty { return FontPlan(raw: nil, cells: [], extra: []) }
+        let text = try selectedText(mod, catalog: catalog, chartURL: chartURL)
+        let plan = try allocate([Glyphs(text.values.flatMap { $0.values.joined() })])
+        try require(plan.missing.isEmpty,
+                    "unreviewed missing glyphs {" + plan.missing.sorted().map { repr(String($0)) }.joined(separator: ", ") + "}")
+        return plan
+    }
+
+    func devicePlan(_ mod: URL, catalog: [JSON], order: [FontSource], chartURL: @escaping (String) -> URL) throws -> FontPlan {
+        let text = try selectedText(mod, catalog: catalog, chartURL: chartURL)
+        let titles = text["song_name"]!, lyrics = text["lyric"]!
+        let groups = order.isEmpty ? [FontSource(slots: titles.keys.sorted(), names: [])] : order
+        let names = groups.flatMap { group in group.slots.compactMap { titles[$0] } + group.names }
+        let lines = groups.flatMap { group in group.slots.compactMap { lyrics[$0] } }
+        return try allocate(names + lines)
+    }
+
+    // F05。先按生效次序留格，再按原有的码点次序写表，容量充足时产物不变。
+    func allocate(_ groups: [Glyphs], fallback: Glyphs = fallbackGlyphs) throws -> FontPlan {
+        var seen = tables[15]!, needed = Glyphs(), dropped = Glyphs()
+        let requested = groups.flatMap { $0.sorted().filter { seen.insert($0).inserted } }
+        if requested.isEmpty { return FontPlan(raw: nil, cells: [], extra: []) }
         let headers = try Dictionary(uniqueKeysWithValues: raw.words(32, 20).map { (try raw.word($0), $0) })
         let head = headers[18]!
         let count = try raw.word(head + 20), records = try raw.word(head + 24)
@@ -103,6 +120,23 @@ package struct ChineseFont {
             let pos = records + 8*i
             source[Unicode.Scalar(try raw.word(pos) & 0xffff)!] = pos
         }
+        var free = [Int](repeating: 270, count: 4), remaining = 54
+        for char in requested {
+            if let pos = source[char] {
+                let group = Int(raw[pos+4] % 2 + 2 * (raw[pos+5] % 2))
+                if free[group] > 0 {
+                    free[group] -= 1
+                    needed.insert(char)
+                    continue
+                }
+            } else if fallback.contains(char) && (remaining > 0 || char == "\u{200b}") {
+                if char != "\u{200b}" { remaining -= 1 }
+                needed.insert(char)
+                continue
+            }
+            dropped.insert(char)
+        }
+        if needed.isEmpty { return FontPlan(raw: nil, cells: [], extra: [], missing: dropped) }
         var slots = [Int](repeating: 0, count: 4), rows = Data(), cells = [[Int]]()
         for char in needed.intersection(source.keys).sorted() {
             let pos = source[char]!, sx = Int(raw[pos+4]), sy = Int(raw[pos+5])
@@ -116,8 +150,6 @@ package struct ChineseFont {
             cells.append(origin(sx, sy) + origin(dx, dy))
         }
         let missing = needed.subtracting(source.keys)
-        try require(missing.isSubset(of: fallbackGlyphs),
-                    "unreviewed missing glyphs {" + missing.sorted().map { repr(String($0)) }.joined(separator: ", ") + "}")
         let extra = missing.subtracting(["\u{200b}"]).sorted()
         for (i, char) in extra.enumerated() {
             rows.append(Data.words([Int(char.value)]))
@@ -140,7 +172,7 @@ package struct ChineseFont {
             let expected = index == 15 || index == 17 ? chars.union(needed) : chars
             try require(expected == after[index], "font map \(index) changed")
         }
-        return FontPlan(raw: output, cells: cells, extra: extra.map(String.init))
+        return FontPlan(raw: output, cells: cells, extra: extra.map(String.init), missing: dropped)
     }
 }
 
@@ -150,6 +182,8 @@ private func origin(_ x: Int, _ y: Int) -> [Int] {
 
 package struct FontPlan {
     package let raw: Data?, cells: [[Int]], extra: [String]
+
+    var missing: Glyphs = []
 
     package func files() throws -> [String:Data] {
         guard let raw else { return [:] }
