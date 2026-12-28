@@ -32,6 +32,46 @@ struct AndroidSceneLimitsTests {
             #expect(try Data(contentsOf: path) == original)
             #expect(try Data(contentsOf: appliedFolder(library.root).appendingPathComponent("tables/roster.tsv")) == first)
         }
+
+        // 日版编号重写后只压一份模型，贴图直接沿用压好的成员。以实际挂载件为准。
+        func model() throws -> SceneFixture {
+            let pack = try SceneFixture("modelSize")
+            try pack.stages()
+            pack.field(["field.01.stage=STGPV101"])
+            return pack
+        }
+        let pack = try model()
+        _ = try pack.receive()
+        let library = pack.f.library
+        try library.apply(mounted: [])
+        let folder = try appliedFolder(library.root)
+        let map = try String(contentsOf: folder.appendingPathComponent("files.map"), encoding: .utf8)
+        let paths = map.split(separator: "\n").map { $0.split(separator: "\t") }
+            .filter { $0[0].contains("/objset/") && $0[0].hasSuffix(".farc") }
+        let row = try #require(paths.count == 1 ? paths.first : nil)
+        let blob = try Data(contentsOf: folder.appendingPathComponent(String(row[1])))
+        let size = blob.count
+        let object = try DeviceArchive(blob)
+        let members = try object.names.indices.map { index in
+            (object.names[index], [try index == 0 ? object.data(index) : object.stored(index).packed])
+        }
+        let stored = [1: object.stored(1).size]
+        let exact = try archiveSize(members, compressed: true, stored: stored, upperBound: false)
+        let bound = try archiveSize(members, compressed: true, stored: stored, upperBound: true)
+        #expect(exact == size && bound > size + 1)
+        // 用空库分别预览，避免重用上次应用的模型实物。
+        for limit in [size, size - 1, size + 1] {
+            let sample = try model()
+            let id = try sample.receive()["songs"].items[0]["id"].text
+            var library = sample.f.library
+            library.sceneLimits = try SceneLimits(["bytes": .int(limit)])
+            let before = try library.list()["pv"][id]
+            #expect(try before["shown"].text == (limit < size ? "cover" : "3d"))
+            let wanted = limit < size ? ["素材有 \(size) 字节，超过 \(limit) 字节"] : []
+            #expect(try before["notes"].strings.filter { $0.contains("字节") } == wanted)
+            try library.apply(mounted: [])
+            #expect(try library.list()["pv"][id].matches(before))
+        }
     }
 
     @Test func brokenLimit() throws {
@@ -53,6 +93,18 @@ struct AndroidSceneLimitsTests {
     }
 
     @Test func invalid() throws {
+        // 空成员、不可压缩数据、跨输出缓冲区的分段数据。
+        var state: UInt32 = 12345
+        let noise = Data((0..<(300 * 1024)).map { _ -> UInt8 in
+            state = state &* 1664525 &+ 1013904223
+            return UInt8(state >> 24)
+        })
+        for parts in [[Data()], [noise], [Data(), noise, noise, Data(count: 1000)]] {
+            let member = [("sample.bin", parts)]
+            let bound = try archiveSize(member, compressed: true, stored: [:], upperBound: true)
+            let actual = try archiveSize(member, compressed: true, stored: [:], upperBound: false)
+            #expect(actual <= bound)
+        }
         for limits: JSON in [["bytes": .int(-1)], ["stages": .string("37")], ["auth3d": .bool(true)]] {
             #expect(throws: ModKitError.self) { try SceneLimits(limits) }
         }

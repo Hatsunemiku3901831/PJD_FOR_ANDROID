@@ -43,9 +43,10 @@ struct AndroidSongPlan {
         }
         let result = try ledger.numberSongs(candidates, installed: installed, occupied: occupied,
                                             artSpace: base.doc["artSpace"].integer, recycle: recycle)
+        let selected = try ledger.numberCostumes(packs, library: library, installed: installed, recycle: recycle)
         self.ledger = ledger
         numbers = result
-        self.packs = try packs.map { pack in
+        self.packs = try resourceNotices(selected).map { pack in
             let owner = try pack["id"].text, enabled = try pack["enabled"].boolean
             let rows = try pack["songs"].items.map { row -> JSON in
                 guard enabled, try row["status"].text == "ok" else { return try row.merging(["slot": .null]) }

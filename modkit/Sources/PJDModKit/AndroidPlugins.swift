@@ -3,6 +3,8 @@ import Foundation
 // D01–D17。R08 在解包时已经略过实际 DLL，声明中的空串或不存在的文件都不算插件。
 func packNotes(_ input: AndroidInput, omitted: [String], view: AndroidUpdate) throws -> [String] {
     var seen = Set<String>(), notes = [String]()
+    let opd = omitted.filter { $0.lowercased().split(whereSeparator: { $0 == "/" || $0 == "\\" }).dropLast().contains("osage_play_data") }
+    if !opd.isEmpty { notes.append("日版用不上布料预计算（OPD），省了 \(opd.count) 个文件") }
     let files = input.files.keys
     if files.contains(where: { $0.hasPrefix("script_nc/") || ["nc_db.toml", "mod_nc_pv_db.txt", "mod_nc_pv_field.txt"].contains($0) }) {
         notes.append("这些 New Classics 谱现在用不了")

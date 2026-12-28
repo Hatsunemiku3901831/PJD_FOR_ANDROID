@@ -6,7 +6,7 @@ extension DeviceLibrary {
     // 按预览已经选定的歌和号生成一次缓存，不重新排包或试发号。
     func convert(_ sources: AndroidSources, ledger: AndroidLedger, reuse: SceneReuse) throws {
         let packs = sources.packs
-        guard !packs.isEmpty else { return }
+        guard !packs.isEmpty else { SceneStudy.latest = [:]; return }
         let work = try temporary()
         defer { try? FileManager.default.removeItem(at: work) }
         let facts = try catalog.facts()
@@ -20,19 +20,16 @@ extension DeviceLibrary {
             let out = work.appendingPathComponent(input.id)
             try FileManager.default.createDirectory(at: out, withIntermediateDirectories: false)
             var pack = DevicePackage(input: input, work: out, source: source.doc, sharedScene: assigned.shared)
-            let (parts, clothes) = try convertParts(input.files, assigned: assigned.paths, pack: &pack,
-                                                    facts: facts, batch: batch, work: out, written: &written)
-            pack.parts = parts
-            if let clothes { batch.costumes = clothes }
+            pack.parts = try convertParts(input.files, assigned: assigned.paths, pack: &pack,
+                                          facts: facts, batch: batch, work: out, written: &written)
             batch.packs.append(try pack.report)
             entries.append(pack)
         }
-        let japanese = try catalog.inputs.costumes(catalog.product.rom, assets: [:])
         try edit { update in
             try ledger.save(to: &update)
             var selected = [String: [SceneSong]]()
             for index in entries.indices {
-                try entries[index].convertSongs(batch, sources: sources, japanese: japanese, written: &written)
+                try entries[index].convertSongs(batch, sources: sources, written: &written)
                 let pack = entries[index], songs = try pack.sceneSongs()
                 if songs.contains(where: \.isScene) { selected[pack.input.id] = songs }
             }
@@ -52,13 +49,13 @@ extension DeviceLibrary {
                 if pack.rows.isEmpty && pack.parts.isEmpty { continue }
                 try store(pack.report, replacing: nil, costumes: nil, work: pack.work, update: &update)
             }
-            if let costumes = batch.costumes { try update.save(costumes, as: "costumes.json") }
         }
     }
 
     private func convertParts(_ files: DevicePackFiles, assigned paths: Set<String>, pack: inout DevicePackage,
-                              facts: DeviceFacts, batch: AndroidBatch, work: URL, written: inout Int) throws -> ([(String, JSON)], JSON?) {
-        var assigned = paths
+                              facts: DeviceFacts, batch: AndroidBatch, work: URL, written: inout Int) throws -> [(String, JSON)] {
+        var assigned = try files.songFiles(pack.source["songs"].items, assigned: paths)
+        if files.files["lang2/mod_str_array.toml"] != nil { assigned.insert("lang2/mod_str_array.toml") }
         let others = batch.packs
         var items = [JSON](), sets = [JSON](), textures = [JSON](), owners = [(String, JSON)]()
         for other in others {
@@ -76,10 +73,13 @@ extension DeviceLibrary {
                         owners.append((try group[1].text.uppercased(), name))
                         owners.append((try "objset/" + group[4].text.lowercased(), name))
                     }
+                    for row in try part["meshes"].items {
+                        owners.append((try "mesh/" + row.items[2].text.uppercased(), name))
+                    }
                 }
             }
         }
-        var parts = [(String, JSON)](), costumes: JSON?
+        var parts = [(String, JSON)]()
         func step(_ stage: String, _ done: Int, _ total: Int, _ bytes: Int) throws {
             try AndroidWork.step(stage, done, total, written + bytes)
         }
@@ -90,32 +90,30 @@ extension DeviceLibrary {
             written += try deviceSize(out, directory: true)
         }
         if files.costumes {
-            let path = root.appendingPathComponent("costumes.json")
-            let ledger = try batch.costumes ?? (exists(path) ? JSON.read(path.path) : .null)
-            let live = try Set(others.map { try $0["id"].text })
             let taken: JSON = ["items": .array(items), "sets": .array(sets), "textures": .array(textures)]
             let out = work.appendingPathComponent("costumes")
-            let (answer, part) = try convertCostumes(files, facts: facts, glyphs: catalog.font.tables[18]!,
-                                                     out: out, ledger: ledger, live: live, taken: taken,
-                                                     others: .object(owners), onFiles: { assigned.formUnion($0) }, step: step)
-            pack.costumes = try answer["costumes"].items
-            pack.items = try answer["items"].items
+            let (part, notes) = try selectedCostumes(files, facts: facts, out: out, source: pack.source, taken: taken,
+                                            others: .object(owners), onFiles: { assigned.formUnion($0) }, step: step)
+            pack.notes += notes.map(JSON.string)
+            pack.costumes = try pack.source["costumes"].items
+            pack.items = try pack.source["items"].items
             if let part {
                 try save(part, to: out)
-                costumes = try answer["ledger"]
                 textures.append(try part["numbers"]["textures"])
             }
         }
         do {
             let out = work.appendingPathComponent("resources")
             let (answer, part) = try convertResources(files, facts: facts, out: out, taken: .array(textures),
-                                                      costumes: files.costumes, assigned: assigned, step: step)
+                                                      costumes: files.costumes, assigned: assigned,
+                                                      atlasBytes: pack.source.get("atlasBytes")?.integer ?? SceneLimits.defaultAtlasBytes,
+                                                      step: step)
             pack.resources = try answer["resources"].items
             pack.skipped = try answer["skipped"].items
             pack.notes += try answer["notes"].items
             if let part { try save(part, to: out) }
         }
-        return (parts, costumes)
+        return parts
     }
 
     func store(_ doc: JSON, replacing old: JSON?, costumes: JSON?, work: URL,
@@ -170,8 +168,7 @@ private struct DevicePackage {
         }
     }
 
-    mutating func convertSongs(_ batch: AndroidBatch, sources: AndroidSources,
-                               japanese: [String:Set<Int>], written: inout Int) throws {
+    mutating func convertSongs(_ batch: AndroidBatch, sources: AndroidSources, written: inout Int) throws {
         let selected = try source["songs"].items.filter { try $0["status"].text == "ok" }
         let songs = Dictionary(uniqueKeysWithValues: input.tracks.map { ($0.pid, $0) })
         for (index, row) in selected.enumerated() {
@@ -182,18 +179,12 @@ private struct DevicePackage {
             let song = DeviceTrack(item: presentation.song)
             do {
                 let (entry, scene) = try autoreleasepool {
-                    try song.convert(row, folder: input.folder, files: input.files, work: work,
+                    try song.convert(row, files: input.files, work: work,
                                      sources: sources, presentation: presentation.files,
-                                     media: batch.work.appendingPathComponent("media")) { role, cos, _ in
-                        try batch.binding(role, cos, japanese: japanese)
-                    }
+                                     media: batch.work.appendingPathComponent("media"))
                 }
                 if let fixed = AndroidNumbers.eden[song.original], fixed.id == id, try entry["lock"].text != fixed.lock {
                     notes.append(.string("\(id) 内容与固定表的 lock 不同，沿用固定曲号和成绩身份"))
-                }
-                for (_, ref) in try entry["bindings"].pairs where ref.get("package") == nil && ref.get("module") == nil {
-                    let note = try "《\(row["title"].text)》没找到 \(ref["character"].text) COS \(ref["source"].integer)，已用默认衣装"
-                    if !notes.contains(where: { $0.pythonString == note }) { notes.append(.string(note)) }
                 }
                 if let notice = scene?.song.coverNote { notes.append(.string("原号 \(song.original) 的" + notice)) }
                 rows.append(entry)
@@ -240,14 +231,12 @@ private struct DeviceTrack {
     let item: DMLSong
     var id: String { item.pid }
     var original: Int { item.pv }
-    var fields: SongFields { item.song }
 
-    func convert(_ row: JSON, folder: URL, files: DevicePackFiles, work: URL,
-                 sources: AndroidSources, presentation: DevicePackFiles?, media: URL,
-                 imported: (String, Int, String) throws -> JSON?) throws -> (JSON, (song: DeviceSong, movie: Bool)?) {
+    func convert(_ row: JSON, files: DevicePackFiles, work: URL,
+                 sources: AndroidSources, presentation: DevicePackFiles?, media: URL)
+        throws -> (JSON, (song: DeviceSong, movie: Bool)?) {
         let slot = try row["slot"]
-        let entries = fields.sorted { $0.key.utf8.lexicographicallyPrecedes($1.key.utf8) }
-        let refs = try costumeBindings(entries, source: "\(folder.lastPathComponent) PV\(original)", imported: imported)
+        let refs = row.get("recommended") ?? [:]
         let choice: JSON, charts: JSON
         var background = [(String, JSON)](), scene: (song: DeviceSong, movie: Bool)?
         do {

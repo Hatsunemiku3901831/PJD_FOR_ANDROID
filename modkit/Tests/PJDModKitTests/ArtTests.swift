@@ -147,6 +147,11 @@ struct ArtTests {
         #expect(result.rows[result.rows.count-3].name == "SPR_SEL_PV900_SONG_LOGO900")
         #expect(result.rows.last?.name == "SPR_SEL_PVTMB_900")
         #expect(try farcUnpack(out["rom_switch/rom/2d/spr_sel_pv900.farc"]!).1 == fake)
+        #expect(try out["rom_switch/rom/2d/spr_sel_pv900.farc"] == farcPack("spr_sel_pv900.bin", fake))
+        let renamed = try Dictionary(uniqueKeysWithValues: appendArt(db, nil, [(123, 1000, item.archive, source)], jpShape, wide: false))
+        #expect(try renamed["rom_switch/rom/2d/spr_sel_pv1000.farc"] == farcPack("spr_sel_pv1000.bin", fake))
+        let wrong: CoverInput = (321, 900, item.archive, item.thumbnail)
+        #expect(throws: ModKitError.self) { try appendArt(db, nil, [wrong], jpShape, wide: false) }
         #expect(throws: ModKitError.self) { try appendArt(db,base,[item,item],jpShape,wide:false) }
     }
 

@@ -1,0 +1,5 @@
+包名	衣装	发型	配饰	核验
+Green Peony	1	1	0	分组简中名称，两个模型和两张预览各有实物，跳过两个 OPD 文件共 416 项
+X Song Pack	1	1	0	全包一次收，歌、场景、衣装、文字同时存在。旧号 1272 和 2236 跟随新编号。与 Green Peony 同开编号不交叉，Miku 衣装单独用
+Miku sings SEGA	0	0	0	正好替换 SEGAlogo_Attack_White_Ver.4.ogg，日版路径和原包字节一致
+EdenF2ndPack	0	0	0	701 属导入歌曲，无官方 701 写入

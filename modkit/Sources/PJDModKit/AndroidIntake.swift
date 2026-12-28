@@ -67,7 +67,11 @@ struct AndroidIntake {
         reading.staged[original.hash] = item.payload
         let plan = try AndroidSongPlan(library: library, previous: ledger, packs: next, storage: reading)
         let selected = plan.packs[old ?? packs.count]
-        let result = try selected.merging(["result": .string(old == nil ? "imported" : "updated")])
+        // 导入回执和清单保留衣装、发型、配饰的原号。运行号随列表和应用方案变化。
+        let result = try selected.merging([
+            "result": .string(old == nil ? "imported" : "updated"),
+            "costumes": row["costumes"], "items": row["items"],
+        ])
         storage = reading
         let sources = Set(choice.view.originals.map { $0.from ?? original.hash })
         changes[input.id] = (sources, reports.count)

@@ -86,13 +86,19 @@ func convertScenes(_ pack: DevicePackFiles, songs: [SceneSong], facts: SceneFact
 
 // G01–G04。先按当前启用次序确定来源，再给实际用到的组分号，最后写出各歌对它们的引用。
 func convertScenes(_ requests: [SceneRequest], facts: @autoclosure () throws -> SceneFacts,
-                   taken: [JSON] = [], reuse: SceneReuse? = nil, step: DeviceStep) throws -> [String: SceneResult] {
-    guard !requests.isEmpty else { return [:] }
+                   taken: [JSON] = [], reuse: SceneReuse? = nil, upperBound: Bool = false,
+                   step: DeviceStep) throws -> [String: SceneResult] {
+    let previous = SceneStudy.latest
+    var next = [SceneStudy.Key: SceneStudy]()
+    guard !requests.isEmpty else { SceneStudy.latest = [:]; return [:] }
     let base = try facts()
     var jobs = [SceneConversion](), results = [String: SceneResult]()
     for request in requests {
         do {
-            jobs.append(try SceneConversion(request, facts: base, reuse: reuse))
+            let key = SceneStudy.Key(request, reuse)
+            let job = try SceneConversion(request, facts: base, reuse: reuse, prior: key.flatMap { previous[$0] })
+            job.output.upperBound = upperBound
+            jobs.append(job)
         } catch {
             try AndroidWork.propagate(error)
             var result = SceneManifest()
@@ -121,7 +127,11 @@ func convertScenes(_ requests: [SceneRequest], facts: @autoclosure () throws -> 
     }
     for job in jobs {
         results[job.pack.id] = try job.finish(jobs)
+        if job.motionChecksComplete, job.failure == nil, let key = SceneStudy.Key(job.request, reuse) {
+            next[key] = job.study
+        }
     }
+    SceneStudy.latest = next
     return results
 }
 
@@ -180,7 +190,7 @@ private let sceneWind = #/stage_param\.\d+\.wind_file/#
 
 private let poses = ["CMN_POSE_DEFAULT_T", "CMN_MRA00_13_01"]
 private let sceneCode = #/[Pp][Vv]([0-9]{3})(?![0-9])/#
-private let sceneFirst = [
+let sceneFirst = [
     "sets": 10000, "textures": 200000, "motionSets": 2000, "motions": 8000, "auth3d": 11500,
     "aets": 1400, "scenes": 1400, "sprites": 0x18000, "images": 0x40000, "items": 1000, "codes": 0,
 ]
@@ -224,7 +234,7 @@ private func byteOrder(_ a: String, _ b: String) -> Bool {
     a.utf8.lexicographicallyPrecedes(b.utf8)
 }
 
-private struct SceneKey: Hashable, Comparable {
+struct SceneKey: Hashable, Comparable {
     enum Kind: String { case stage, set, auth, motions, motion, aet, item, back }
     let kind: Kind, name: String
     var original: String { kind.rawValue + ":" + name }
@@ -239,7 +249,7 @@ private struct SceneKey: Hashable, Comparable {
     }
 }
 
-private struct SceneSource {
+struct SceneSource {
     var sets = [String: ObjectSet](), setName = [Int: String]()
     var meshes = [Int: [ObjectMesh]](), object = [String: String](), textures = [Int: String]()
     var stage = [String: StageRow]()
@@ -348,7 +358,10 @@ private struct ScenePlan {
 }
 
 private final class SceneConversion {
-    let request: SceneRequest, source: SceneSource, facts: SceneFacts
+    let request: SceneRequest, facts: SceneFacts
+    var study: SceneStudy
+    var motionChecksComplete = true
+    var source: SceneSource { study.source }
     var pack: DevicePackFiles { request.files }
     var shared: Bool { request.originals.isEmpty }
     let history: SceneHistory
@@ -358,50 +371,59 @@ private final class SceneConversion {
     var result = SceneManifest()
     var failure: String?
     var slots = [SceneKey: String](), codes = [Int: String]()
-    var cache = [SceneKey: [SceneKey]]()
-    var models = [String: (meshes: [(id: Int, name: String)], textures: [Int], spots: [Int])]()
     var ids = SceneNumbers()
     var output: SceneOutput
     var motionInfo = [String: AndroidMotion]()
     var checked = Set<SceneKey>()
-    var missingMeshes = Set<String>(), missingAuth = Set<String>()
-    var unavailableReflect = Set<String>()
 
-    init(_ request: SceneRequest, facts: SceneFacts, reuse: SceneReuse?) throws {
+    init(_ request: SceneRequest, facts: SceneFacts, reuse: SceneReuse?, prior: SceneStudy?) throws {
         self.request = request
         self.history = SceneHistory(request, reuse)
-        self.source = try SceneSource(request.files, facts: facts)
+        self.study = try prior ?? SceneStudy(source: SceneSource(request.files, facts: facts))
         self.facts = facts
         self.output = SceneOutput(request.out, pack: request.files)
     }
 
     func checkMotion(_ name: String, _ key: SceneKey) throws {
         let at = source.motion[name]!
-        if motionInfo[at.group] == nil {
-            motionInfo[at.group] = try AndroidMotion(pack, group: at.group, rows: source.motions[at.group]!,
-                                                     whole: key.kind == .motions)
+        do {
+            if motionInfo[at.group] == nil {
+                // 同组的单个动作检查不能替代整组的连续性、头位置检查。
+                let check = SceneKey(key.kind, at.group)
+                let motion = try study.motions[check] ?? AndroidMotion(
+                    pack, group: at.group, rows: source.motions[at.group]!, whole: key.kind == .motions)
+                study.motions[check] = motion
+                motionInfo[at.group] = motion
+            }
+            try motionInfo[at.group]!.check(at.index, name: name)
+        } catch {
+            motionChecksComplete = false
+            throw error
         }
-        try motionInfo[at.group]!.check(at.index, name: name)
     }
 
     func closure(_ roots: Set<SceneKey>) throws -> Set<SceneKey> {
         var done = Set<SceneKey>(), todo = roots.sorted()
         while let key = todo.popLast() {
             if !done.insert(key).inserted { continue }
-            if cache[key] == nil {
-                cache[key] = try autoreleasepool { try needs(key).subtracting([key]).sorted() }
+            if study.dependencies[key] == nil {
+                // 只在该项成功时写入。个别可选动画缺图仍会重查，不影响其余已核过的模型和动作。
+                study.dependencies[key] = try autoreleasepool { try needs(key).subtracting([key]).sorted() }
+            } else if key.kind == .motions && motionInfo[key.name] == nil {
+                // 首次分析整组时会顺带检查表情动作。命中依赖表时也要恢复表情组的检查结果。
+                motionInfo[key.name] = study.motions[key]
             }
             if key.kind == .auth && !usableCategory(key.name) {
                 done.remove(key)
                 continue
             }
-            todo += cache[key]!
+            todo += study.dependencies[key]!
         }
         return done
     }
 
     private func usableCategory(_ name: String) -> Bool {
-        source.auth[name]?.contains { !missingAuth.contains($0) } == true
+        source.auth[name]?.contains { !study.missingAuth.contains($0) } == true
     }
 
     private func needs(_ key: SceneKey) throws -> Set<SceneKey> {
@@ -417,13 +439,13 @@ private final class SceneConversion {
                 if let model = s.setName[group], let mesh = s.meshes[group]?.first(where: { $0.id == index }) {
                     let set = SceneKey(.set, model)
                     _ = try closure([set])
-                    if !missingMeshes.contains(mesh.name) {
+                    if !study.missingMeshes.contains(mesh.name) {
                         found.insert(set)
                         continue
                     }
                 }
                 guard i == 7 else { throw ModKitError("舞台《\(name)》缺网格 \(group):\(index)") }
-                unavailableReflect.insert(name)
+                study.unavailableReflect.insert(name)
             }
             if s.auth[row.auth] != nil { found.insert(SceneKey(.auth, row.auth)) }
             for id in row.uids {
@@ -454,7 +476,7 @@ private final class SceneConversion {
                     if let group = s.object[object] {
                         let model = SceneKey(.set, group)
                         _ = try closure([model])
-                        if missingMeshes.contains(object) { missingAuth.insert(uid) }
+                        if study.missingMeshes.contains(object) { study.missingAuth.insert(uid) }
                         else { found.insert(model) }
                     }
                     start = match.upperBound + word.count
@@ -472,9 +494,9 @@ private final class SceneConversion {
             let actual = Dictionary(grouping: model.meshes, by: \.id)
             for mesh in s.meshes[row.id, default: []] {
                 let match = actual[mesh.id]?.contains { $0.name.uppercased().utf8.elementsEqual(mesh.name.utf8) }
-                if match != true { missingMeshes.insert(mesh.name) }
+                if match != true { study.missingMeshes.insert(mesh.name) }
             }
-            models[name] = (model.meshes, model.textures, model.spots)
+            study.models[name] = (model.meshes, model.textures, model.spots)
         case .motions:
             let names = Set(s.motions[name]!.map(\.name).filter { s.motion[$0]?.group == name })
             for (motion, location) in s.motion {
@@ -492,7 +514,7 @@ private final class SceneConversion {
                 if let group = s.object[value] {
                     let set = SceneKey(.set, group)
                     _ = try closure([set])
-                    try require(!missingMeshes.contains(value), "手持道具《\(name)》缺网格 \(value)")
+                    try require(!study.missingMeshes.contains(value), "手持道具《\(name)》缺网格 \(value)")
                     found.insert(set)
                 } else {
                     try require(facts.names[.object]!.contains(value), "手持道具《\(name)》缺网格 \(value)")
@@ -664,9 +686,9 @@ private extension SceneConversion {
                         _ = try job.closure([key])
                         job.checked.insert(key)
                     }
-                    if kind == .auth3d && job.missingAuth.contains(name) ||
-                        kind == .object && job.missingMeshes.contains(name) { continue }
-                    if key.kind == .stage && job.unavailableReflect.contains(name) {
+                    if kind == .auth3d && job.study.missingAuth.contains(name) ||
+                        kind == .object && job.study.missingMeshes.contains(name) { continue }
+                    if key.kind == .stage && job.study.unavailableReflect.contains(name) {
                         plan.notes.insert("舞台《\(name)》少了 1 个舞台机关")
                     }
                     if job === self { plan.roots.insert(key) }
@@ -818,7 +840,7 @@ private extension SceneConversion {
             switch key.kind {
             case .set:
                 sets.append(name)
-                for id in models[name]!.textures where seen.insert(id).inserted { textures.append(id) }
+                for id in study.models[name]!.textures where seen.insert(id).inserted { textures.append(id) }
             case .motions, .motion:
                 motionSets.append(key)
                 let count = key.kind == .motion ? 1 : motionInfo[name]!.usableCount
@@ -827,7 +849,7 @@ private extension SceneConversion {
                     for i in 0..<count { ids.motions[SceneChild(key, i)] = first + i }
                 }
             case .auth:
-                auth3d += source.auth[name]!.filter { !missingAuth.contains($0) }
+                auth3d += source.auth[name]!.filter { !study.missingAuth.contains($0) }
             case .aet, .back:
                 let number: Int
                 if key.kind == .aet {
@@ -892,7 +914,7 @@ private extension SceneConversion {
     }
 
     func writeModel(_ key: SceneKey) throws -> SceneRow {
-        let name = key.name, model = models[name]!, row = source.sets[name]!
+        let name = key.name, model = study.models[name]!, row = source.sets[name]!
         let file = row.archive.lowercased(), archive = try DeviceArchive(pack.read("objset/" + file))
         var seen = Set<Int>()
         let textures = model.textures.filter { seen.insert($0).inserted }.map { JSON.int(ids.textures[$0]!) }
@@ -905,6 +927,10 @@ private extension SceneConversion {
         let outputs = archive.names.map(filename)
         let signature: JSON = .array([.int(ids.sets[name]!), .strings(outputs), .array(textures)])
         try material(path, key, signature) {
+            if output.upperBound {
+                try output.measureModel(path, archive, names: outputs, replacing: row.object)
+                return
+            }
             var body = try recode(archive.member(row.object))
             for at in model.spots {
                 let old = try body.word(at)
@@ -912,7 +938,7 @@ private extension SceneConversion {
             }
             try output.put(path, archive: archive, names: outputs, replacing: (row.object, body))
         }
-        let meshes = source.meshes[row.id, default: []].filter { !missingMeshes.contains($0.name) }
+        let meshes = source.meshes[row.id, default: []].filter { !study.missingMeshes.contains($0.name) }
             .map { JSON.array([.int($0.id), .string(code($0.name))]) }
         return ([path], [
             "set": .array([.int(ids.sets[name]!), .string(title(key)), .string(filename(row.object)),
@@ -925,7 +951,7 @@ private extension SceneConversion {
         let row = source.stage[key.name]!, stem = key.name.dropFirst(3).lowercased()
         var raw = row.raw.map(Int.init)
         raw[2] = ids.sets[source.setName[raw[2]]!]!
-        if unavailableReflect.contains(key.name) { raw[7] = -1 }
+        if study.unavailableReflect.contains(key.name) { raw[7] = -1 }
         for i in 3...8 where raw[i] != -1 {
             if let group = source.setName[(raw[i] & 0xffffffff) >> 16] {
                 raw[i] = ids.sets[group]! << 16 | raw[i] & 0xffff
@@ -978,6 +1004,10 @@ private extension SceneConversion {
         }
         let path = "auth_3d/\(target).farc"
         try material(path, key, .array(rows)) {
+            if output.upperBound {
+                try output.measureAuth(path, archive) { uids[$0.lowercased()].map(slot) }
+                return
+            }
             let members = try archive.names.enumerated().map { i, member in
                 guard let label = uids[member.lowercased()] else { return (member, [try archive.data(i)]) }
                 return (slot(label), [try recode(archive.data(i))])
@@ -1153,7 +1183,7 @@ private extension SceneConversion {
             }
         }
         for key in listed {
-            let linked = cache[key]!.filter(listed.contains).map(\.original).sorted(by: byteOrder)
+            let linked = study.dependencies[key]!.filter(listed.contains).map(\.original).sorted(by: byteOrder)
             result.assets[key.original] = ["needs": .strings(linked), "files": .array([])]
             result.table[key.original] = try registration(key)
         }
@@ -1167,16 +1197,16 @@ private extension SceneConversion {
             let row = source.stage[name]!
             return stageEntry(row, name: name, auth: row.auth, raw: row.raw.map(Int.init), uids: row.uids)
         case .set:
-            let set = source.sets[name]!, model = models[name]!
+            let set = source.sets[name]!, model = study.models[name]!
             for id in model.textures { result.textures[String(id)] = source.textures[id] }
-            let meshes = source.meshes[set.id, default: []].filter { !missingMeshes.contains($0.name) }
+            let meshes = source.meshes[set.id, default: []].filter { !study.missingMeshes.contains($0.name) }
             return [
                 "set": .array([.int(set.id), .string(name), .string(set.object), .string(set.texture), .string(set.archive)]),
                 "meshes": .array(meshes.map { .array([.int($0.id), .string($0.name)]) }),
                 "textures": .array(model.textures.map(JSON.int)),
             ]
         case .auth:
-            let uids = source.auth[name]!.filter { !missingAuth.contains($0) }
+            let uids = source.auth[name]!.filter { !study.missingAuth.contains($0) }
             return ["category": .string(name), "uids": .array(uids.map { uid in
                 let row = source.auth3d[uid]!
                 return .array([.string(uid), .int(row.id), .int(row.size)])
@@ -1244,7 +1274,7 @@ private extension SceneConversion {
             try autoreleasepool {
                 let start = output.files.count
                 let row = try write(key)
-                let needs = cache[key]!.filter(keys.contains).map(label).sorted(by: byteOrder)
+                let needs = study.dependencies[key]!.filter(keys.contains).map(label).sorted(by: byteOrder)
                 let name = label(key)
                 result.assets[name] = ["needs": .strings(needs), "files": .strings(row.files.sorted(by: byteOrder))]
                 result.table[name] = row.row

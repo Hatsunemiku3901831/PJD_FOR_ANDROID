@@ -5,10 +5,19 @@ struct DeviceModel {
     let spots: [Int]
     private let data: Data
 
-    func renumbered(_ ids: [Int: Int]) throws -> Data {
+    func renumbered(_ ids: [Int: Int], names: [String: String] = [:]) throws -> Data {
         var result = Data(data)
         for spot in spots {
             if let id = ids[try result.word(spot)] { result.put(spot, [id]) }
+        }
+        if !names.isEmpty {
+            let table = try data.word(20)
+            for (i, mesh) in meshes.enumerated() {
+                guard let replacement = names[mesh.name.uppercased()] else { continue }
+                result.put(table + 4 * i, [result.count])
+                result.append(contentsOf: replacement.utf8)
+                result.append(0)
+            }
         }
         return result
     }

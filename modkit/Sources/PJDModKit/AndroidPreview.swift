@@ -27,7 +27,15 @@ struct AndroidPreview {
                 guard try song["status"].text == "ok" else { return nil }
                 return try .array([song["id"], song["slot"]])
             }
-            return try .array([pack["id"], pack["input"], .array(selected)])
+            var entry = try [pack["id"], pack["input"], JSON.array(selected)]
+            for field in ["costumes", "items"] {
+                let assigned: [JSON] = try (pack.get(field)?.items ?? []).compactMap { row in
+                    guard let number = row.get("id") else { return nil }
+                    return try .array([row["source"], number, row.get("cos") ?? .null])
+                }
+                if !assigned.isEmpty { entry.append([field: .array(assigned)]) }
+            }
+            return .array(entry)
         }
         // 动态库用自己编入的版本。独立测试没有该符号值，使用造底时的内核摘要。
         let kit = try library.kernelVersion.map(JSON.string) ?? base.doc["kit"]

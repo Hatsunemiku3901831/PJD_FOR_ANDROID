@@ -13,6 +13,7 @@
 | [舞台与模型](scene_models.md) | 舞台、模型组、网格、贴图编号 |
 | [机关与动画](scene_effects.md) | 三维特效、二维动画和手持物 |
 | [动作](scene_motions.md) | 登记、正文偏移、动作头和截段 |
+| [衣装与配饰](costumes.md) | 菜单号、COS、角色部件、预览、名称、拥有清单和物理文件 |
 | [精灵登记表](spr_db.md) | `spr_db.bin` 原表和宽表 |
 | [贴图和图集](texture.md) | 图集成员、TXP、BC3、小图格 |
 | [FArc 归档](farc.md) | 三种归档的目录和压缩 |
@@ -59,13 +60,13 @@
 | 7 | `auth_3d/mod_auth_3d_db.bin` 镜头、机关、特效 | `uid.N.org_uid`，没有时才用行号 | `dlc_patch_` | `DeviceSceneTables` 的 `sceneUIDs` | K9，[场景](scene_effects.md) | 扩展名是 bin，内容是文本。只登记真有的成员，缺成员会崩 |
 | 8 | `mod_stage_data.bin` 舞台 | 舞台名 | `dlc_patch_` | `DeviceSceneTables` 的 `stageRows` | K9，[场景](scene_models.md) | 关联的模型组、机关、碰撞一个都不能漏。UID 列表以 `0xffffffff` 结束 |
 | 9 | `rob/mod_mot_db.farc` 动作 | 组 ID 和名、动作 ID 和名 | `dlc_patch_` | `DeviceSceneTables` 的 `MotionDB` | K9，[场景](scene_motions.md) | 骨名表的 255 项必须和日版完全一样，错了影响全游戏 |
-| 10 | `mod_gm_module_tbl.farc` 衣装菜单 | `module.*.id` | `end_`，加拥有清单 | `DeviceCostumes`、`DeviceOverlays` | K10，补单页 | 菜单和歌表里的 COS 比角色部件表大 1 |
+| 10 | `mod_gm_module_tbl.farc` 衣装菜单 | `module.*.id` | `end_`，加拥有清单 | `DeviceCostumes`、`DeviceOverlays` | K10，[衣装](costumes.md) | 菜单和歌表里的 COS 比角色部件表大 1 |
 | 11 | `mod_gm_customize_item_tbl.farc` 发型、配饰菜单 | `cstm_item.*.id` | `end_`，加拥有清单 | 同上 | K10，同上 | 发型和配饰共用号。绑定的衣装号要另外改 |
 | 12 | `mod_chritm_prop.farc` 角色部件 | 每个角色各自的 `cos.*.id`、`item.*.no` | `end_` | 同上 | K10，同上 | 不同角色可以同号 |
 | 13 | `osage_play_data/mod_opd_db.txt` 布料预计算 | 没核过，名字会重复 | 不写 | 无 | 不做 | 日版用不上。Edit 歌的 `use_osage_play_data=false` 仍要照顾 |
 | 14 | `mod_hand_item_data.txt` 手持道具 | `data.N.item_str`，`uid` 另发 | `dlc_patch_` | `DeviceScenes`、`DeviceSceneLayer` | K9，[场景](scene_effects.md) | 模型网格名要一起改。缺道具只写一句，不算缺舞台 |
-| 15 | `skin_param/mod_sp_skp_db.txt` 皮肤参数索引 | 没核过，名字会重复 | 还没有代码 | 无 | K10 | 不能按名字去重，也不能猜从 0 还是从 1 计数 |
-| 16 | `skin_param/mod_osage_setting.txt` 物理设置 | `cat.N.name`、`obj.N.name` | `end_` | `DeviceCostumes`、`DeviceOverlays` | K10，补单页 | 类别改了名，对象里的引用也要改 |
+| 15 | `skin_param/mod_sp_skp_db.txt` 皮肤参数索引 | 动作或 PV 的行号和子项下标 | `end_` | `AndroidSkin` | K10，[物理参数](costumes.md#物理参数) | 从 0 计数，同名不合并，只随衣装带实际引用的归档 |
+| 16 | `skin_param/mod_osage_setting.txt` 物理设置 | `cat.N.name`、`obj.N.name` | `end_` | `DeviceCostumes`、`DeviceOverlays` | K10，[物理参数](costumes.md#物理参数) | 类别改了名，对象里的引用也要改 |
 | 17 | `mod_gm_plate_tbl.farc` 名牌 | 没核过 | 不写，留原件 | 无 | 不做 | 没有样本 |
 | 18 | `mod_gm_collection_card_tbl.farc` 收藏卡 | 没核过 | 不写，留原件 | 无 | 不做 | 没有样本 |
 | 19 | `mod_module_info.txt` 衣装拥有清单 | — | 不读输入，按生效的衣装写 `end_module_info.txt` | `DeviceOverlays` 的 `menu` | K10 | `module.N` 从 1 数起，另写 `module.length`。照抄 PC 的号会解锁错的衣装 |

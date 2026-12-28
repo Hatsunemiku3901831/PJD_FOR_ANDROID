@@ -22,7 +22,7 @@ def library(raw):
     """手机只打包原始文件。电脑逐个计算 SHA-256，根目录的 tmp/ 不入清单。"""
     result = {}
     try:
-        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as archive:
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:*") as archive:
             for item in archive:
                 path = PurePosixPath(item.name)
                 if item.isdir() or path.parts[0] == "tmp":
@@ -42,9 +42,11 @@ def reply(data, expected):
     require(set(doc) == {"error"} and set(doc["error"]) == {"code", "message"}, f"应返回 {expected}")
     error = doc["error"]
     require(error["code"] == expected, f"期望 {expected}，实际 {error}")
+    if expected == "space":
+        require(re.fullmatch(r"剩余空间不足，需要 [1-9][0-9]* 字节，可用 0 字节", error["message"]), f"提示不符 {error}")
+        return error
     wording = {
         "cancelled": ["已取消"],
-        "space": ["需要", "可用 0 MB"],
         "interrupted": ["上次的导入没有做完"],
         "crash": ["处理《pack.zip》时出错，已停下，原来的内容没有变"],
         "blocked": ["连续两次", "点按重试"],

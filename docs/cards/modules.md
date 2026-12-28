@@ -2,7 +2,9 @@
 
 **范围** 衣装、发型、配饰，同名资源替换。
 
-**现状** 代码在 PJDIOS 的内核里，A1 导入。它在 Mac 和 iPad 上核对过 7 套衣装、7 个发型和两个资源包，安卓上没有。
+**现状** 【静】内核按[登记](../formats/identity.md)选衣装和发型配饰，再写[菜单与部件表](../formats/costumes.md)。同名替换按[资源规则](../MODS.md#10-衣装资源与补字)逐件判断。
+
+【实，仅电脑】已在新底上导入并应用衣装包和资源包。换底补齐同名原件后，原来待用的资源可以生效。手机游戏内显示和穿着另验。
 
 出处：`R/` = 本机 `local/research/`，`旧/` = 旧工程 `96b04b0`，`IOS/` = PJDIOS `ba4bea4`。
 
@@ -10,7 +12,7 @@
 
 **编号**
 - 【实，旧工程】日版 1.0.9 还能放 **393 套衣装**，发型和配饰合计 **690 件**。衣装号 1 到 1023，发型和配饰共用 0 到 1535。
-- 导入时全部重新发号，记进账本，删掉再导入尽量拿回原号。
+- 【静】按当前方案发号，写进 `ledger.json`，删掉再导入尽量拿回原号。预览时不写登记，应用时把最终分号和结果一起发布。
 - 【静】菜单和歌表里的 COS 号，比角色部件表大 1。混用会穿错。
 
 **怎么写给游戏**
@@ -33,7 +35,6 @@
 | --- | --- |
 | 衣装名插件接上新的门 | C2 |
 | 没装 DLC 时衣装和资源也生效 | C7，E5 再验 |
-| 衣装和资源在新的底上导入 | K10 |
 | 衣装、预览、名称、3D PV 里的穿着，真机上看 | D2 |
 
 ## 归属
@@ -42,6 +43,6 @@
 
 | 类别 | 路径 |
 | --- | --- |
-| 内核 | `modkit/Sources/PJDModKit/` 的 `DeviceCostumes`、`DeviceModels`、`DeviceOverlays`、`DeviceResources`、`ModuleAssets`、`ModuleData`（都是 `.swift`） |
+| 内核 | `modkit/Sources/PJDModKit/` 的 `AndroidWardrobe`、`AndroidSelection`、`AndroidResources`、`AndroidSkin`、`DeviceCostumes`、`DeviceModels`、`DeviceOverlays`、`DeviceResources`、`ModuleAssets`、`ModuleData`（都是 `.swift`） |
 | 插件 | `features/` 的 `module-id`、`device-names` |
 | 读衣装名的 C 代码 | `native/devmods/host/PJDNames.h` |

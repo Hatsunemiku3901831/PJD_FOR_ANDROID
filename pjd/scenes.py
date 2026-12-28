@@ -13,6 +13,7 @@ from pathlib import Path
 from pjd import config, inputs, manifest, modkit, scene_model as model, scene_verify
 from pjd.toolchain import wsl_command
 
+BUILD_TESTS = ("--build-tests", "--jobs", "6", "-Xswiftc", "-O", "-Xcc", "-O2")
 SAMPLE = {"AndroidSceneSamplesTests/convert"}
 SHARDS = {
     "fixtures": (),
@@ -167,9 +168,10 @@ def main():
     expected = model.cases(cfg.root, "SceneSamples.tsv")
     model.check(expected.keys() == {n for names in SHARDS.values() for n in names}, "真实输入期望与分片不一致")
     logs = cfg.logs / "scenes" / str(time.time_ns())
-    options = ("--build-tests", "--jobs", "6", "-Xswiftc", "-O")
-    modkit.swift(cfg, "build", *options, scenes=True)
-    path = modkit.swift(cfg, "build", *options, "--show-bin-path", scenes=True, capture=True)
+    path = modkit.swift(cfg, "build", *BUILD_TESTS, "--show-bin-path", scenes=True, capture=True)
+    build = time.monotonic()
+    modkit.swift(cfg, "build", *BUILD_TESTS, scenes=True)
+    print(f"编译场景用例 {time.monotonic() - build:.2f} 秒", flush=True)
     runner = f"{path}/PJDModKitTests-test-runner"
     base, facts = None, None
     if any(SHARDS[name] for name in targets):

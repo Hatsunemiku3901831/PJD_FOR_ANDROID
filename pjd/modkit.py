@@ -150,6 +150,12 @@ SCENE_CASES = {
 }
 ART = {"AndroidCoverTests/" + name for name in ("fullLogo", "rejectBounds", "combinations", "readFailure")}
 FONTS = {"AndroidFontTests/priority", "AndroidFontTests/emptyAndOverflow"}
+MODULES = {
+    "costumes": {"AndroidCostumeTests/" + case for case in ("own", "unique", "several", "official", "missing",
+                                                             "numbers", "names", "mixed", "collision", "skin", "disabled")},
+    "resources": {"AndroidResourceTests/" + case for case in ("sound", "parameters", "archives", "atlas", "managed",
+                                                               "music", "absent", "limits", "songOwned", "order")},
+}
 MOVIES = {
     "AndroidMovieTests/" + name for name in (
         "mp4Tracks", "unsafeMP4", "unsafeUSM", "timestamps", "ownFirst", "borrow", "absent", "stock",
@@ -160,7 +166,9 @@ EXTRA = {
     *ART, *FONTS, "AndroidArtSamplesTests/covers",
     *MOVIES,
     *{"AndroidSceneCacheTests/" + case for case in ("catalog", "handItemNames", "shiftedNumbers", "privateOrigin",
-                                                   "reserveNames", "damagedHead", "registeredWord", "unmarkedLibrary")},
+                                                   "reserveNames", "damagedHead", "registeredWord", "unmarkedLibrary",
+                                                   "partialMotion", "faceMotion", "unlistedMember")},
+    *set.union(*MODULES.values()), "AndroidModuleSamplesTests/sample",
     *set.union(*VOICES.values()), "AndroidVoiceSamplesTests/realCover", "AndroidVoiceSamplesTests/timelines",
     *SCENE_CASES, "AndroidSceneSamplesTests/convert",
     *SONGS, "AndroidSongSamplesTests/inspectSources",

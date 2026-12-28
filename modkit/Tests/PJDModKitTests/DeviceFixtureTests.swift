@@ -6,7 +6,7 @@ final class DeviceFixture {
     let mods: URL, media: URL, library: DeviceLibrary
     private static let slots = [1, 2]
 
-    init(paths: [String] = ["light_param/B.txt", "light_param/a.txt"], images: String = "fixture") throws {
+    init(paths: [String] = ["light_param/B.txt", "light_param/a.txt"], images: String = "fixture", includeRin: Bool = false) throws {
         mods = root.appendingPathComponent("Mods")
         media = root.appendingPathComponent("media")
         for dir in [mods, media] { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
@@ -15,10 +15,15 @@ final class DeviceFixture {
         for (path, data) in fixed.files { try data.writeFile(source.appendingPathComponent(path)) }
         let sprites = SharedSprites(databaseHash: fixed.spriteHash, archiveHash: "", atlasHash: "")
         let font = try ChineseFont(fixed.font)
+        if includeRin {
+            let body = try farcPack("rinitm_tbl.txt", Data("cos.0.id=0\n".utf8))
+            try body.writeFile(source.appendingPathComponent("rom/rom_ps4_patch/rom/chritm_prop.farc"))
+        }
         let romfs = try inventory(source.appendingPathComponent("rom").path)
         let roles = deviceRoles.map { role -> (String, JSON) in
             let miku = role.table == "mikitm"
-            return (role.table, ["cos": .array(miku ? [.int(0)] : []), "items": .array(miku ? [.int(1)] : [])])
+            let standard = miku || (includeRin && role.table == "rinitm")
+            return (role.table, ["cos": .array(standard ? [.int(0)] : []), "items": .array(miku ? [.int(1)] : [])])
         }
         let assets: JSON = [
             "format": .string("pjdios-device-assets/1"), "modules": .array([.int(1)]), "customs": .array([]),

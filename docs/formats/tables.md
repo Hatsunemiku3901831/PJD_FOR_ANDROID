@@ -50,7 +50,7 @@ UTF-8，没有 BOM、表头、注释、空行。列之间一个 TAB，每行（�
 
 - 按类别和号一起查，同一个号可以既是衣装又是发型。查不到就用游戏原来的名字。
 - 名字按 [MODS](../MODS.md) 的 F01 到 F04 选好再写。不能把 PC 的文字号、角色的 COS 号当成运行号。
-- 【静】写在 `DeviceOverlays.swift`，读在 `PJDNames.h` 的 `pjd_read_names`。
+- 【静】按生效[衣装与配饰菜单](costumes.md)逐行生成，同一类别的运行号只出现一次。全部停用时文件为零字节。写在 `DeviceOverlays.swift`，读在 `PJDNames.h` 的 `pjd_read_names`。
 - 读到内存以后，整局都要有效，不能中途释放。
 - PJDIOS 用的 19 号门在 NX2Android 里是别的用途，要走我们新加的门（C2），见[衣装卡](../cards/modules.md)。
 

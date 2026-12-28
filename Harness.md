@@ -2,7 +2,7 @@
 
 规则见 [AGENTS](AGENTS.md)。本机另有 `PLAN.md`（正在做的计划）、`HANDOFF2.md`（交接）和 `local/`，不入库。
 
-把日版《Project DIVA MEGA39's》1.0.9 移植到安卓。本页只放命令和索引。
+把日版《Project DIVA MEGA39's》1.0.9 移植到安卓。
 
 ## 现在有什么
 
@@ -14,9 +14,9 @@
 python -B tools/gate.py check index delta diff py doctor
 ```
 
-最后一行是 `ALL PASS` 才算过。`check` 是日志目录名，做任务时换成卡号，日志在 `private/logs/<卡号>/`。
+以 `ALL PASS` 结尾才算过。把 `check` 换成卡号，日志在 `private/logs/<卡号>/`。
 
-游戏已在测试机上运行时，用 `python -B tools/build.py mem --card B4 --seconds 30` 每秒记录一次[内存和温度](docs/cards/workspace.md)。
+游戏运行时用 `python -B tools/build.py mem --card B4 --seconds 30` 每秒记录一次[内存和温度](docs/cards/workspace.md)。
 
 准备无人值守测试用 `python -B tools/build.py run --no-launch`。随后用 `python -B tools/build.py play 40 Extreme --mode judge --card B8` 验一首。整组命令、输入对照和失败证据见[演奏测试](docs/formats/play.md)。
 
@@ -40,6 +40,7 @@ python -B tools/gate.py check index delta diff py doctor
 | `cuts` | 用自制库逐次中断写盘，重开核对库、登记和应用结果，检查损坏提示与清理 |
 | `songs` | 按[固定期望](tests/SongCases.tsv)检验选谱、歌表和主音轨，再逐档复算本机代表包。单跑用 `python -B -m pjd.songs fixtures` 或 `samples` |
 | `voices` | 按[固定期望](tests/VoiceCases.tsv)验翻唱和音轨，逐档回读歌词时刻、颜色和正文。可单跑 `python -B -m pjd.voices media` 或 `lyrics` |
+| `costumes`、`resources` | 核对[衣装和资源](docs/formats/costumes.md) |
 | `scenes` | 从[自制包](tests/SceneCases.tsv)和本机六包核对场景选择、引用实物、限额和峰值。单跑用 `python -B -m pjd.scenes fixtures`、`x` 或 `other` |
 | `art` | 核对封面、补图、方向和补字，见[贴图格式](docs/formats/texture.md) |
 | `movies` | 核对[影片规则](tests/MovieCases.tsv)、120 部影片的 K1 摘要和逐帧时间、载荷。单片用 `python -B -m pjd.movies --shard 1/6`，首次录基准见[影片卡](docs/cards/media.md) |

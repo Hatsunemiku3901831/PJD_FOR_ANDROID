@@ -94,6 +94,9 @@ func costumeTables(_ parts: [JSON], out: URL) throws -> [(String, JSON)] {
         return try TextureRow(id: t[0].integer, name: t[1].text)
     }
     if !textures.isEmpty { try write(overlayROM + "objset/\(tablePrefix)tex_db.bin", textureDB(textures)) }
+    if let skin = try SkinIndex.table(parts) {
+        try write(overlayROM + "skin_param/\(tablePrefix)sp_skp_db.txt", skin)
+    }
     let osage = try join("osage")
     if !osage.isEmpty {
         let table = try groups([("cat", join("categories")), ("obj", osage)])
@@ -114,6 +117,9 @@ private func previewDB(_ previews: [JSON]) throws -> Data {
     var groups = [SpriteGroup](), rows = [SpriteRow]()
     for (k, preview) in previews.enumerated() {
         let file = try preview["file"].text, name = file.uppercased()
+        let count = try preview["textures"].items.count + preview["sprites"].items.count
+        try require(0x10000 + k < sceneFirst["sprites"]! && 0x20000 + rows.count + count <= sceneFirst["images"]!,
+                    "\(file) 的预览编号与场景号段相撞")
         groups.append(SpriteGroup(0x10000 + k, name, file + ".bin", k))
         for (j, texture) in try preview["textures"].strings.enumerated() {
             let label = "SPRTEX_\(name.dropFirst(4))_\(texture)"

@@ -57,7 +57,11 @@ package struct Artwork {
     let member: String, data: Data, textures: [Texture], sprites: [Sprite]
 
     package init(_ archive: Data) throws {
-        let (member, b) = try farcUnpack(archive)
+        let (member, data) = try farcUnpack(archive)
+        try self.init(member: member, data: data)
+    }
+
+    init(member: String, data b: Data) throws {
         try require(b.count >= 32, "short sprite set")
         let h = try b.words(0, 8)
         let txp = h[1], nt = h[2], ns = h[3], rect = h[4], tn = h[5], sn = h[6], modes = h[7]

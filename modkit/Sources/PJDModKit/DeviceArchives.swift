@@ -79,22 +79,25 @@ private func archiveDirectory(_ blob: Data, _ kind: String) throws -> [ArchiveEn
     return entries
 }
 
-private func archiveHeader(_ members: [(String, [Data])], compressed: Bool) -> Int {
-    members.reduce(12) { $0 + $1.0.utf8.count + (compressed ? 13 : 9) }
+func archiveHeader(_ names: [String], compressed: Bool) -> Int {
+    names.reduce(12) { $0 + $1.utf8.count + (compressed ? 13 : 9) }
 }
 
-// 场景预览按实际压缩字节数判限额，不写文件。
-func archiveSize(_ members: [(String, [Data])], compressed: Bool, stored: [Int: Int]) throws -> Int {
-    var size = archiveHeader(members, compressed: compressed)
+// 场景预览先算上界。沿用正文的成员已有实际长度，无需估算。
+func archiveSize(_ members: [(String, [Data])], compressed: Bool, stored: [Int: Int], upperBound: Bool) throws -> Int {
+    var size = archiveHeader(members.map(\.0), compressed: compressed)
     for (i, entry) in members.enumerated() {
         let parts = entry.1
-        size += try compressed && stored[i] == nil ? deflateParts(parts, to: nil) : parts.reduce(0) { $0 + $1.count }
+        let length = parts.reduce(0) { $0 + $1.count }
+        if compressed && stored[i] == nil {
+            size += try upperBound ? archiveBound(length) : deflateParts(parts, to: nil)
+        } else { size += length }
     }
     return size
 }
 
 func writeArchive(_ members: [(String, [Data])], to file: URL, compressed: Bool, stored: [Int: Int] = [:]) throws {
-    let length = archiveHeader(members, compressed: compressed)
+    let length = archiveHeader(members.map(\.0), compressed: compressed)
     try Data(count: length).writeFile(file)
     let out = try FileHandle(forWritingTo: file)
     try out.seek(toOffset: UInt64(length))
@@ -129,14 +132,26 @@ func writeArchive(_ members: [(String, [Data])], to file: URL, compressed: Bool,
     try out.close()
 }
 
-// Feed each part separately so a large atlas never needs a contiguous copy.
-private func deflateParts(_ parts: [Data], to out: FileHandle?) throws -> Int {
-    var stream = z_stream(), buffer = [UInt8](repeating: 0, count: 1 << 18)
+private func startDeflater(_ stream: inout z_stream) throws {
     guard deflateInit2_(&stream, 6, Z_DEFLATED, 31, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION,
                         Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
         throw ModKitError("gzip initialization failed")
     }
+}
+
+func archiveBound(_ length: Int) throws -> Int {
+    var stream = z_stream()
+    try startDeflater(&stream)
     defer { deflateEnd(&stream) }
+    return Int(deflateBound(&stream, UInt(length)))
+}
+
+// Feed each part separately so a large atlas never needs a contiguous copy.
+private func deflateParts(_ parts: [Data], to out: FileHandle?) throws -> Int {
+    var stream = z_stream()
+    try startDeflater(&stream)
+    defer { deflateEnd(&stream) }
+    var buffer = [UInt8](repeating: 0, count: 1 << 18)
     func run(_ flush: Int32) throws {
         repeat {
             let count = buffer.withUnsafeMutableBufferPointer { output in

@@ -58,7 +58,9 @@ func packedThumbnail(_ files: [URL], _ code: String) throws -> Data? {
             let one = try set.arranged([code])
             let fixed = try DeviceSprites(textures: one.textures, names: one.names, images: one.images,
                                           rows: [squared(one.rows[0], one.images)], modes: one.modes)
-            let (w, h, pixels) = try Artwork(farcPack("tile.bin", Data(fixed.parts.joined()))).decode(code)
+            let raw = Data(fixed.parts.joined())
+            try checkFarcSize(raw.count)
+            let (w, h, pixels) = try Artwork(member: "tile.bin", data: raw).decode(code)
             return w == 128 && h == 64 ? pixels : nil
         } catch let error as ModKitError {
             try AndroidWork.propagate(error)

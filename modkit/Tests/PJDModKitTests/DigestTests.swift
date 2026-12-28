@@ -32,6 +32,23 @@ struct DigestTests {
             let result = hash.finalize().map { String(format: "%02x", $0) }.joined()
             #expect(result == "b3981d93eeb64aa900f3e48cfcd48e9bbc89b77732c49ea201c93656c62b6a09")
         }
+
+        // 起点与分块宽度分别变化。长度由固定种子 1546 抽取，摘要先用 Python hashlib 算好。
+        let bytes = Data((0..<32_000).map { UInt8(truncatingIfNeeded: $0) })
+        for (offset, length, width, expected) in [
+            (1, 8878, 64, "657ff9c2a878fd54d0f239656e1e3587c66ac9e433dc231a70e9318fd45d0295"),
+            (3, 28231, 79, "2744250f96cd6bb3a2a815fb1af6b9e9f73f5feb1b1b796b48b7d2f61ca8b2e3"),
+            (7, 24443, 255, "57b19c9bbbad3eecedc050e6bf680120d91262fcfff4abb46af6c88d89074836"),
+            (15, 31902, 4097, "f41c0aa4ced72a8928a54d5878dfa08e228ba29b8a3b4bd499cff309f164176a"),
+        ] {
+            let hash = SHA256()
+            let end = offset + length
+            for start in stride(from: offset, to: end, by: width) {
+                hash.update(data: bytes[start..<min(start + width, end)])
+            }
+            let result = hash.finalize().map { String(format: "%02x", $0) }.joined()
+            #expect(result == expected)
+        }
     }
     #endif
 }

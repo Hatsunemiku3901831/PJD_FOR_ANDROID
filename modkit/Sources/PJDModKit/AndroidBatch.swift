@@ -37,13 +37,8 @@ struct AndroidPack {
 struct AndroidBatch {
     let work: URL
     var packs = [JSON]()
-    var costumes: JSON?
 
     func part(_ key: String, id: String) -> URL {
         work.appendingPathComponent("\(id)/\(key)/part.json")
-    }
-
-    func binding(_ role: String, _ number: Int, japanese: [String:Set<Int>]) throws -> JSON? {
-        try AndroidSelection.binding(role, number, japanese: japanese, in: packs)
     }
 }

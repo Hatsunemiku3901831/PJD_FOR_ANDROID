@@ -28,8 +28,12 @@ package func farcGzip(_ raw: Data) throws -> Data {
 }
 
 package func farcPack(_ name: String, _ raw: Data) throws -> Data {
+    try farcPack(name, packed: farcGzip(raw), plain: raw.count)
+}
+
+// 合表时仅成员名和目录偏移改变，复用已经完整解压并核对过的正文。
+func farcPack(_ name: String, packed: Data, plain: Int) throws -> Data {
     guard let member = name.data(using: .ascii) else { throw ModKitError("non-ASCII FArC name") }
-    let packed = try farcGzip(raw)
     let offset = member.count + 25
     var archive = Data("FArC".utf8)
     func append(_ n: Int) {
@@ -41,12 +45,21 @@ package func farcPack(_ name: String, _ raw: Data) throws -> Data {
     archive.append(0)
     append(offset)
     append(packed.count)
-    append(raw.count)
+    append(plain)
     archive.append(packed)
     return archive
 }
 
 package func farcUnpack(_ bytes: Data) throws -> (String, Data) {
+    let member = try farcMember(bytes)
+    return (member.name, member.data)
+}
+
+func checkFarcSize(_ plain: Int) throws {
+    guard plain > 0, plain <= 128 * 1024 * 1024 else { throw ModKitError("unsupported FArC member") }
+}
+
+func farcMember(_ bytes: Data) throws -> (name: String, data: Data, packed: Data) {
     guard bytes.count >= 24, bytes.starts(with: "FArC".utf8) else { throw ModKitError("expected plain FArC") }
     func word(_ i: Int) -> Int {
         bytes.withUnsafeBytes { Int($0.loadUnaligned(fromByteOffset: i, as: UInt32.self).bigEndian) }
@@ -56,10 +69,11 @@ package func farcUnpack(_ bytes: Data) throws -> (String, Data) {
     }
     let offset = word(end + 1), packed = word(end + 5), plain = word(end + 9)
     guard offset >= end + 13, offset + packed <= bytes.count else { throw ModKitError("bad FArC member bounds") }
-    guard plain > 0, plain <= 128 * 1024 * 1024 else { throw ModKitError("unsupported FArC member") }
-    let raw = try farcInflate(bytes[offset..<(offset + packed)], plain)
+    try checkFarcSize(plain)
+    let body = bytes[offset..<(offset + packed)]
+    let raw = try farcInflate(body, plain)
     guard let name = String(data: bytes[12..<end], encoding: .ascii) else { throw ModKitError("non-ASCII FArC name") }
-    return (name, raw)
+    return (name, raw, body)
 }
 
 func farcInflate(_ packed: Data, _ plain: Int) throws -> Data {

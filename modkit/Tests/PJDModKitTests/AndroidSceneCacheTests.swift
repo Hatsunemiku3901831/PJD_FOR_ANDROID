@@ -202,3 +202,61 @@ extension AndroidSceneCacheTests {
         #expect(try hasSceneStamp(old.bytes("objset/stg_a.farc")))
     }
 }
+
+// 两个请求引用同一份原件和同一个底，只有使用方式和选中的歌会改变。
+extension AndroidSceneCacheTests {
+    @Test func partialMotion() throws {
+        let pack = try SceneFixture("partialMotion"), library = pack.f.library
+        pack.group = "PV101"
+        pack.actions = ["TURN"]
+        pack.head = (9, 2)
+        try pack.motions()
+        pack.songs(["motion.01=TURN"])
+        _ = try pack.receive()
+        // 公共目录单查第 10 号动作时能找到对应头，整组第一项却与第 9 号头错位。
+        let preview = try AndroidPreview(library)
+        let source = try #require(preview.sources().packs.first)
+        let doc = try source.doc.merging(["songs": .array([])])
+        let one = try SceneRequest(source.input, doc: doc, songs: [], out: nil)
+        let facts = try SceneFacts(library.base.files, library.catalog.facts())
+        let catalog = try convertScenes([one], facts: facts, reuse: SceneReuse(preview)) { _, _, _, _ in }
+        let row = try #require(catalog[source.input.id])
+        #expect(try row.part["assets"].get("motion:TURN") != nil)
+        try pack.verify(library, "cover", note: "动作头错位")
+    }
+
+    @Test func faceMotion() throws {
+        let pack = try SceneFixture("faceMotion"), library = pack.f.library
+        let groups = [
+            MotionGroup(id: 1, name: "PV101", motions: [MotionRow(id: 10, name: "TURN")]),
+            MotionGroup(id: 2, name: "PV101_FACE", motions: [MotionRow(id: 11, name: "MIK_FACE_TURN")]),
+        ]
+        try pack.archive("rob/mod_mot_db.farc", [("mot_db.bin", MotionDB(groups: groups, bones: []).serialized())])
+        for group in groups {
+            try pack.archive("rob/mot_\(group.name).farc", [("mot_\(group.name).bin", sceneAction)])
+        }
+        pack.songs(["motion.01=TURN"])
+        _ = try pack.receive()
+        _ = try library.list()
+        try pack.verify(library, "3d")
+        let table = try DeviceArchive(pack.bytes("rob/dlc_patch_mot_db.farc")).member("mot_db.bin")
+        let motions = try MotionDB(table).groups.flatMap(\.motions)
+        #expect(Set(motions.map(\.name)) == ["TURN", "MIK_FACE_TURN"])
+    }
+
+    @Test func unlistedMember() throws {
+        let pack = try SceneFixture("unlistedMember")
+        pack.effects = ["CUE"]
+        try pack.auth()
+        let path = "auth_3d/CATPV101.farc"
+        try pack.archive(path, [("CUE.a3da", Data([1])), ("unused.bin", Data([2]))])
+        var data = try Data(contentsOf: pack.rom.appendingPathComponent(path))
+        data[data.count - 1] ^= 1
+        try pack.put(path, data)
+        let archive = try DeviceArchive(data)
+        #expect(try archive.member("CUE.a3da") == Data([1]))
+        #expect(throws: ModKitError.self) { try archive.member("unused.bin") }
+        pack.songs(["field.01.stage=STG_OFFICIAL", "field.01.auth_3d=CUE"])
+        try pack.check("cover", note: "归档不完整")
+    }
+}

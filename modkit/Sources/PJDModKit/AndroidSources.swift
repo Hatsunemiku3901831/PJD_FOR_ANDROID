@@ -51,8 +51,10 @@ extension DeviceLibrary {
     func inspectParts(_ input: AndroidInput, songs: [JSON], facts: DeviceFacts, step: DeviceStep) throws -> JSON {
         let files = input.files
         let assigned = try assignedFiles(input, songs: songs, facts: SceneFacts(base.files, facts))
-        let parts = try previewParts(files, facts: facts, resources: true, assigned: assigned.paths, step: step)
-        let hasParts = try !parts["resources"].items.isEmpty || ["costumes", "items"].contains { key in
+        let paths = try files.songFiles(songs, assigned: assigned.paths)
+        let parts = try previewParts(files, facts: facts, resources: true, assigned: paths,
+                                     atlasBytes: sceneLimits.atlasBytes, step: step)
+        let hasParts = try parts.get("labels") != nil || !parts["resources"].items.isEmpty || ["costumes", "items"].contains { key in
             try parts[key].items.contains { try $0["status"].text == "ok" }
         }
         let viable = try songs.contains { try ["ok", "unbacked"].contains($0["status"].text) }

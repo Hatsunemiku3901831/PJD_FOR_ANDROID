@@ -6,6 +6,7 @@ let sceneCommands: Set<Int> = [7, 12, 13, 27, 31, 38, 42, 43, 47, 66, 74, 76, 77
 // 预览和应用都走同一份场景计划。预览只计大小，不保存任何转换件。
 struct SceneOutput {
     private var target: DeviceOutput?
+    var upperBound = false
     private(set) var files = [(String, JSON)]()
 
     init(_ out: URL?, pack: DevicePackFiles) {
@@ -34,7 +35,38 @@ struct SceneOutput {
         if target != nil {
             try target!.put(path, members, compressed: compressed, stored: stored)
             files.append(target!.files.last!)
-        } else { files.append((path, ["bytes": .int(try archiveSize(members, compressed: compressed, stored: stored))])) }
+        } else {
+            let size = try archiveSize(members, compressed: compressed, stored: stored, upperBound: upperBound)
+            files.append((path, ["bytes": .int(size)]))
+        }
+    }
+
+    // 已在分析时解过模型。改写内部名称和贴图号不改变原长，贴图沿用原来的压缩正文。
+    mutating func measureModel(_ path: String, _ archive: DeviceArchive, names: [String], replacing model: String) throws {
+        var bytes = archiveHeader(names, compressed: true)
+        for i in names.indices {
+            let member = archive.stored(i)
+            if member.size == 0 { bytes += try archiveBound(member.packed.count) }
+            else if archive.names[i] == model { bytes += try archiveBound(member.size) }
+            else { bytes += member.packed.count }
+        }
+        files.append((path, ["bytes": .int(bytes)]))
+    }
+
+    mutating func measureAuth(_ path: String, _ archive: DeviceArchive, renamed: (String) -> String?) throws {
+        var names = [String](), size = 0
+        for (i, member) in archive.names.enumerated() {
+            if let name = renamed(member) {
+                let original = archive.stored(i)
+                names.append(name)
+                size += original.size == 0 ? original.packed.count : original.size
+            } else {
+                // 未登记的成员没有经过依赖检查，仍要解开，预览和应用才能识别同一份坏归档。
+                names.append(member)
+                size += try archive.data(i).count
+            }
+        }
+        files.append((path, ["bytes": .int(archiveHeader(names, compressed: false) + size)]))
     }
 
     mutating func put(_ path: String, archive: DeviceArchive, names: [String],
@@ -77,7 +109,10 @@ extension AndroidPreview {
             if songs.contains(where: \.isScene) { selected[source.input.id] = songs }
         }
         // 确有三维场景才查公共登记。带歌曲的包也能按总次序供给其他歌。
-        guard !selected.isEmpty else { return try scenePlan([]) }
+        guard !selected.isEmpty else {
+            SceneStudy.latest = [:]
+            return try scenePlan([])
+        }
         var requests = [SceneRequest]()
         for pack in active {
             let id = try pack["id"].text
@@ -85,12 +120,23 @@ extension AndroidPreview {
             let input = try sources[id]?.input ?? AndroidPack(pack, library: library).input
             requests.append(try SceneRequest(input, doc: pack, songs: selected[id] ?? [], out: nil))
         }
-        let result = try convertScenes(requests, facts: SceneFacts(library.base.files, library.catalog.facts()),
-                                       reuse: SceneReuse(self)) { _, _, _, _ in }
-        let parts = requests.compactMap { request in
-            result[request.files.id].map { (request.files.id, request.files.title, $0.part) }
+        let facts = try SceneFacts(library.base.files, library.catalog.facts()), reuse = try SceneReuse(self)
+        func parts(upperBound: Bool) throws -> [(id: String, title: String, part: JSON)] {
+            let result = try convertScenes(requests, facts: facts, reuse: reuse, upperBound: upperBound) { _, _, _, _ in }
+            return requests.compactMap { request in
+                result[request.files.id].map { (request.files.id, request.files.title, $0.part) }
+            }
         }
-        return try scenePlan(parts, limits: library.sceneLimits)
+
+        // 有跨包引用。任一首的上界超过上限，整批按实际压缩长度重算，提示只用精确值。
+        let limits = library.sceneLimits
+        let estimated = try parts(upperBound: true)
+        let exceeded = try estimated.contains { pack in
+            try pack.part["songs"].pairs.contains { _, song in
+                try (song.get("usage")?["bytes"].integer ?? 0) > limits.bytes
+            }
+        }
+        return try scenePlan(exceeded ? parts(upperBound: false) : estimated, limits: limits)
     }
 }
 

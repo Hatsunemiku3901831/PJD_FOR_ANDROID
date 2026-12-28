@@ -82,7 +82,7 @@ P05 的“小提示文件”：没有配置，只有一两个不超过 4096 字�
 | P25 `add_param/*.adp`、`ibl/*.ibl`、`light_param/*.txt`、`stage_param/*.txt`、`pv_param/**/*.txt` | 按曲号或场景归属。其余日版同名参数**可替换** | 38 号的灯光无本包谱 → “已替换原版灯光” | PJDIOS |
 | P26 `light_param/*.farc`、`material_adjust_param/`、`pv_expression/*.bin`、`particle/*.farc` | 场景识别后按 G06 提示，衣装附属材质另查，不直接替换 | 单独一份粒子 → “没有找到使用它的场景” | 真包 |
 | P27 `mod_gm_module_tbl.farc`、`mod_gm_customize_item_tbl.farc`、`mod_chritm_prop.farc` | 角色部件和装扮登记。`2d/spr_sel_md*cmn.farc`、`spr_cmnitm_thmb*.farc` 随物品走 | 发型带预览 → “已找到发型小图” | 社区 |
-| P28 `skin_param/` | 物理设定、皮肤索引和相应 TXT、FARC 随衣装走，`mod_sp_skp_db.txt` 的写出待验证 | 只有索引无文件 → “缺少皮肤参数文件” | PJDIOS |
+| P28 `skin_param/` | 物理设定、皮肤索引和相应 TXT、FARC 随衣装走，按[皮肤索引](formats/costumes.md)重排引用 | 只有索引无文件 → “缺少皮肤参数文件” | PJDIOS |
 | P29 `sound/*.farc`、`sound/bgm/*.ogg` | 歌曲特效音按 G06 说明。其余匹配官方的音效归档、Vorbis 背景音乐**可替换** | 标题背景音乐 → “已替换背景音乐” | PJDIOS |
 | P30 `+/rom/lang2/mod_str_array.toml` | 文字专用固定位置，分组、旧号都读。PC 见 LoadStrArray | 同名表只在语言根 → “文字表请放在 rom/lang2 下” | DML |
 | P31 `fontmap.farc`、`2d/spr_fnt_*.farc` | 补字独占，不使用 PC 字库 | 包附两张中文字库 → “补字已经内置，不用装这份字库” | 真包 |
@@ -379,22 +379,14 @@ DML 新版提案里的 include 条件表、单独的翻唱表还没发布，不�
 
 | 规则 | 现在的代码怎么做 | 文件 | 卡 |
 | --- | --- | --- | --- |
-| P08、A06 | 包里有歌，就不转同名资源。转了公共场景，就跳过衣装和资源 | `DeviceImport` | K10 |
-| P09、F04 | 衣装表或文字表坏一处，整包拒收，歌也没了 | `DeviceCostumes` | K10 |
-| P28 | 不处理 `mod_sp_skp_db.txt` | `DeviceCostumes` | K10 |
-| P30、F01 | 文字表只读找到的第一份，会先读语言目录里的。只有衣装包才读，没有衣装的文字包被当成空包 | `DeviceCostumes`、`DevicePackFiles` | K10 |
+| P28 | 【静】[皮肤索引](formats/costumes.md)只写本包衣装实际用到且有归档的条目。PV 行还要有本包生效的歌。独立索引、跨包引用和游戏内效果未验 | `AndroidSkin` | 待验 |
 | R05 | 两个根里的封面内容不同，就报冲突，拒收 | `DML` | K7 |
 | S15 | 统一查找已用于音轨和影片。封面缺失时的选择归 K7 | `AndroidMedia`、`DeviceCovers` | K7 |
 | B14 | 【实】已生成 IMAGE 静图并回读合表。待 C4 先在游戏中试，K7 用真包看 | `AndroidStill` | C4、K7 |
 | B15 | 【实】已能自行绘制斜切小图。取包内图仍只在 `spr_sel_pvtmb*.farc` 里按号找，不认 `_EX`，不查登记表 | `DeviceCovers` | K7 |
 | B16 | 【静】缺封面时用小图或占位图。格式 11 尚不能读，小图挂载和游戏内显示待验 | [贴图格式](formats/texture.md) | K7 |
 | F05 | 【静】应用时记录缺字并继续。字形名单与实际显示待验 | `ChineseFont` | K7、C8 |
-| A02、A03 | 模型名和日版或别的包相同就拒收，不改名重发 | `DeviceCostumes` | K10 |
-| A04 | 【实，仅电脑】已能按总次序重算推荐衣装，未找到时回退默认衣装。角色部件与真包搭配另验 | `DeviceImport`、`DeviceLibrary` | K10 |
-| A07、A08 | 两种情况同一句话，补装 DLC 以后也不会重试 | `DeviceResources` | K10 |
-| A12 | 192 MB 写死在代码里 | `DeviceResources` | K10 |
-| F02 | 不认旧的全局号写法 | `DeviceCostumes` | K10 |
-| F03 | 次序是简中、通用、登记表名、英文，还要求字形齐全才选 | `DeviceCostumes` | K10 |
+| F02 | 【静】已按旧全局号还原衣装、发型和配饰。按键音、滑键音和触摸音的旧号未处理，连滑音偏移未核 | `AndroidWardrobe` | 待定 |
 | E03、E07 | 不认 Core，当歌曲包处理，会列出一大串拒收，素材也不共享 | `DeviceImport` | K15 |
 | E04、E05 | 没有代码，本机也没有样本 | 无 | 首版不做 |
 | E06 | 只在 Mac 做预设时加，手机这条路没有 | `CoreAudio`、`VoiceRows` | K15 |

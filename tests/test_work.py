@@ -1,5 +1,6 @@
 """工作进程验收判据，用自制数据测试，不连接手机。"""
 
+import gzip
 import hashlib
 import io
 import json
@@ -56,13 +57,14 @@ class WorkTests(unittest.TestCase):
                 file.size = 4
                 tar.addfile(file, io.BytesIO(b"\x00\n\xff!"))
         digest = hashlib.sha256(b"\x00\n\xff!").hexdigest()
-        self.assertEqual(verify.library(data.getvalue()), {"Packs/tmp/song": digest, "ledger": digest})
+        for payload in (data.getvalue(), gzip.compress(data.getvalue())):
+            self.assertEqual(verify.library(payload), {"Packs/tmp/song": digest, "ledger": digest})
         with self.assertRaises(ValueError):
             verify.library(b"run-as: denied")
 
     def test_worker_endings(self):
         for code, message in [
-            ("cancelled", "已取消"), ("space", "剩余空间不足：需要 1 MB，可用 0 MB"),
+            ("cancelled", "已取消"), ("space", "剩余空间不足，需要 6183 字节，可用 0 字节"),
             ("crash", "处理《pack.zip》时出错，已停下，原来的内容没有变"),
             ("interrupted", "上次的导入没有做完"), ("blocked", "连续两次处理此文件时出错，请点按重试"),
         ]:
@@ -76,6 +78,17 @@ class WorkTests(unittest.TestCase):
         self.assertEqual(verify.reply(ok, "ok"), {"packs": []})
         with self.assertRaises(ValueError):
             verify.reply(ok, "cancelled")
+
+    def test_space_estimate(self):
+        for code, message in [
+            ("space", "剩余空间不足，需要 1 MB，可用 0 MB"),
+            ("space", "剩余空间不足，需要 0 字节，可用 0 字节"),
+            ("space", "剩余空间不足，需要 6183 字节，可用 1 字节"),
+            ("space", "剩余空间不足，需要 字节，可用 0 字节"),
+            ("invalid", "剩余空间不足，需要 6183 字节，可用 0 字节"),
+        ]:
+            with self.subTest(message=message, code=code), self.assertRaises(ValueError):
+                verify.reply(json.dumps({"error": dict(code=code, message=message)}).encode(), "space")
 
     def test_existing_library_never_touched(self):
         with tempfile.TemporaryDirectory() as tmp:

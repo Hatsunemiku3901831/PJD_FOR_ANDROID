@@ -147,8 +147,10 @@ extension DeviceLibrary {
         return try state.order.map { id in
             let path = root.appendingPathComponent("Packs/\(id)/pack.json")
             var pack = try installed ? installedRecord(id) : JSON.read(path.path)
-            if !state.disabled.contains(id), let key = pack.get("base"), try key.text != catalog.manifest {
-                // 补删 DLC 后重新查询有效资源。旧包清单和原件保持不动。
+            let limit = try pack.get("atlasBytes")?.integer ?? sceneLimits.atlasBytes
+            if !state.disabled.contains(id), let key = pack.get("base"),
+               try key.text != catalog.manifest || limit != sceneLimits.atlasBytes {
+                // 补删 DLC 或单份图集的限额变化后，只重查受影响的包，保留原件和旧结果。
                 let input = try AndroidPack(pack, library: self).input
                 pack = try refreshParts(pack, input: input, facts: catalog.facts())
             }

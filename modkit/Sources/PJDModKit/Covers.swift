@@ -120,7 +120,7 @@ func appendArt(_ base: SpriteDB, _ thumb: Data?, _ art: [CoverInput], _ shape: [
         try require((0...maxSourcePV).contains(source) && (0...9999).contains(target) && seen.insert(target).inserted,
                     "invalid or duplicate PV")
         let code = label(target), src = label(source)
-        let (member, payload) = try farcUnpack(archive)
+        let (member, payload, packed) = try farcMember(archive)
         if thumb != nil {
             let hash = sha256(thumbnail)
             if shared[hash] == nil {
@@ -131,7 +131,7 @@ func appendArt(_ base: SpriteDB, _ thumb: Data?, _ art: [CoverInput], _ shape: [
             thumbs.append((source, target, hash))
         }
         try require(member == "spr_sel_pv\(src).bin", "source archive member mismatch")
-        let (textures, sprites) = try Artwork(archive).coverNames()
+        let (textures, sprites) = try Artwork(member: member, data: payload).coverNames()
         let group = "SPR_SEL_PV\(code)", filename = "spr_sel_pv\(code).bin"
         try require(db.groups.allSatisfy { $0.name != group && $0.file != filename }, "target sprite set exists")
         let index = db.groups.count
@@ -142,7 +142,7 @@ func appendArt(_ base: SpriteDB, _ thumb: Data?, _ art: [CoverInput], _ shape: [
             let kind = name.dropFirst(5).prefix { !$0.isNumber }
             add("\(group)_SONG_\(kind)\(code)", index << shift | i)
         }
-        output.append((artRoot+"spr_sel_pv\(code).farc", try farcPack(filename, payload)))
+        output.append((artRoot+"spr_sel_pv\(code).farc", try farcPack(filename, packed: packed, plain: payload.count)))
     }
     if let thumb {
         let original = try Atlas(thumb)

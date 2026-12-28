@@ -129,7 +129,8 @@ class Probe:
                         f"then stat -c %i {MODS}/Packs/*/pack.json; fi")
 
     def snapshot(self, label):
-        raw = self.target.exec_out(private(f"cd {MODS} && tar -cf - ."))
+        # 大包收下的 1 GiB 填充件也须完整回读。只压缩传输，电脑仍按原始字节逐件算摘要。
+        raw = self.target.exec_out(private(f"cd {MODS} && tar -cf - . | gzip -1"))
         files = verify.library(raw)
         text = json.dumps(files, ensure_ascii=False, sort_keys=True, indent=2)
         (self.logs / f"{label}-library.json").write_text(text, encoding="utf-8")

@@ -22,13 +22,14 @@
 | [Swift 6.4.4](https://www.swift.org/) 和配套 Android SDK | WSL2 中编译、测试 MOD 内核 | Apache-2.0 及 Swift 运行库例外，详见工具链 `usr/share/swift/LICENSE.txt` | 【实】安装包和摘要见[安装说明](docs/SETUP.md) |
 | [Android NDK](https://developer.android.com/ndk/downloads) r27c、r30 | Windows 运行层、Linux 内核 | 组件许可分别见各 NDK 的 NOTICE | 【实】构建工具 |
 | [Ubuntu 24.04.5](https://releases.ubuntu.com/24.04.5/) 和编译依赖 | WSL2 构建环境 | 每包许可见发行版 `/usr/share/doc/<包名>/copyright` | 【实】仅本机使用 |
-| [XZ Utils 的 liblzma](modkit/THIRD-PARTY.md) | CDigest 复用内核已有的 SHA-256 和轮常数，支持时用 ARM 指令处理整块 | [0BSD](modkit/Vendor/CLzma/COPYING.0BSD) | 【实】沿用 PJDIOS 自带版本 |
+| [XZ Utils 的 liblzma](modkit/THIRD-PARTY.md) | CDigest 复用内核已有的 SHA-256 和轮常数，支持时用 ARM 或 x86 指令处理整块 | [0BSD](modkit/Vendor/CLzma/COPYING.0BSD) | 【实】沿用 PJDIOS 自带版本 |
 | [Python 3.12](https://docs.python.org/3.12/library/codecs.html) | [生成](tools/make_codepages.py) 932 和 936 映射表 | [PSF-2.0](https://docs.python.org/3.12/license.html) | 【实】使用标准库的 cp932 与 gbk 解码结果 |
 
 ## 只参考、不搬代码
 
 | 项目 | 许可 | 参考什么 |
 | --- | --- | --- |
+| [Intel SHA Extensions](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sha-extensions.html) | Intel 公开指令说明 | 【网】查询处理器特性、SHA-256 指令的输入和输出，独立编写整块处理函数 |
 | [DivaModLoader](https://github.com/blueskythlikesclouds/DivaModLoader) | MIT | 配置、查找次序、合表的行为 |
 | [DivaModManager](https://github.com/TekkaGB/DivaModManager) 及其分支 | GPL-3.0 | 管理器的使用方式 |
 | MikuMikuSwitchPlugin、eden-to-switch | GPL-2.0 | 公开说明里的事实 |
