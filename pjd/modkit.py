@@ -148,6 +148,7 @@ SCENE_CASES = {
     "AndroidSceneLimitsTests/brokenLimit",
     "AndroidSceneRangeTests/setRange", "AndroidSceneLimitsTests/adjustable", "AndroidSceneLimitsTests/invalid",
 }
+ART = {"AndroidCoverTests/" + name for name in ("fullLogo", "rejectBounds", "combinations", "readFailure")}
 MOVIES = {
     "AndroidMovieTests/" + name for name in (
         "mp4Tracks", "unsafeMP4", "unsafeUSM", "timestamps", "ownFirst", "borrow", "absent", "stock",
@@ -155,6 +156,7 @@ MOVIES = {
     )
 }
 EXTRA = {
+    *ART, "AndroidArtSamplesTests/covers",
     *MOVIES,
     *{"AndroidSceneCacheTests/" + case for case in ("catalog", "handItemNames", "shiftedNumbers", "privateOrigin",
                                                    "reserveNames", "damagedHead", "registeredWord", "unmarkedLibrary")},

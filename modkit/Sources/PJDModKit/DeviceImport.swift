@@ -195,6 +195,7 @@ private struct DevicePackage {
                     let note = try "《\(row["title"].text)》没找到 \(ref["character"].text) COS \(ref["source"].integer)，已用默认衣装"
                     if !notes.contains(where: { $0.pythonString == note }) { notes.append(.string(note)) }
                 }
+                if let notice = scene?.song.coverNote { notes.append(.string("原号 \(song.original) 的" + notice)) }
                 rows.append(entry)
                 prepared[id] = scene
                 if AndroidWork.active { written += try deviceSize(work.appendingPathComponent("ready/songs/" + id), directory: true) }

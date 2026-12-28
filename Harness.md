@@ -41,6 +41,7 @@ python -B tools/gate.py check index delta diff py doctor
 | `songs` | 按[固定期望](tests/SongCases.tsv)检验选谱、歌表和主音轨，再逐档复算本机代表包。单跑用 `python -B -m pjd.songs fixtures` 或 `samples` |
 | `voices` | 按[固定期望](tests/VoiceCases.tsv)验翻唱和音轨，逐档回读歌词时刻、颜色和正文。可单跑 `python -B -m pjd.voices media` 或 `lyrics` |
 | `scenes` | 从[自制包](tests/SceneCases.tsv)和本机六包核对场景选择、引用实物、限额和峰值。单跑用 `python -B -m pjd.scenes fixtures`、`x` 或 `other` |
+| `art` | 核对封面、补图和像素方向，见[贴图格式](docs/formats/texture.md) |
 | `movies` | 核对[影片规则](tests/MovieCases.tsv)、120 部影片的 K1 摘要和逐帧时间、载荷。单片用 `python -B -m pjd.movies --shard 1/6`，首次录基准见[影片卡](docs/cards/media.md) |
 | `eden` | 逐项比对本机 14 个 Eden 曲包的身份与号，独立复算 Doatz 七首歌的整曲修订 |
 | `kit` | 编译两端内核动态库，核对[三个导出函数](docs/formats/kernel.md)，用独立 C 程序对照命令行应答 |
@@ -48,7 +49,7 @@ python -B tools/gate.py check index delta diff py doctor
 | `native-build` | 用运行层 NDK 编译宿主库和独立的 arm64 测试程序 |
 | `native` | 自动先跑一次 `native-build`，成功才在已授权的 Mate X3 上执行，结束后清理临时文件 |
 
-任务卡会往 [gate.py](tools/gate.py) 里加新的门。加了就在这张表补一行。接上游用 [upstream.py](tools/upstream.py)，用法见[上游卡](docs/cards/upstream.md)。
+新增[门](tools/gate.py)时补这张表。接上游用 [upstream.py](tools/upstream.py)，用法见[上游卡](docs/cards/upstream.md)。
 
 ## 去哪里看
 

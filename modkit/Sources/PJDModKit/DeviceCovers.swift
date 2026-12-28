@@ -25,14 +25,17 @@ private func spriteSet(_ file: URL) throws -> DeviceSprites {
     return try DeviceSprites(archive.data(0))
 }
 
-private func normalCover(_ file: URL, _ code: String) throws -> Data {
+func normalCover(_ file: URL, _ code: String) throws -> Data {
     let set = try spriteSet(file), order = ["BG", "JK", "LOGO"]
     let kinds = set.names.map { String($0.dropFirst(5)).replacing(#/[0-9]+$/#, with: "") }
     try require(kinds.sorted() == order && set.images.items.count == 2, "cover layout")
     let picked = order.map { kinds.firstIndex(of: $0)! }
     let art = try DeviceSprites(textures: ["MERGE_D5COMP_0", "MERGE_D5COMP_1"],
                                 names: order.map { "SONG_\($0)\(code)" }, images: set.images,
-                                rows: picked.map { try squared(set.rows[$0], set.images) },
+                                rows: picked.map { index in
+                                    let row = set.rows[index]
+                                    return try squared(kinds[index] == "LOGO" ? fullLogo(row, set.images) : row, set.images)
+                                },
                                 modes: picked.map { set.modes[$0] })
     let cover = try farcPack("spr_sel_pv\(code).bin", Data(art.parts.joined()))
     _ = try Artwork(cover).coverNames()
@@ -47,21 +50,25 @@ private func squared(_ row: Data, _ images: DeviceTextures) throws -> Data {
     return row
 }
 
-private func packedThumbnail(_ files: [URL], _ code: String) throws -> Data? {
+func packedThumbnail(_ files: [URL], _ code: String) throws -> Data? {
     for file in files {
-        let set = try spriteSet(file)
-        guard set.names.contains(code) else { continue }
-        let one = try set.arranged([code])
-        let fixed = try DeviceSprites(textures: one.textures, names: one.names, images: one.images,
-                                      rows: [squared(one.rows[0], one.images)], modes: one.modes)
-        let (w, h, pixels) = try Artwork(farcPack("tile.bin", Data(fixed.parts.joined()))).decode(code)
-        return w == 128 && h == 64 ? pixels : nil
+        do {
+            let set = try spriteSet(file)
+            guard set.names.contains(code) else { continue }
+            let one = try set.arranged([code])
+            let fixed = try DeviceSprites(textures: one.textures, names: one.names, images: one.images,
+                                          rows: [squared(one.rows[0], one.images)], modes: one.modes)
+            let (w, h, pixels) = try Artwork(farcPack("tile.bin", Data(fixed.parts.joined()))).decode(code)
+            return w == 128 && h == 64 ? pixels : nil
+        } catch let error as ModKitError {
+            try AndroidWork.propagate(error)
+        }
     }
     return nil
 }
 
 // The game's own tiles are this slanted shape. Corners count from the top left.
-private func drawnThumbnail(_ jacket: Jacket) throws -> Data {
+func drawnThumbnail(_ jacket: Jacket) throws -> Data {
     #if canImport(CoreGraphics)
     let rgb = CGColorSpaceCreateDeviceRGB()
     guard let provider = CGDataProvider(data: jacket.pixels as CFData),
@@ -90,7 +97,7 @@ private func drawnThumbnail(_ jacket: Jacket) throws -> Data {
 }
 
 // One sprite with two clear pixels around it, the shape cropTile and sheet expect. Texture rows run bottom up.
-private func thumbnailArchive(_ tile: Data, _ code: String) throws -> Data {
+func thumbnailArchive(_ tile: Data, _ code: String) throws -> Data {
     var page = Data(count: 132 * 68 * 4)
     for y in 0..<64 {
         let start = ((65 - y) * 132 + 2) * 4

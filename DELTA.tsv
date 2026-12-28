@@ -5,7 +5,7 @@ modkit/Sources/CDigest/Digest.c	new	S1、K1	复用 liblzma 流式摘要，arm64 
 modkit/Sources/CDigest/include/CDigest.h	new	S1	隔离 liblzma 内部状态和 Swift 调用	否
 modkit/Sources/PJDModKit/AndroidPlatform.swift	new	S1、K1	接上摘要、匿名映射和无 Objective-C 的闭包，移除影片占位	否
 modkit/Sources/PJDModKit/Archive.swift	edit	S1、S2、K1、K2、K5	按解开字节预估空间，统一处理跳过目录、分卷、取消和写入失败	是
-modkit/Sources/PJDModKit/DeviceCovers.swift	edit	S1、K1、K12、K14	保留内置小图，非苹果系统使用自绘斜切小图，从有效索引取跨根封面和小图，统一转换时沿用按摘要核过的 Doatz 矩形校正	是
+modkit/Sources/PJDModKit/DeviceCovers.swift	edit	S1、K1、K12、K14、K7	保留内置小图，非苹果系统使用自绘斜切小图，从有效索引取跨根封面和小图，统一转换时沿用按摘要核过的 Doatz 矩形校正，只校正满足整幅条件的 LOGO，供补图共用读图入口	是
 modkit/Sources/PJDModKit/DeviceFormats.swift	edit	S1	仅在有 CryptoKit 时导入	是
 modkit/Sources/PJDModKit/DeviceInbox.swift	edit	S1	保留清单数据，隔开苹果文件协调和克隆	是
 modkit/Sources/PJDModKit/DeviceLibrary.swift	edit	S1、S2、K3、K2、K4、K5、K13、K6、K9、K8	管理整库方案，开库验证清单与登记，暂存改动和结果一次发布，换底只重查启用包并共用当前底的资源表，预览和应用合计每首歌的可见提示，按待应用的包预览场景并接收可调整的限额，接收本次影片上限	是
@@ -66,10 +66,10 @@ modkit/Sources/PJDModKit/ConvertSelection.swift	edit	K1	非苹果平台不生成
 modkit/Sources/PJDModKit/Covers.swift	edit	K1、K3	在没有共用小图的日版底上核对封面和静态图集	否
 modkit/Sources/PJDModKit/DSC.swift	edit	K1、K5、K6、K14	从原始谱提取修订供导入清单和实际合表共用，按回退段判定时序，识别旧头，保留双结束和修尾的原谱身份，逐条保留歌词指令的时点与原编号位置	否
 modkit/Sources/PJDModKit/DeviceCharts.swift	edit	K1、K6	按静图模式去掉 67 和 68，保留非常规歌词颜色及编号，不改变时间	否
-modkit/Sources/PJDModKit/DeviceImport.swift	edit	K1、K2、K4、K5、K6、K14、K9、K8	按预览转换并在各内容根合并场次表的独有记录，复用逐行场景表，核对转换前后修订，更新影片状态时保留原谱面提示条数，应用原包曲号与翻唱声明，对 3D 共用改号结果，按原谱场景标记和公共登记收集全部启用包，再对已引用素材统一转制，按预览的选片结果应用并保留退回说明	否
+modkit/Sources/PJDModKit/DeviceImport.swift	edit	K1、K2、K4、K5、K6、K14、K9、K8、K7	按预览转换并在各内容根合并场次表的独有记录，复用逐行场景表，核对转换前后修订，更新影片状态时保留原谱面提示条数，应用原包曲号与翻唱声明，对 3D 共用改号结果，按原谱场景标记和公共登记收集全部启用包，再对已引用素材统一转制，按预览的选片结果应用并保留退回说明，写入补图提示	否
 modkit/Sources/PJDModKit/DeviceLayer.swift	edit	K1、K3、K2、K5、K6	原件和缓存内的单曲资源可直接登进应用表，仍核对逻辑产物，按需共用当前底的资源表	否
 modkit/Sources/PJDModKit/DeviceSceneLayer.swift	edit	K1、K5、K9	交出已选的场景路径，实际资源可由库直接挂载，按歌查本包和借用来源，选背景时计入限额并按最终播放结果提示影片与场景缺件	否
-modkit/Sources/PJDModKit/DeviceSongFields.swift	edit	K1、K2、K5、K12、K6、K14、K9、K8	预览与实际共用选谱和影片候选，按原件引用媒体，按有效索引读图，先选谱再按目标曲号改名，保留任意源文件名和共用谱，封面组装前完成选谱、歌词和另唱字段转换，保留入选谱的场景指令标记和源槽对应，按整数时刻判断黑尾并避免长片换算溢出，未声明时按原曲号找影片	否
+modkit/Sources/PJDModKit/DeviceSongFields.swift	edit	K1、K2、K5、K12、K6、K14、K9、K8、K7	预览与实际共用选谱和影片候选，按原件引用媒体，按有效索引读图，先选谱再按目标曲号改名，保留任意源文件名和共用谱，封面组装前完成选谱、歌词和另唱字段转换，保留入选谱的场景指令标记和源槽对应，按整数时刻判断黑尾并避免长片换算溢出，未声明时按原曲号找影片，接入缺图处理	否
 modkit/Sources/PJDModKit/LoadPack.swift	edit	K1、K4、K5、K14、K8	核对包内原件索引、角色和摘要，回读时识别外部媒体引用，复核跨包原件、官方路径及媒体摘要，核官方影片，受控影片沿用本次设备限额	否
 modkit/Sources/PJDModKit/MergeInputs.swift	edit	K1、K3	核对静图引用，支持不含共用小图的日版底	否
 modkit/Sources/PJDModKit/PackChecks.swift	edit	K1、K4、K6、K14	按静图标记检查背景谱，区分普通 DML 转制物与预制包的专用校验，应用时按同一套时序规则复查谱面，另唱记录区分官方路径和文件指纹	否
@@ -235,3 +235,6 @@ modkit/Sources/PJDModKit/AndroidSceneBatch.swift	new	K9	按完整原号判定素
 modkit/Tests/PJDModKitTests/AndroidSceneCacheTests.swift	new	K9	核对单独公共登记再启用、同名道具的网格归属和动作号前移时的实物复用，各用例独立并行	否
 modkit/Tests/PJDModKitTests/AndroidSceneRetentionTests.swift	new	K9	按实物标记和九步连续应用核对跨包素材复用、停用与空闲清理	否
 modkit/Sources/PJDModKit/AndroidSceneHistory.swift	new	K9	按上次实物登记保号，逐件核对来源和改名后复用缓存	否
+modkit/Sources/PJDModKit/AndroidCovers.swift	new	K7	封面与小图互补，生成占位图并修正整幅 LOGO	否
+modkit/Tests/PJDModKitTests/AndroidCoverTests.swift	new	K7	核对补图、读盘错误、整幅 LOGO 和矩形边界	否
+modkit/Tests/PJDModKitTests/AndroidArtSamplesTests.swift	new	K7	回读真实与自制图集，核对矩形、纹理和提示	否

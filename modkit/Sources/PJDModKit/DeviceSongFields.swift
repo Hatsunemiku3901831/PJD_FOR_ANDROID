@@ -10,6 +10,7 @@ struct DeviceSong {
     let sources: [String: String]
     let lyricEdits: [String: [Int: Int]]
     let notes: [String]
+    let coverNote: String?
 
     init(_ item: DMLSong, files: DevicePackFiles, movie: Bool, out: URL, selection: [JSON]? = nil,
          sources library: AndroidSources? = nil, presentation: DevicePackFiles? = nil, selectedMovie: JSON? = nil) throws {
@@ -20,7 +21,8 @@ struct DeviceSong {
         let owner = library?.media(cover, preferring: presentation?.id ?? files.id)?.owner
         let artFiles = owner.flatMap { library?[$0]?.input.files } ?? files
         let checked = item.sourceHash == doatz && artFiles.id == (presentation ?? files).id
-        let art = try deviceArt(artFiles, pv: item.pv, doatzAt: checked ? out : nil)
+        let art = try androidArt(artFiles, pv: item.pv, doatzAt: checked ? out : nil)
+        coverNote = art.note
         try art.cover.writeFile(out.appendingPathComponent("rom/2d/spr_sel_\(name.replacing("_", with: "")).farc"))
         try art.thumbs.writeFile(out.appendingPathComponent("rom/2d/spr_sel_pvtmb.farc"))
         self.item = result
