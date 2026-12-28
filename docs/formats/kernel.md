@@ -64,7 +64,7 @@
 | `files/<input>/data/` | 与记录同路径的文件。影片成功只存成品，记录有 `movie`。失败存原件，原因在 `movieError`。两种都另记 `originalBytes` 和 `originalSha256`，按单件较大值预留空间 |
 | `library.json` | `pjdfa-library/1`，`packs` 列出库内包身份，`registered` 记录是否已有必须保留的登记文件，`names` 按包身份留显示名供单包记录损坏时提示 |
 | `mods.json`、`ledger.json` | 当前启用情况和顺序、跨停用与删除保留的[发号登记](identity.md) |
-| `cache/<摘要>/` | 转换结果及下述选择记录。摘要包括底的清单、内核版本、生效包身份和原件摘要的有序列表、选中的歌曲身份及实际运行号。取消或失败不发布刚生成的缓存 |
+| `cache/<摘要>/` | 转换结果及下述选择记录。摘要包括底的清单、内核版本、生效包身份和原件摘要的有序列表、选中的歌曲身份及实际运行号，以及生效的场景和影片限额。取消或失败不发布刚生成的缓存 |
 
 【静】[缓存](../../modkit/Sources/PJDModKit/AndroidCache.swift)内的 `selection.json` 保存上次选择。`packs` 是应用时启用且有效的有序包记录，取自选歌、判覆盖和分号之前，含整包被盖住的候选。`converted` 按包身份记转换后 `Packs/<身份>/pack.json` 文件的 SHA-256，确实没有转换行的包记 null。
 
@@ -107,6 +107,18 @@
 - 收完整批后，只发布最终包及其实际用到的暂存目录。原件、方案和歌曲登记的更动不触及当前应用的结果。
 - `python -B tools/gate.py check update` 运行[固定用例](../../tests/UpdateCases.tsv)，三片分别用 `python -B -m pjd.update ordinary`、`tables`、`text` 单跑。另用 `python -B -m pjd.update_real` 检查本机两份真实更新，独立比较歌单、修订、实物摘要和登记。
 
+## 3.4 影片选择和限额
+
+【静】`device-list`、`device-apply` 和 `device-open` 接收同一个可选的 [`limits` 对象](scenes.md)。每个数均为非负整数。省略整个对象时不查影片限额。传入对象后，`movieBytes` 默认 536870912 字节，取片源与成品字节数的较大值。`vp9.width` 和 `vp9.height` 默认分别为 3840 和 2160 像素。`h264` 省略时不设设备上限。传入 `h264` 时应用按解码器能力提供 `width`、`height` 和 `pixelsPerSecond`，前两项为像素，后一项为像素每秒。
+
+【静】H.264 的每秒像素取整条视频轨的平均值。成品 MP4 的 `stts` 给出各段帧数及每帧时钟数，逐段相乘并相加得到总时钟，`mdhd` 给出时间基。仅在 `宽 × 高 × 总帧数 × 时间基 > pixelsPerSecond × 总时钟` 时超过该项上限。相等时可用。毫秒应答已截短，不参与上限比较。
+
+【实，仅电脑】按[时间表](README.md#7-影片)换算毫秒时，先取整秒和余数，避免总时钟直接乘千溢出。影片长于歌曲时不提示黑尾。其余按 `终点 − 起点 − 毫秒 × 100 > 50000` 判断，等于半秒不提示。
+
+【静】每次预览和应用都按生效歌表选择影片。`moviePaths` 保存原路径和同名候选，`movieStock` 只记官方命中的路径。`selectedMovie` 有 `path`，包内成品还带 `owner` 和 `info`。官方影片沿用原路径，不写映射。只要还没有可用影片，就按[背景规则](../MODS.md#8-背景)选择 3D 或静态背景。
+
+【静】换机型或只改上限时重新应用即可。已有自校验摘要的旧包会从原件索引补出候选，沿用导入时的格式结论。要让新版音轨、尺寸等格式检查生效，需要重导完整包，曾合过补丁的再依次导入补丁。重导保留包的位置和开关，导入时的 `movie` 改为 `movieError` 会改变原件清单摘要。更早没有记录摘要的库仍须按[恢复规则](#6-中断与清理的验收约定)重导。
+
 ## 4. 文件和合表
 
 【静】以下操作供做底、格式对照和设备合表。路径均为字符串，`out` 表示输出路径。数组和对象沿用内核产出的内容，不转换成另一套键名。
@@ -119,7 +131,7 @@
 | `device-allocate` | `base`、`ledger` 已发号数组，`songs` 含已识别的 `id`、`original`、可选的包身份 `pack`。省略时按 [DML 歌曲身份](identity.md)还原所属包并核对原号 | `songs` 含分配的 `slot`，`ledger` 按发号先后返回两列，`shortage`、`deferred` 同列表，`invalid`、`notices` 按歌曲身份给原因和提示 |
 | `device-convert` | `pending` 待转制条目，`songs` 已发号条目，`scratch`、`media`、`movies` 目录 | `choices`、`bindings`、`labels`，交给合并 |
 | `device-compose` | `base`、`scratch`、`out` 和上行三个结果字段 | `sha256` 合并结果摘要 |
-| `device-movie` | `source`、`out` 影片文件 | `codec`、`width`、`height`、`frames`、`milliseconds` |
+| `device-movie` | `source`、`out` 影片文件 | `codec`、`width`、`height`、`frames`、`milliseconds`。宽高代表整条视频轨，视频条目的尺寸必须一致 |
 | `device-costumes` | `base`、`folder` 包目录、`out`、`ledger` 账本、`live` 身份数组、`taken` 占号、`others` 归属 | `costumes`、`items`、`ledger` |
 | `device-resources` | `base`、`folder`、`out`、`taken`、`costumes` 是否含衣装 | `resources`、`notes`、`skipped`，跳过项含 `reason` 和 `paths` |
 | `device-costume-layer` | `parts` 部件目录数组，`mod` 含清单的目录，`out` | `sha256` 层摘要 |

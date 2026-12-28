@@ -6,10 +6,11 @@ struct AndroidSelection {
     let resources: [Data: String]
 
     init(_ plan: AndroidSongPlan, library: DeviceLibrary) throws {
-        let active = try plan.packs.filter { try $0["enabled"].boolean && $0.get("reason") == nil }
+        let selected = try selectMovies(plan.packs, library: library)
+        let active = try selected.filter { try $0["enabled"].boolean && $0.get("reason") == nil }
         var japanese: [String:Set<Int>]?
         var owners = [Data: String]()
-        packs = try plan.packs.map { pack in
+        packs = try selected.map { pack in
             guard try pack["enabled"].boolean && pack.get("reason") == nil else { return pack }
             let id = try pack["id"].text
             let files = try (pack.get("resources")?.items ?? []).map { row -> JSON in

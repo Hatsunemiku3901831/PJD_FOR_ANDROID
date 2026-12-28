@@ -9,12 +9,19 @@
 ## 已定结论
 
 **影片**
-- 只换封装，不转码：USM 里的 VP9 装成 WebM，H.264 装成 MP4。这部分是纯 Swift，不靠苹果的库【静】。
+- 【静】[换封装](../../modkit/Sources/PJDModKit/DeviceMovie.swift)保留原帧。USM 里的 VP9 装成带 SeekHead 和 Cues 的 WebM，H.264 装成 MP4。游戏看到的文件名都以 `.mp4` 结尾，已有的合格 MP4 原样使用。
 - 【实】本机全部包的 887 个 USM：829 个 VP9（都是 8 位）、56 个 H.264、2 个旧 MPEG。旧 MPEG 退回封面。
 - 【实】歌表写的扩展名不可靠，402 首写 `.usm`，380 首写 `.mp4`，实际都是 USM。要试同名的别的扩展名。
-- 【实】文件头的帧率也不可靠，用每帧的时间戳。
-- 有大于 1080p 的（最高 4K）。先问设备能不能解，不行就用封面。
-- 【静】PJDIOS 漏了三种 MP4：声音是 MP3 的、MOV 改名的、`ctts` 版本 1 的。第一种 PJDIOS 实测过，进歌就闪退。导入时要拦下。
+- 【实，仅电脑】VP9 用 IVF 每帧时间。H.264 以首个视频块 `+20` 定时间基、以 POC 定显示次序。`+16` 的块时标和 SPS 的 VUI 都不参与换算。短于歌曲超过半秒才提示黑尾，宽高比与 16∶9 相差超过 0.02 才提示拉伸。
+- 【实，仅电脑】拒绝奇数宽的 VP9、旧 MPEG 和三种危险 MP4。MP4 的主品牌不能是 `qt  `，每轨的 `ctts` 只收版本 0，`mp4a` 必须有完整 `esds` 且对象类型是 `0x40`。MPEG-2 AAC 也不在可用范围内。坏片不生成播放文件，歌曲可以保留。
+- 【实，仅电脑】VP9 逐帧核 profile。MP4 同轨的每份样本描述都须合格，画面尺寸必须相同。即使 `stsc` 缺失、不全或只引用第一项，也检查全部描述。每个 `avcC` 只核第一份 SPS。
+- 【实，仅电脑】[选片](../../modkit/Sources/PJDModKit/AndroidMovies.swift)按生效歌表先找本包，再随方案查其他启用包，最后找官方。每包先查原路径，再试同名 USM、MP4。没写路径才试原曲号。选中的影片直接引用包内成品，官方命中沿用原路径。不能播放时按 [B02 至 B06](../MODS.md#8-背景)选择其他背景。
+- 【实，仅电脑】设备传入[影片上限](../formats/kernel.md#34-影片选择和限额)，列包、应用和开库恢复共用。宽高或每秒像素超限不拒歌。只调上限不必重导，已有自校验摘要的旧记录也可按新上限重算。要补做新版格式检查则要重导完整包。
+
+**影片核对**
+- 需要本机的代表包与两部旧 MPEG 样本。首次运行 `python -B -m pjd.movies --record-k1`，从 `04df4fb` 的源码独立编译并记录 K1 的 120 组输入与输出摘要。已有基准时不覆盖。
+- `python -B tools/gate.py check movies` 分六片核对。可用 `python -B -m pjd.movies --shard 1/6` 单跑第一片。输入、内核、门和[逐帧检查程序](../../tools/movie_frames.py)都未变的已核项目可复用。
+- 【静】在 WSL 临时工作区的 `private/lab/K8/` 换封装，逐文件比对 K1 摘要，再独立核对视频帧数、载荷、解码与显示时间和索引，用完清理成品。工作副本的 `private/lab/K8/` 只存基准和核对记录，逐次耗时、每秒帧数和峰值内存在 `private/logs/movies/`。
 
 **封面和小图**
 - 封面直接当背景图，不现编影片。PJDIOS 编静态影片的 `StaticMovie`、`MovieChroma` 用苹果的编码器，安卓不用。
@@ -38,7 +45,6 @@
 | 宽精灵表打开以后，三种启动的选曲图都对 | C7 |
 | 运行层现在只认 MP4，WebM 一进歌多半闪退【静】 | C9 |
 | 封面和小图的安卓实现，真包的静态背景 | K7，封面和小图再由 D2 看 |
-| 三种坏 MP4；超过 512 MiB 的影片应退回封面，现在整首不收 | K8 |
 | 跨包查找、同名素材改号和内容复用 | K9 乙，Core 归 K15 |
 | 影片真的在动、3D 里有人；1080p 影片的负载 | D2、D4 |
 
@@ -47,5 +53,6 @@
 | 类别 | 路径 |
 | --- | --- |
 | 内核 | `modkit/Sources/PJDModKit/` 的 `Artwork`、`Atlas`、`Covers`、`DeviceCovers`、`DeviceSprites`、`SpriteDB`、`DeviceMovie`、`Media`、`StaticMovie`、`MovieChroma`、`DeviceScenes`、`DeviceSceneFacts`、`DeviceSceneLayer`、`DeviceSceneTables`（都是 `.swift`） |
-| 安卓内核 | `modkit/Sources/PJDModKit/` 的 `AndroidStill.swift`、`AndroidThumbnail.swift`、`AndroidSceneFields.swift`、`AndroidSceneLimits.swift`、`AndroidScenePreview.swift`、`AndroidMotion.swift`、`AndroidSceneTables.swift` |
+| 安卓内核 | `modkit/Sources/PJDModKit/` 的 `AndroidStill.swift`、`AndroidThumbnail.swift`、`AndroidSceneFields.swift`、`AndroidSceneLimits.swift`、`AndroidScenePreview.swift`、`AndroidMotion.swift`、`AndroidSceneTables.swift`、`AndroidMovieLimits.swift`、`AndroidMovies.swift` |
+| 影片用例 | [门](../../pjd/movies.py)、[逐帧检查](../../tools/movie_frames.py)、[自制期望](../../tests/MovieCases.tsv)、[内核测试](../../modkit/Tests/PJDModKitTests/AndroidMovieTests.swift)、[多份描述和旧包](../../modkit/Tests/PJDModKitTests/AndroidMovieDescriptionTests.swift) |
 | 插件 | `features/` 的 `wide-sprites`、`edit-motion-stop` |

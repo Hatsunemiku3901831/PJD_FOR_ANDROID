@@ -9,6 +9,7 @@ public struct DeviceLibrary {
     let catalog: DeviceCatalog
     package var kernelVersion: String?
     package var sceneLimits = SceneLimits()
+    package var movieLimits = MovieLimits()
 }
 
 extension DeviceLibrary {

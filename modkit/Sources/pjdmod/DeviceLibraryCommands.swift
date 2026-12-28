@@ -6,6 +6,7 @@ private extension JSON {
         get throws {
             var library = try DeviceLibrary(mods: url("mods"), base: url("base"))
             library.sceneLimits = try SceneLimits(get("limits"))
+            library.movieLimits = try MovieLimits(get("limits"))
             library.kernelVersion = androidVersion().map { String(cString: $0) }
             return library
         }
@@ -94,7 +95,7 @@ let libraryCommands: [String: Operation] = [
         try DeviceLibrary.open(mods: request.url("mods"), base: request.url("base"),
                                mounted: request["mounted"].strings, busy: request["busy"].boolean,
                                kit: androidVersion().map { String(cString: $0) },
-                               limits: SceneLimits(request.get("limits")))
+                               limits: SceneLimits(request.get("limits")), movieLimits: MovieLimits(request.get("limits")))
     },
     "device-list": { try $0.library.list() },
     "device-order": { request in

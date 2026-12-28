@@ -21,7 +21,8 @@ struct AndroidIntake {
         let songs = try input.songRows { try step("转制", $0, input.tracks.count, 0) }
         let files = input.files
         let parts = try library.inspectParts(input, songs: songs, facts: library.catalog.facts(), step: step)
-        if parts.get("reason") != nil && item.nested && parts.get("audio") == nil && !songs.contains(where: { $0.get("voice") != nil }) {
+        if parts.get("reason") != nil && item.nested && parts.get("audio") == nil && parts.get("movies") == nil
+            && !songs.contains(where: { $0.get("voice") != nil }) {
             notes.append("找到了里面的包，已跳过外层空目录 \(folder)")
             return
         }

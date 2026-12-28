@@ -7,7 +7,7 @@ struct SongAudio {
     var providers = [URL: (id: String, root: URL)]()
 
     init(_ fields: inout SongFields, pv: String, files local: DevicePackFiles,
-         selection: [JSON]?, sources: AndroidSources?, presentation: DevicePackFiles?) throws {
+         selection: [JSON]?, sources: AndroidSources?, movie: JSON?) throws {
         let tracks = try selection ?? AudioLibrary().select(
             AudioLibrary.declaration(fields, files: local, notes: []), owner: local.id
         ).rows
@@ -43,10 +43,17 @@ struct SongAudio {
             files[alias] = file
             if owner != local.id, let root = origin?.originals { providers[file] = (owner, root) }
         }
-        if let presentation, presentation.id != local.id, let root = presentation.originals {
-            for key in presentation.movieRecords.keys {
-                if let file = presentation.files[key] { providers[file.url] = (presentation.id, root) }
+        if let movie {
+            let alias = "rom/movie/\(pv).mp4", path = try movie["path"].text
+            guard let owner = try movie.get("owner")?.text else {
+                official[alias] = path
+                return
             }
+            guard let origin = sources?[owner]?.input.files, let file = origin.files[path]?.url else {
+                throw ModKitError("没有找到影片 \(path)")
+            }
+            files[alias] = file
+            if owner != local.id, let root = origin.originals { providers[file] = (owner, root) }
         }
     }
 }

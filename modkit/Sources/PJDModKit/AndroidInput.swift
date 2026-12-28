@@ -20,9 +20,7 @@ struct AndroidInput {
         var index = DevicePackFiles(folder, config: config, ordered: view.active.map { ($0.name, $0.file.url) })
         index.originals = originals
         index.official = official
-        for item in view.active where item.file.row.get("originalSha256") != nil && index.movieRecords[item.key] == nil {
-            index.movieRecords[item.key] = item.file.row
-        }
+        index.movieRecords = view.movieFiles.mapValues(\.row)
         files = index
         var bad = [JSON](), messages = [String]()
         var scenes = [Int: SongFields]()
@@ -120,7 +118,8 @@ struct AndroidInput {
             ["character": .string(role), "source": .int(cos)]
         }
         var notes = [String](), movie = false
-        for key in try movieCandidates(item) {
+        let paths = try movieCandidates(item)
+        for key in paths {
             guard let record = files.movieRecords[key] else { continue }
             if record.get("movie") != nil { movie = true; notes.removeAll(); break }
             if let reason = record.get("movieError") {
@@ -131,7 +130,10 @@ struct AndroidInput {
         let pv: JSON = ["base": .string(movie ? "movie" : "cover"), "movie": .strings(notes)]
         // 登记有效后再认领音轨。被拒歌曲的文件仍可作为独立音轨供其他包使用。
         let voice = try AudioLibrary.declaration(item.song, files: files, notes: picked.notes)
-        var row: JSON = ["voice": voice, "pv": pv]
+        var row: JSON = ["voice": voice, "pv": pv, "moviePaths": .strings(paths)]
+        let official = paths.filter { $0.hasPrefix("movie/") && ($0.hasSuffix(".mp4") || $0.hasSuffix(".usm")) }
+        let stock = Dictionary(uniqueKeysWithValues: official.compactMap { key in files.official[key].map { (key, $0) } })
+        if !stock.isEmpty { row = try row.merging(["movieStock": .fields(stock)]) }
         if unbacked {
             row = try row.merging(["status": .string("unbacked"), "reason": .string("没有自带谱" + detail)])
         } else {

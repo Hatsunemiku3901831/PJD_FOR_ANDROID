@@ -30,7 +30,7 @@ struct AndroidSources {
     }
 
     func media(_ path: String, preferring id: String?, official: [String: String] = [:]) -> MediaSource? {
-        MediaSource.find(path, preferring: id, order: packs.map(\.input.id), official: official) {
+        MediaSource.find([path], preferring: id, order: packs.map(\.input.id), official: official) {
             self[$0]?.file($1) != nil
         }
     }
@@ -59,6 +59,7 @@ extension DeviceLibrary {
         var doc = try parts.merging(["scene": .bool(assigned.scene)])
         let audio = try files.audio.other(files)
         if audio.truth { doc = try doc.merging(["audio": audio]) }
+        if !files.movieRecords.isEmpty { doc = try doc.merging(["movies": .bool(true)]) }
         if !hasParts && !viable && !assigned.scene {
             let why = !songs.isEmpty ? "没有合格的歌曲" : files.costumes ? "没有合格的衣装" : "没有可以使用的文件"
             doc = try doc.merging(["reason": .string(why)])
@@ -70,7 +71,7 @@ extension DeviceLibrary {
     func withSongMedia(_ doc: JSON) throws -> JSON {
         guard try doc["enabled"].boolean, doc.get("base") != nil,
               try doc["songs"].items.contains(where: { song in
-                  guard song.get("voice") == nil else { return false }
+                  guard song.get("voice") == nil || song.get("moviePaths") == nil else { return false }
                   return try ["ok", "unbacked"].contains(song["status"].text)
               }) else { return doc }
         let input = try AndroidPack(doc, library: self).input
@@ -80,7 +81,8 @@ extension DeviceLibrary {
     func refreshParts(_ doc: JSON, input: AndroidInput, facts: DeviceFacts) throws -> JSON {
         let songs = try input.songRows { _ in try AndroidWork.check() }
         let parts = try inspectParts(input, songs: songs, facts: facts, step: AndroidWork.step)
-        let fixed = try JSON.object(doc.pairs.filter { !["reason", "audio"].contains($0.0) }).merging(["songs": .array(songs)])
+        let fixed = try JSON.object(doc.pairs.filter { !["reason", "audio", "movies"].contains($0.0) })
+            .merging(["songs": .array(songs)])
         let notes = try Set(doc["notes"].strings + parts["notes"].strings).sorted()
         return try fixed.merging(parts).merging(["base": .string(catalog.manifest), "notes": .strings(notes)])
     }

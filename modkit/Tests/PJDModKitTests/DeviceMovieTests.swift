@@ -201,17 +201,41 @@ struct DeviceMovieTests {
         big(body.count + 8) + Data(name.utf8) + body
     }
 
-    func mp4(subtitles: Bool = false) -> Data {
-        func track(_ kind: String, _ entry: Data, _ times: Data = Data()) -> Data {
+    func sound(_ type: UInt8, expanded: Bool = false) -> Data {
+        func descriptor(_ tag: UInt8, _ body: Data) -> Data {
+            let count = UInt8(body.count)
+            return Data(expanded ? [tag, 0x80, 0x80, 0x80, count] : [tag, count]) + body
+        }
+        let audio = Data([type, 0x15]) + Data(count: 11) + descriptor(5, Data([0x12, 0x10]))
+        let flags = expanded ? Data([0xe0, 0, 2, 2, 97, 98, 0, 3]) : Data([0])
+        let body = Data([0, 1]) + flags + descriptor(4, audio) + descriptor(6, Data([2]))
+        let entry = big(0, 1, 0, 0, 0x0002_0010, 0, 44100 << 16)
+        return entry + box("esds", big(0) + descriptor(3, body))
+    }
+
+    private static let aac = DeviceMovieTests().sound(0x40)
+    private static let both = DeviceMovieTests().big(0, 2, 1, 1, 1, 2, 1, 2)
+
+    func mp4(subtitles: Bool = false, sound: Data? = Self.aac, composition: UInt8? = nil,
+             secondAudio: Data? = nil, secondSPS: Data? = nil, firstSPS: Data? = nil, stsc: Data? = Self.both) -> Data {
+        func track(_ kind: String, _ entry: Data, _ times: Data = Data(), second: Data? = nil) -> Data {
             let hdlr = box("hdlr", big(0, 0) + Data(kind.utf8))
             let mdhd = box("mdhd", big(0x0100_0000, 0, 0, 0, 0, 12800))
-            let stbl = box("stbl", box("stsd", big(0, 1) + entry) + times)
+            let entries = box("stsd", big(0, second == nil ? 1 : 2) + entry + (second ?? Data()))
+            let chunks = second == nil ? Data() : stsc.map { box("stsc", $0) } ?? Data()
+            let stbl = box("stbl", entries + times + chunks)
             return box("trak", box("mdia", mdhd + hdlr + box("minf", stbl)))
         }
-        let avcC = box("avcC", Data([1, 0x4d, 0, 0x1e, 255, 225, 0, 7]) + sps)
-        let times = box("stts", big(0, 2, 2, 512, 1, 500))
-        var tracks = track("vide", box("avc1", Data(count: 78) + avcC), times)
-        tracks += track("soun", box("mp4a", Data()))
+        func video(_ data: Data) -> Data {
+            let avcC = box("avcC", Data([1, 0x4d, 0, 0x1e, 255, 225, 0, UInt8(data.count)]) + data)
+            return box("avc1", Data(count: 78) + avcC)
+        }
+        var times = box("stts", big(0, 2, 2, 512, 1, 500))
+        if let composition { times += box("ctts", big(Int(composition) << 24, 1, 3, 0)) }
+        var tracks = track("vide", video(firstSPS ?? sps), times, second: secondSPS.map(video))
+        if let sound {
+            tracks += track("soun", box("mp4a", sound), second: secondAudio.map { box("mp4a", $0) })
+        }
         if subtitles { tracks += track("text", box("text", Data())) }
         return ftyp + box("moov", tracks)
     }

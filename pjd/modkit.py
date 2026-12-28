@@ -144,7 +144,14 @@ SCENE_CASES = {
     "AndroidSceneLimitsTests/brokenLimit",
     "AndroidSceneRangeTests/setRange", "AndroidSceneLimitsTests/adjustable", "AndroidSceneLimitsTests/invalid",
 }
+MOVIES = {
+    "AndroidMovieTests/" + name for name in (
+        "mp4Tracks", "unsafeMP4", "unsafeUSM", "timestamps", "ownFirst", "borrow", "absent", "stock",
+        "fallback", "limits", "size", "advice", "descriptions", "descriptionLimits", "oldMovies", "longClock",
+    )
+}
 EXTRA = {
+    *MOVIES,
     *set.union(*VOICES.values()), "AndroidVoiceSamplesTests/realCover", "AndroidVoiceSamplesTests/timelines",
     *SCENE_CASES, "AndroidSceneSamplesTests/convert",
     *SONGS, "AndroidSongSamplesTests/inspectSources",

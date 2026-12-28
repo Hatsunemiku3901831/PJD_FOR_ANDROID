@@ -8,14 +8,18 @@ struct MediaSource {
         String(path.replacing("\\", with: "/").lowercased().trimmingPrefix("rom/"))
     }
 
-    static func find(_ path: String, preferring id: String?, order: [String], official: [String: String],
-                     contains: (String, String) -> Bool) -> MediaSource? {
-        let key = key(path)
-        if let id, contains(id, key) { return MediaSource(owner: id, path: key) }
-        if let owner = order.first(where: { $0 != id && contains($0, key) }) {
-            return MediaSource(owner: owner, path: key)
+    static func find(_ paths: [String], preferring id: String?, order: [String], official: [String: String],
+                     contains: (String, String) throws -> Bool) rethrows -> MediaSource? {
+        let keys = paths.map(key)
+        if let id, let path = try keys.first(where: { try contains(id, $0) }) {
+            return MediaSource(owner: id, path: path)
         }
-        return official[key].map { MediaSource(owner: nil, path: "rom/" + $0) }
+        for owner in order where owner != id {
+            if let path = try keys.first(where: { try contains(owner, $0) }) {
+                return MediaSource(owner: owner, path: path)
+            }
+        }
+        return keys.lazy.compactMap { official[$0] }.first.map { MediaSource(owner: nil, path: "rom/" + $0) }
     }
 }
 
@@ -89,7 +93,7 @@ struct AudioLibrary {
         let own = try declaration["own"]
         var rows = [JSON](), notes = [String]()
         for (i, raw) in paths.enumerated() {
-            let match = MediaSource.find(raw, preferring: owner, order: order, official: official) {
+            let match = MediaSource.find([raw], preferring: owner, order: order, official: official) {
                 $0 == owner ? own.get($1) != nil : tracks[$0]?[$1] != nil
             }
             let broken = match.map { hit in

@@ -244,18 +244,20 @@ private struct DeviceTrack {
         do {
             let movies = work.appendingPathComponent("movies")
             let out = work.appendingPathComponent("ready/songs/" + id)
-            var (movie, notes) = try deviceBackground(item, files: presentation ?? files,
-                                                        out: movies.appendingPathComponent(id))
+            let movie = row.get("selectedMovie")
+            var notes = try row["pv"]["movie"].strings
             let song = try DeviceSong(item, files: files, movie: movie != nil,
                                       out: work.appendingPathComponent("converted/\(id)/pack"),
-                                      selection: row["audio"].items, sources: sources, presentation: presentation)
+                                      selection: row["audio"].items, sources: sources, presentation: presentation,
+                                      selectedMovie: movie)
             let job = try SongConversion(song.item, slot: slot, root: work, bindings: refs.costumes,
                                          relaxed: song.sources, originals: files.originals)
             if let movie {
                 charts = job.charts
-                let report = try movie.info.merging(job.audioReport())
-                choice = try job.convert(movie: movie.file, report: report, out: out, source: true)
-                notes = try movieNotes(charts, movie.info)
+                let file = song.item.audio?.files[job.song["movie_file_name"]!]
+                let report = try (movie.get("info") ?? [:]).merging(job.audioReport())
+                choice = try job.write(media: file, report: report, out: out, source: true, still: nil)
+                if let info = movie.get("info") { notes = try movieNotes(charts, info) }
             } else {
                 choice = try job.convert(media: media, movies: movies, out: out)
                 charts = try JSON.read(out.appendingPathComponent("songs.json").path).items[0]["charts"]

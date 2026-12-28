@@ -36,9 +36,11 @@ func loadPack(_ root: URL, choice: JSON, bindings: [String:Int] = [:], checkMedi
     let alts = try alternateFiles(song)
     for (alias, path) in official {
         let key = String(path.lowercased().trimmingPrefix("rom/"))
-        try require((alias == song["song_file_name"] || alts.contains(alias)) && key.hasPrefix("sound/song/")
-                    && key.hasSuffix(".ogg") && originals?.input.files.official[key].map { "rom/" + $0 } == path,
-                    "\(pid) 官方音轨不符，\(path)")
+        let movie = alias == song["movie_file_name"] && key.hasPrefix("movie/") &&
+            (key.hasSuffix(".mp4") || key.hasSuffix(".usm"))
+        let audio = (alias == song["song_file_name"] || alts.contains(alias)) && AudioIndex.accepts(key)
+        try require((audio || movie) && originals?.input.files.official[key].map { "rom/" + $0 } == path,
+                    "\(pid) 官方媒体不符，\(path)")
     }
     let wide = needsLongLyrics(song)
     guard case .array(let requestedFeatures) = try pack["requires"] else {
@@ -149,7 +151,11 @@ private func declarations(_ root: URL, _ path: URL, _ pid: String, _ lock: Strin
             file = path.appendingPathComponent(name)
         }
         let bytes = try deviceSize(file, directory: false)
-        guard (1...allowedFiles[role]!.limit).contains(bytes) else { throw ModKitError("\(pid): bad file \(name)") }
+        // 受控影片在选片时已按本次限额检查过。未引用原件的独立包仍受原来的上限约束。
+        let selectedMovie = role == "movie" && declaration.get("origin") != nil
+        guard bytes > 0 && (selectedMovie || bytes <= allowedFiles[role]!.limit) else {
+            throw ModKitError("\(pid): bad file \(name)")
+        }
         let expected = try JSON.object(fields + record(file.path).pairs)
         try require(declaration.canonical() == expected.canonical(), "\(pid): bad file \(name)")
         checked[name] = file

@@ -64,7 +64,7 @@ struct AndroidOriginals {
         let fm = FileManager.default
         try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         var movie: JSON?, failure: String?
-        if ["usm", "mp4"].contains(source.pathExtension.lowercased()) {
+        if ["usm", "mp4", "webm"].contains(source.pathExtension.lowercased()) {
             do {
                 movie = try deviceMovie(source, to: target)
             } catch let error as ModKitError {

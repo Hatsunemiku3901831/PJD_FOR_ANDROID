@@ -62,16 +62,21 @@ package struct SongConversion {
         try write(media: movie, report: report, out: out, source: source, still: nil)
     }
 
-    func write(media: URL, report: JSON, out: URL, source: Bool, still: StillBackground?) throws -> JSON {
+    func write(media: URL?, report: JSON, out: URL, source: Bool, still: StillBackground?) throws -> JSON {
         let actual = try source ? report : JSON.object(report.pairs.filter {
             !["cover_sha256","sprite","preview_sha256","purpose"].contains($0.0)
         })
         guard let movieName = still?.group ?? song["movie_file_name"] else { throw ModKitError("\(item.pid) 缺少影片声明") }
         let audioName = song["song_file_name"]!
-        let charts = still?.charts ?? self.charts, files = still?.files ?? self.files, part = still?.part ?? self.part
-        var resources = [("db","database/song.txt"), ("cover","art/cover.farc"), ("thumbs","art/thumbs.farc"),
-                         (movieName,still == nil ? "movie/cover.mp4" : "art/background.farc")]
+        let charts = still?.charts ?? self.charts, part = still?.part ?? self.part
+        var files = still?.files ?? self.files
+        var resources = [("db","database/song.txt"), ("cover","art/cover.farc"), ("thumbs","art/thumbs.farc")]
         let official = item.audio?.official ?? [:]
+        if official[movieName] == nil {
+            guard let media else { throw ModKitError("\(item.pid) 缺少影片实物") }
+            files[movieName] = media
+            resources.append((movieName, still == nil ? "movie/cover.mp4" : "art/background.farc"))
+        }
         if official[audioName] == nil { resources.append((audioName, "audio/song.ogg")) }
         for (i, chart) in try charts.pairs.enumerated() {
             resources.append((chart.0, "charts/chart_\(i+1).dsc"))
@@ -106,7 +111,7 @@ package struct SongConversion {
             let file: URL
             var fields: [(String, JSON)] = [("role", .string(role))]
             if let originals, role == "audio" || role == "movie" {
-                file = key == movieName ? media : files[key]!
+                file = files[key]!
                 let provider = item.audio?.providers[file]
                 let prefix = (provider?.root ?? originals).path + "/"
                 if let provider { fields.append(("provider", .string(provider.id))) }
@@ -116,7 +121,7 @@ package struct SongConversion {
                 file = out.appendingPathComponent(relative)
                 try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 if key == "db" { try part.write(to: file) }
-                else { try FileManager.default.copyItem(at: key == movieName ? media : files[key]!, to: file) }
+                else { try FileManager.default.copyItem(at: files[key]!, to: file) }
             }
             declarations.append((relative, try .object(fields + record(file.path).pairs)))
         }

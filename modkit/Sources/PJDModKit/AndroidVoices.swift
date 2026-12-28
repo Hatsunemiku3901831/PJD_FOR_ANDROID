@@ -77,7 +77,7 @@ func voiceSelection(_ packs: [JSON], occupied: Set<Int>, storage: AndroidStorage
             }
             var fields = item.presented(by: presentation).song
             let picked = try PickedCharts(&fields, pv: pv, files: source.files, movie: false, out: nil)
-            let changed = ["title", "needs", "officialAudio", "audio", "voiceNotes"]
+            let changed = ["title", "needs", "officialAudio", "audio", "voiceNotes", "moviePaths", "movieStock"]
             let kept = try row.pairs.filter { !changed.contains($0.0) }
             let additions = try other.pairs.filter { changed.contains($0.0) }
             return try JSON.object(kept + additions).merging([

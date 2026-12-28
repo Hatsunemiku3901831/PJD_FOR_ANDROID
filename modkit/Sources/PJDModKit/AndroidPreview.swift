@@ -35,6 +35,9 @@ struct AndroidPreview {
         if library.sceneLimits != SceneLimits() {
             stamp = try stamp.merging(["limits": library.sceneLimits.doc])
         }
+        if let limits = library.movieLimits.doc {
+            stamp = try stamp.merging(["movieLimits": limits])
+        }
         key = try fingerprint(stamp)
     }
 

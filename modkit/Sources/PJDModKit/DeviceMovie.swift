@@ -18,6 +18,7 @@ package func deviceMovie(_ source: URL, to out: URL) throws -> JSON {
     if units[0].starts(with: "DKIF".utf8) {
         movie = try webm(units)
     } else {
+        try require(!units[0].starts(with: [0, 0, 1, 0xb3]), "画面编码是 MPEG-1，只能放 VP9 和 H.264")
         try require(units[0].starts(with: [0, 0, 1]) || units[0].starts(with: [0, 0, 0, 1]), "加密了，或者编码不认识")
         movie = try mp4(units, rate: rate)
     }
@@ -52,7 +53,8 @@ private func webm(_ units: [Data]) throws -> Remuxed {
     let width = try head.little(12, 2), height = try head.little(14, 2)
     let den = try head.little(16, 4), num = try head.little(20, 4)
     try require(codec == "VP90", "画面编码是 \(codec)，只能放 VP9 和 H.264")
-    try require((180...4096).contains(width) && (180...2304).contains(height), "画面是 \(width)×\(height)，大小放不了")
+    try require(width.isMultiple(of: 2) && (180...4096).contains(width) && (180...2304).contains(height),
+                "画面是 \(width)×\(height)，大小放不了")
     var times = [Int](), clusters = [(time: Int, size: Int, parts: [Data])]()
     for (i, unit) in units.enumerated() {
         if i.isMultiple(of: 128) { try AndroidWork.check() }
@@ -64,7 +66,7 @@ private func webm(_ units: [Data]) throws -> Remuxed {
         let data = try unit.part(start + 12, size), first = try data.big(0, 1)
         let time = Int((seconds * 1000).rounded(.toNearestOrEven)), key = first & 0xcc == 0x80
         guard time > times.last ?? -1, key || i > 0 else { throw unusualMovie }
-        if i == 0 { try require(first & 0x30 == 0, "VP9 只能放 profile 0") }
+        try require(first & 0x30 == 0, "VP9 只能放 profile 0")
         if key || time - clusters[clusters.count - 1].time > 30000 {
             clusters.append((time, 0, [element(0xe7, time)]))
         }
@@ -309,34 +311,86 @@ private struct Bits {
 }
 
 private func checkMP4(_ bytes: Data) throws -> JSON {
-    let moov = try bytes.boxes().first("moov").boxes()
+    let boxes = try bytes.boxes()
+    try require(!boxes.first("ftyp").cut(0, 4).elementsEqual("qt  ".utf8), "影片其实是 MOV")
+    let moov = try boxes.first("moov").boxes()
     try require(!moov.contains { $0.name == "mvex" }, "MP4 是分段的")
-    var videos = [[Box]](), sounds = [String]()
+    var videos = [(media: [Box], table: [Box])](), sounds = [[Box]]()
     for trak in moov where trak.name == "trak" {
         let media = try trak.body.boxes().first("mdia").boxes()
+        let table = try media.sampleTable()
+        for offsets in table where offsets.name == "ctts" {
+            try require(offsets.body.big(0, 1) == 0, "影片的时间写法放不了")
+        }
         switch try String(decoding: media.first("hdlr").cut(8, 4), as: UTF8.self) {
-        case "vide": videos.append(media)
-        case "soun": sounds.append(try media.sampleTable().entry().name)
+        case "vide": videos.append((media, table))
+        case "soun": sounds.append(try table.entries())
         default: throw ModKitError("带着字幕或别的轨")
         }
     }
     try require(videos.count == 1, "有 \(videos.count) 条视频轨")
-    try require(sounds.isEmpty || sounds == ["mp4a"], "音轨只能有一条 AAC")
-    let table = try videos[0].sampleTable(), entry = try table.entry()
-    try require(entry.name == "avc1", "画面编码是 \(entry.name)，MP4 里只能放 H.264")
-    let avcC = try entry.body.cut(78, entry.body.count - 78).boxes().first("avcC")
-    let picture = try pictureSize(avcC.cut(8, avcC.big(6, 2)))
-    let header = try videos[0].first("mdhd"), scale = try header.big(header.big(0, 1) == 1 ? 20 : 12, 4)
+    try require(sounds.count <= 1 && sounds.joined().allSatisfy { $0.name == "mp4a" }, "音轨只能有一条 AAC")
+    for sound in sounds.joined() { try checkAAC(sound.body) }
+    let table = videos[0].table
+    let pictures = try table.entries().map { entry in
+        try require(entry.name == "avc1", "画面编码是 \(entry.name)，MP4 里只能放 H.264")
+        let avcC = try entry.body.cut(78, entry.body.count - 78).boxes().first("avcC")
+        return try pictureSize(avcC.cut(8, avcC.big(6, 2)))
+    }
+    let picture = pictures[0]
+    guard pictures.allSatisfy({ $0.width == picture.width && $0.height == picture.height }) else { throw unusualMovie }
+    let clock = try movieClock(videos[0].media, table)
+    // 先拆出整秒，余数小于 32 位时间基。长片的总时钟乘千可能超出 64 位。
+    let (seconds, remainder) = clock.ticks.quotientAndRemainder(dividingBy: clock.scale)
+    guard seconds <= UInt64(Int.max / 1000),
+          let ms = Int(exactly: seconds * 1000 + remainder * 1000 / clock.scale) else { throw brokenMovie }
+    return movieInfo("h264", picture.width, picture.height, clock.frames, ms)
+}
+
+private func checkAAC(_ entry: Data) throws {
+    let esds = try entry.cut(28, entry.count - 28).boxes().first("esds")
+    let es = try esds.descriptor(3, at: 4)
+    // ES_ID 后依次可能有依赖流号、带长度的 URL 和时钟流号。
+    let flags = try es.big(2, 1)
+    var at = 3
+    if flags & 0x80 != 0 { at += 2 }
+    if flags & 0x40 != 0 { at += try 1 + es.big(at, 1) }
+    if flags & 0x20 != 0 { at += 2 }
+    let decoder = try es.descriptor(4, at: at)
+    try require(decoder.big(0, 1) == 0x40, "影片的声音不是 AAC")
+    guard decoder.count >= 13 else { throw brokenMovie }
+    // 05 的长度只能在 04 内计算，不能跨到后面的 SL 描述。
+    if decoder.count > 13, try decoder.big(13, 1) == 5 { _ = try decoder.descriptor(5, at: 13) }
+}
+
+// 合格的成品在查询设备上限时只读视频时间表，不用应答中已截短的毫秒数。
+func moviePixelRateFits(_ file: URL, width: Int, height: Int, limit: Int) throws -> Bool {
+    let bytes = try Data(contentsOf: file, options: .alwaysMapped)
+    for track in try bytes.boxes().first("moov").boxes() where track.name == "trak" {
+        let media = try track.body.boxes().first("mdia").boxes()
+        guard try media.first("hdlr").cut(8, 4).elementsEqual("vide".utf8) else { continue }
+        let clock = try movieClock(media, media.sampleTable())
+        let pixels = Double(width) * Double(height) * Double(clock.frames) * Double(clock.scale)
+        return pixels <= Double(limit) * Double(clock.ticks)
+    }
+    throw brokenMovie
+}
+
+private func movieClock(_ media: [Box], _ table: [Box]) throws -> (frames: Int, ticks: UInt64, scale: UInt64) {
+    let header = try media.first("mdhd"), scale = try UInt64(header.big(header.big(0, 1) == 1 ? 20 : 12, 4))
     let times = try table.first("stts")
-    var frames = 0, ticks = 0
+    var frames: UInt64 = 0, ticks: UInt64 = 0
     for i in 0..<(try times.big(4, 4)) {
         if i.isMultiple(of: 1024) { try AndroidWork.check() }
-        let count = try times.big(8 + 8 * i, 4)
-        frames &+= count
-        ticks &+= try count &* times.big(12 + 8 * i, 4)
+        // 段数、每段帧数和每帧时钟都是 32 位无符号数。只有多段时钟相加可能溢出。
+        let count = try UInt64(times.big(8 + 8 * i, 4)), delta = try UInt64(times.big(12 + 8 * i, 4))
+        frames += count
+        let (sum, overflow) = ticks.addingReportingOverflow(count * delta)
+        guard !overflow else { throw brokenMovie }
+        ticks = sum
     }
-    guard frames > 0, scale > 0 else { throw brokenMovie }
-    return movieInfo("h264", picture.width, picture.height, frames, ticks &* 1000 / scale)
+    guard let count = Int(exactly: frames), count > 0, ticks > 0, scale > 0 else { throw brokenMovie }
+    return (count, ticks, scale)
 }
 
 private typealias Box = (name: String, body: Data)
@@ -351,14 +405,27 @@ private extension [Box] {
         try first("minf").boxes().first("stbl").boxes()
     }
 
-    func entry() throws -> Box {
+    func entries() throws -> [Box] {
         let table = try first("stsd")
-        guard let entry = try table.cut(8, table.count - 8).boxes().first else { throw brokenMovie }
-        return entry
+        let entries = try table.cut(8, table.count - 8).boxes()
+        guard !entries.isEmpty, try entries.count == table.big(4, 4) else { throw brokenMovie }
+        return entries
     }
 }
 
 private extension Data {
+    // MPEG-4 描述长度由一至四个七位组组成，上一位为 1 表示后面还有一组。
+    func descriptor(_ tag: Int, at offset: Int) throws -> Data {
+        guard try big(offset, 1) == tag else { throw brokenMovie }
+        var length = 0
+        for i in 1...4 {
+            let byte = try big(offset + i, 1)
+            length = length << 7 | (byte & 0x7f)
+            if byte < 0x80 { return try cut(offset + i + 1, length) }
+        }
+        throw brokenMovie
+    }
+
     func cut(_ offset: Int, _ length: Int) throws -> Data {
         guard length >= 0, length <= count - offset else { throw brokenMovie }
         return try part(offset, length)
