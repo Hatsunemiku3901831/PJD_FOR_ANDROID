@@ -237,6 +237,17 @@ python -B tools/build.py debug
 
 【实】Gradle 缓存放在 `private/build/gradle-home`，首次构建从 Google Maven 和 Maven Central 解析依赖。用 AGP 的调试身份，留在本机 `private/android-user`。调试包使用系统驱动，只打包 arm64。运行层 `libdmhost.so` 使用 r27c，内核 `libPJDKit.so` 和 JNI 桥 `libpjdfjni.so` 使用 r30。后两份带符号的原件在 `private/build/modkit/android/debug/`，用于同一构建的崩溃定位。
 
+### C5 甲的离线试验环境
+
+【实，仅电脑】独立试验包 `dev.pjdfa.game.lab` 用 Windows x64、.NET SDK 10.0.405、运行时 10.0.16、NDK r27c、JDK 21、Android SDK 36 和 Build Tools 36.0.0 编制。试验源码和产物只留本机。这套环境仅用于试验，主应用的构建步骤保持不变。
+
+1. 按[五份 NuGet 包的登记](../THIRD-PARTY.md#c5-甲的翻译器试验)核对包名、版本、作者、许可及 SHA-256。前四份放同一个本地源，Linux arm64 编译器放第二个本地源。用短路径单独设置 `DOTNET_CLI_HOME` 和 `NUGET_PACKAGES`。本次长路径曾触发 MSB3030，缩短试验目录后通过。
+2. 用当前源码先编桌面翻译器，核对内嵌源码摘要。试验工程引用这次编出的依赖，启用 `PublishAot`、`InvariantGlobalization`、`AllowUnsafeBlocks`、`JsonSerializerIsReflectionEnabledByDefault`。摘要计算静态链接已登记的 liblzma，资源 JSON 用 CRLF。
+3. 把 r27c 的 LLVM 和 .NET SDK 加到当前进程的 PATH。`dotnet publish` 用 `-r linux-bionic-arm64 -c Release -m:1`，仅用两次 `--source` 指定本地源。设置 `DisableUnsupportedError=true`、`PublishAotUsingRuntimePack=true`、`IlcSingleThreaded=true`、`NuGetAudit=false`。用 `llvm-readelf -hlWd` 核 AArch64、解释器 `/system/bin/linker64` 和依赖 `libdl.so`、`libm.so`、`libc.so`。
+4. 用 javac、D8 的 release 模式、aapt2 和 zipalign 组装未签名包，最低 API 31，目标 API 36。清单回读为 `debuggable=false`、`extractNativeLibs=true`。可执行文件置于 `lib/arm64-v8a/libdmsh_xlate.so`，配方和摘要表置于资产目录。
+
+【实，仅电脑】编译有 IL2026、IL3050 各 8 条警告。试验子程序的 LOAD 对齐为 4096 字节。未验 16 KiB 页设备。按任意偏移连续 32 字节原文核对，清洁检查未通过。甲的独立样包未签名、未装机。甲乙合包仅限自用机试验，使用独立的一次性签名，签后重扫仍未通过。应用进程内的翻译和配方套用均未实测。
+
 ## 安装调试包和启动
 
 ```powershell

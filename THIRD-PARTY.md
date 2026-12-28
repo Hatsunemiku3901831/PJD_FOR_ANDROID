@@ -26,6 +26,20 @@
 | [XZ Utils 的 liblzma](modkit/THIRD-PARTY.md) | CDigest 复用内核已有的 SHA-256 和轮常数，支持时用 ARM 或 x86 指令处理整块 | [0BSD](modkit/Vendor/CLzma/COPYING.0BSD) | 【实】沿用 PJDIOS 自带版本 |
 | [Python 3.12](https://docs.python.org/3.12/library/codecs.html) | [生成](tools/make_codepages.py) 932 和 936 映射表 | [PSF-2.0](https://docs.python.org/3.12/license.html) | 【实】使用标准库的 cp932 与 gbk 解码结果 |
 
+## C5 甲的翻译器试验
+
+【实，仅电脑】以下五包仅供本机试验。已逐一核对 NuGet 包内的标识、版本、作者、许可表达式和包文件 SHA-256。完整包保留在本机，离线还原。
+
+【实，仅电脑】试验子程序从上表的 Ryujinx、Spv.Generator 和桌面翻译器编译，NativeAOT 引用了上表的五份 DLL，摘要计算沿用 liblzma 的 SHA-256。未签名试验包只装编好的原生程序，不单带 DLL。发布前仍须按实际保留的组件核对许可和声明。
+
+| 官方包 | 用途 | 许可 | SHA-256 |
+| --- | --- | --- | --- |
+| [Microsoft.DotNet.ILCompiler](https://api.nuget.org/v3-flatcontainer/microsoft.dotnet.ilcompiler/10.0.16/microsoft.dotnet.ilcompiler.10.0.16.nupkg) 10.0.16 | NativeAOT 编译目标 | Microsoft，MIT | `7a13857e375b337ed08d1385aadd582a5c1946a2b6581b2f9f4bd9ab5cf26fac` |
+| [Microsoft.NET.ILLink.Tasks](https://api.nuget.org/v3-flatcontainer/microsoft.net.illink.tasks/10.0.16/microsoft.net.illink.tasks.10.0.16.nupkg) 10.0.16 | IL 裁剪工具 | Microsoft，MIT | `134764dcc75bf66ab8e69ac8326eeb580df4ed6ac149a997db5e94bf38c38e45` |
+| [Microsoft.NETCore.App.Runtime.NativeAOT.linux-bionic-arm64](https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.runtime.nativeaot.linux-bionic-arm64/10.0.16/microsoft.netcore.app.runtime.nativeaot.linux-bionic-arm64.10.0.16.nupkg) 10.0.16 | 安卓 arm64 的 Bionic 运行库 | Microsoft，MIT | `5456dd31a3205d0646ed10d05f40aa4d4acb60f1077701c675767e8954ac6c0d` |
+| [runtime.win-x64.Microsoft.DotNet.ILCompiler](https://api.nuget.org/v3-flatcontainer/runtime.win-x64.microsoft.dotnet.ilcompiler/10.0.16/runtime.win-x64.microsoft.dotnet.ilcompiler.10.0.16.nupkg) 10.0.16 | Windows x64 的主机编译器 | Microsoft，MIT | `cf244d7d2c70fde200a1e16168af1b562829284a0c20b0e62e249d31b97ae030` |
+| [runtime.linux-arm64.Microsoft.DotNet.ILCompiler](https://api.nuget.org/v3-flatcontainer/runtime.linux-arm64.microsoft.dotnet.ilcompiler/10.0.16/runtime.linux-arm64.microsoft.dotnet.ilcompiler.10.0.16.nupkg) 10.0.16 | Linux arm64 编译器，还原所需 | Microsoft，MIT | `51acce4680e9430bf7f21c556fd2c5f1c5fcb171346c10bf84939b343db81286` |
+
 ## 只参考、不搬代码
 
 | 项目 | 许可 | 参考什么 |
