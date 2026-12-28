@@ -129,8 +129,24 @@ VOICES = {
         "lengths", "malformed", "empty", "clear", "zeroText", "tail", "middle", "merge", "overflow",
     )},
 }
+SCENE_CASES = {
+    *{"AndroidSceneTests/" + case for case in ("commands", "templates", "movies", "levels", "plain",
+                                               "required", "unsupported", "optional", "complete", "fourDigits",
+                                               "brokenMesh", "brokenLayer", "stageReferences", "bareFiles", "handMesh")},
+    *{"AndroidMotionTests/" + case for case in ("faults", "missingHeads", "shortOne", "shortTwo",
+                                               "shortWhole", "positions", "badPublic")},
+    "AndroidSceneLyricTests/sceneLyrics", "AndroidSceneLyricTests/rewriteScene",
+    *{"AndroidSceneLyricTests/" + case for case in ("audioRootScene", "priorStage", "difficultyRewrite",
+                                                   "difficultyCover", "plainSlash", "droppedStage",
+                                                   "shiftedStage", "templateNoBase", "rewriteNoBase",
+                                                   "fieldRewrite", "fieldCover", "fieldClash", "fieldOverCover",
+                                                   "droppedMissing", "splitList", "rootSlots", "publicStage")},
+    "AndroidSceneLimitsTests/brokenLimit",
+    "AndroidSceneRangeTests/setRange", "AndroidSceneLimitsTests/adjustable", "AndroidSceneLimitsTests/invalid",
+}
 EXTRA = {
     *set.union(*VOICES.values()), "AndroidVoiceSamplesTests/realCover", "AndroidVoiceSamplesTests/timelines",
+    *SCENE_CASES, "AndroidSceneSamplesTests/convert",
     *SONGS, "AndroidSongSamplesTests/inspectSources",
     *set.union(*UPDATE.values()),
     *set.union(*LIBRARY.values()), *IDENTITIES, "AndroidEdenTests/sourceIdentity",
@@ -218,7 +234,7 @@ def build(cfg, android, release, product="pjdmod"):
 
 
 def swift(cfg, action, *args, android=False, capture=False, fixture=None, eden=None, ids=False, library=False,
-          cuts=False, songs=False):
+          cuts=False, songs=False, scenes=False):
     # 每份副本独占一套 Linux 文件系统中的构建缓存。路径作为独立参数传入。
     workspace = hashlib.sha256(str(cfg.root).encode()).hexdigest()[:16]
     ndk = cfg.tools["ndkSwift"]
@@ -255,6 +271,8 @@ def swift(cfg, action, *args, android=False, capture=False, fixture=None, eden=N
         name += "-cuts"
     if songs:
         name += "-songs"
+    if scenes:
+        name += "-scenes"
     if "PJDKit" in args:
         name += "-kit" + ("-release" if android and "release" in args else "")
     sdk = ("--swift-sdk", ANDROID, "-Xlinker", "-z", "-Xlinker", "common-page-size=16384") if android else ()

@@ -3,6 +3,8 @@ import Foundation
 struct DeviceSong {
     let item: DMLSong
     let dropped: SongFields
+    let hasScene: Bool
+    let sceneSlots: SceneSlots
     let movieOnly: Bool
     let charts: [(source: String, name: String)]
     let sources: [String: String]
@@ -23,6 +25,8 @@ struct DeviceSong {
         try art.thumbs.writeFile(out.appendingPathComponent("rom/2d/spr_sel_pvtmb.farc"))
         self.item = result
         self.dropped = dropped
+        hasScene = picked.hasScene
+        sceneSlots = picked.sceneSlots
         movieOnly = item.song["movie_pv_type"] == "ONLY"
         charts = picked.charts
         sources = picked.sources

@@ -19,7 +19,7 @@ extension DeviceLibrary {
             let assigned = try assignedFiles(input, songs: rows, facts: SceneFacts(base.files, facts))
             let out = work.appendingPathComponent(input.id)
             try FileManager.default.createDirectory(at: out, withIntermediateDirectories: false)
-            var pack = DevicePackage(input: input, work: out, source: source.doc, sharedScene: assigned.scene)
+            var pack = DevicePackage(input: input, work: out, source: source.doc, sharedScene: assigned.shared)
             let (parts, clothes) = try convertParts(input.files, assigned: assigned.paths, pack: &pack,
                                                     facts: facts, batch: batch, work: out, written: &written)
             pack.parts = parts
@@ -34,7 +34,7 @@ extension DeviceLibrary {
             for var pack in entries {
                 try pack.convertSongs(batch, sources: sources, japanese: japanese, written: &written)
                 let scenes = try pack.sceneSongs()
-                if pack.sharedScene || scenes.contains(where: \.isScene) {
+                if scenes.isEmpty ? pack.sharedScene : scenes.contains(where: \.isScene) {
                     try pack.saveScenes(scenes, facts: SceneFacts(base.files, facts), taken: &taken, written: &written)
                 }
                 if pack.rows.isEmpty && pack.parts.isEmpty { continue }
@@ -166,13 +166,12 @@ private struct DevicePackage {
             try AndroidWork.step("转制", index, selected.count, written)
             let id = try row["id"].text
             guard let item = songs[id] else { throw ModKitError("《\(input.files.title)》缺少 \(id)") }
-            let presentation = try row.get("rewrite").flatMap { try sources[$0.text]?.input }
-            let cover = presentation?.tracks.first { $0.pv == item.pv }
-            let song = DeviceTrack(item: cover.map { item.presented(by: $0) } ?? item)
+            let presentation = try sources.presentation(item, row: row)
+            let song = DeviceTrack(item: presentation.song)
             do {
                 let (entry, scene) = try autoreleasepool {
                     try song.convert(row, folder: input.folder, files: input.files, work: work,
-                                     sources: sources, presentation: presentation?.files,
+                                     sources: sources, presentation: presentation.files,
                                      media: batch.work.appendingPathComponent("media")) { role, cos, _ in
                         try batch.binding(role, cos, japanese: japanese)
                     }
@@ -199,6 +198,7 @@ private struct DevicePackage {
         let result = try convertScenes(input.files, songs: songs, facts: facts, taken: taken, out: out) {
             try AndroidWork.step($0, $1, $2, written + $3)
         }
+        if let skipped = result.part.get("notes") { notes += try skipped.items }
         if songs.isEmpty {
             guard try result.part["assets"].truth else { return }
             scenes = result.counts.filter { $0.1 > 0 }
@@ -218,8 +218,10 @@ private struct DevicePackage {
             let old = try pvName(original), new = try pvName(slot)
             let charts = song.charts.map { ($0.source, $0.name.replacing(old, with: new, maxReplacements: 1)) }
             songs.append(SceneSong(id: id, original: original, slot: slot, rows: song.item.song, dropped: song.dropped,
-                                   field: fields[original, default: [:]], movie: movie, movieOnly: song.movieOnly,
-                                   charts: charts, lyricEdits: song.lyricEdits))
+                                   field: song.sceneSlots.select(fields[original, default: [:]]),
+                                   movie: movie, movieOnly: song.movieOnly,
+                                   charts: charts, lyricEdits: song.lyricEdits, hasScene: song.hasScene,
+                                   missingMovie: try !movie && entry["pv"]["movie"].truth))
         }
         return songs
     }

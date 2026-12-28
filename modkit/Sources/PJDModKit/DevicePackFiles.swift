@@ -37,7 +37,7 @@ struct DevicePackFiles {
         for (path, file) in ordered {
             let key = path.lowercased()
             if found[key] == nil { found[key] = (path, file) }
-            if file.lastPathComponent.lowercased().hasPrefix("mod_") {
+            if key == "pv_field.txt" || file.lastPathComponent.lowercased().hasPrefix("mod_") {
                 registrations[key, default: []].append(file)
             }
             if key.hasPrefix("2d/spr_sel_pvtmb"), key.hasSuffix(".farc") { thumbnails.append(file) }
@@ -94,9 +94,10 @@ struct DeviceOutput {
         files.append((path, try record(file.path)))
     }
 
-    mutating func put(_ path: String, _ members: [(String, [Data])], compressed: Bool = true) throws {
+    mutating func put(_ path: String, _ members: [(String, [Data])], compressed: Bool = true,
+                      stored: [Int: Int] = [:]) throws {
         let file = root.appendingPathComponent("files/" + path)
-        try autoreleasepool { try writeArchive(members, to: file, compressed: compressed) }
+        try autoreleasepool { try writeArchive(members, to: file, compressed: compressed, stored: stored) }
         files.append((path, try record(file.path)))
     }
 

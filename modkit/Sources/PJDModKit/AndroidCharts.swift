@@ -53,9 +53,12 @@ struct PickedCharts {
     var records = [(String, JSON)]()
     var charts = [(source: String, name: String)](), sources = [String: String]()
     private(set) var notes = [String]()
+    private(set) var hasScene = false
     private(set) var supplied = false
     private(set) var lyricEdits = [String: [Int: Int]]()
     let lyrics: SongLyrics
+
+    private(set) var sceneSlots = SceneSlots()
 
     init(_ fields: inout SongFields, pv: Int, files: DevicePackFiles, movie: Bool, out: URL?) throws {
         let levels = [("easy", "简单"), ("normal", "普通"), ("hard", "困难"), ("extreme", "极限")]
@@ -105,8 +108,10 @@ struct PickedCharts {
                     notes.append(label + error.message)
                     continue
                 }
+                hasScene = hasScene || chart.hasScene
                 notes += chart.notices.map { label + $0 }
                 let slot = editions.count
+                sceneSlots.add(level.name, source: index, output: slot)
                 let target = "rom/script/\(name)_\(level.name)" + (slot == 0 ? "" : "_\(slot)") + ".dsc"
                 accepted.append(chart)
                 if out == nil {
@@ -125,11 +130,13 @@ struct PickedCharts {
         }
         lyrics = SongLyrics(&fields, tracks: accepted.map(\.events))
         notes += lyrics.notes
-        guard let out else { return }
         for (entry, chart) in zip(charts, accepted) {
             let changes = lyrics.changes(chart.events)
             if !changes.isEmpty { lyricEdits[entry.source] = changes }
-            let view = remapLyrics(chart.view, using: changes)
+        }
+        guard let out else { return }
+        for (entry, chart) in zip(charts, accepted) {
+            let view = remapLyrics(chart.view, using: lyricEdits[entry.source] ?? [:])
             let background = try backgroundChart(view, movie: movie)
             try background.writeFile(out.appendingPathComponent(entry.name))
             if sha256(background) != chart.revision { sources[entry.name] = chart.revision }
@@ -139,6 +146,7 @@ struct PickedCharts {
 
 private struct SourceChart {
     let view: Data, revision: String, header: Int
+    let hasScene: Bool
     let notices: [String]
     let events: [LyricEvent]
 
@@ -152,6 +160,7 @@ private struct SourceChart {
             throw ModKitError("\(offset)：有不支持的音符，没收下这张谱")
         }
         header = result.header
+        hasScene = !sceneCommands.isDisjoint(with: result.counts.keys)
         notices = result.notices
         events = result.lyricEvents
     }

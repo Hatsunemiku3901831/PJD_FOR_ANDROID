@@ -2,6 +2,13 @@ import Foundation
 import Testing
 @testable import PJDModKit
 
+// 场景专用谱 S。在固定向量 A 的 68 1 后插入 7 和四个参数。原谱 A 仍供一般歌曲使用。
+let sceneRevision = "07e63b089e32675562b382ff5a2d85a2364fa473734f6082f37e5a1ed4e33a86"
+let sceneChart = Data.words([0x14050921, 1, 0, 25, 67, 1, 68, 1, 7, 0, 0, 0, 0, 58, 1200,
+                            6, 1, 120001, 86000, 0, 220000, 500, 0, 1, 100000, 32, 0])
+let sceneAction = Data.words([32, 36, 40, 44, 0, 0, 0, 0]) + Data(0..<16)
+let scenePair = Data.words([48, 52, 56, 60, 64, 68, 72, 76, 0, 0, 0, 0]) + Data(0..<32)
+
 extension DeviceFixture {
     func addSceneFacts(empty: JSON = [:]) throws {
         let scenes: JSON = [
@@ -34,9 +41,10 @@ struct DeviceScenesTests {
         try writeArchive([("mot_db.bin", [db.serialized()])], to: rom.appendingPathComponent("rob/mod_mot_db.farc"),
                          compressed: true)
         for name in ["PV101_A", "PV101_B"] {
-            try writeArchive([("mot_\(name).bin", [Data([1])])],
+            try writeArchive([("mot_\(name).bin", [sceneAction])],
                              to: rom.appendingPathComponent("rob/mot_\(name).farc"), compressed: true)
         }
+        try sceneChart.write(to: rom.appendingPathComponent("script/pv_101_easy.dsc"))
     }
 
     // R08。导入只保存原件。只用预览键定位应用真正发布的转换缓存。
@@ -76,7 +84,7 @@ struct DeviceScenesTests {
             let motions = paths?.filter { $0.contains("/scenes/files/rob/mot_") && $0.hasSuffix(".farc") }
             guard motions?.count == 1, let path = motions?.first,
                   let output = try? DeviceArchive(Data(contentsOf: f.mods.appendingPathComponent(path))),
-                  output.names.count == 1, (try? output.data(0)) == Data([1]) else { return false }
+                  output.names.count == 1, (try? output.data(0)) == sceneAction else { return false }
             first = (path as NSString).lastPathComponent
             return true
         })

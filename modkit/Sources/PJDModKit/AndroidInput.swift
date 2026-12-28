@@ -32,7 +32,6 @@ struct AndroidInput {
                 scenes[pv, default: [:]].merge(row) { first, _ in first }
             }
         }
-        sceneFields = scenes
         if files.files["mod_pv_db.txt"] != nil {
             var registrations = [Int: Int]()
             for row in selected {
@@ -46,6 +45,21 @@ struct AndroidInput {
         } else {
             tracks = []
         }
+        // P13。只取本包确有有效谱的行，mod_ 的所有根已先合完。
+        if config.get("name")?.pythonString != "Eden Project - Core", let tables = index.registrations["pv_field.txt"] {
+            let own = Set(tracks.filter { track in
+                track.song.contains { key, path in
+                    key.hasSuffix(".script_file_name") && index.files[MediaSource.key(path)] != nil
+                }
+            }.map(\.pv))
+            for file in tables where !own.isEmpty {
+                let parsed = try parsePV(Data(contentsOf: file), file.lastPathComponent, report: { messages.append($0) })
+                for (pv, row) in parsed.songs where own.contains(pv) {
+                    scenes[pv, default: [:]].merge(row) { first, _ in first }
+                }
+            }
+        }
+        sceneFields = scenes
         invalid = bad
         notes = messages
     }

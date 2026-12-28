@@ -1,7 +1,9 @@
 """K14。按原表和原谱独立排每档的歌词事件，用实际输出回读。时间单位为 10 微秒。"""
 
 import hashlib
+import json
 import re
+import struct
 from collections import Counter, defaultdict
 from functools import lru_cache
 
@@ -44,8 +46,16 @@ def events(data):
     return words
 
 
-def display(lines, charts):
-    """每次显示取该号的所有语言。缺键、清屏、溢出同为空画面，另核缺句和溢出计数。"""
+def valid_languages(row):
+    return {k: v for k, v in row.items() if len(v) <= 255 and b"\0" not in v}
+
+
+def needs_merge(ids):
+    return len(ids) > 149 or any(n > 149 for n in ids)
+
+
+def lyric_plan(lines, charts):
+    """从入选的原谱和歌表独立算发号、逐句显示和异常计数。"""
     text = {}
     invalid = set()
     for i, row in lines.items():
@@ -55,7 +65,7 @@ def display(lines, charts):
         if b"\0" in main or len(main) > 255:
             invalid.add(i)
         else:
-            text[i] = tuple(sorted((k, v) for k, v in row.items() if len(v) <= 255 and b"\0" not in v))
+            text[i] = tuple(sorted(valid_languages(row).items()))
     order, missing = [], set()
     for rank, chart in enumerate(charts):
         last = max((pos for pos, (_, n, _) in enumerate(chart) if n in text), default=len(chart))
@@ -65,11 +75,54 @@ def display(lines, charts):
             if n in text:
                 order.append((tick, rank, pos, n))
     first = dict.fromkeys(n for _, _, _, n in sorted(order))
-    groups = dict.fromkeys(text[n] for n in first)
-    kept = set(list(groups)[:149])
-    shown = [[(tick, color, text.get(n) if text.get(n) in kept else None) for tick, n, color in chart] for chart in charts]
+    excess = 0
+    if needs_merge(first):
+        groups = dict.fromkeys(text[n] for n in first)
+        kept = {group: i for i, group in enumerate(list(groups)[:149], 1)}
+        numbers = {n: kept.get(text[n], 0) for n in first}
+        excess = len(groups) - len(kept)
+    else:
+        numbers = {n: n for n in first}
+        if 0 in first:
+            numbers[0] = next(n for n in range(1, 150) if n not in first)
+    shown = [[(tick, color, text[n] if numbers.get(n) else None) for tick, n, color in chart] for chart in charts]
     invalid &= {n for chart in charts for _, n, _ in chart}
-    return shown, {"missing": len(missing), "invalid": len(invalid), "excess": len(groups) - len(kept)}
+    return numbers, shown, {"missing": len(missing), "invalid": len(invalid), "excess": excess}
+
+
+def lyric_table(lines, charts, numbers):
+    """不压号时，原表里未被任何档引用的合法行仍在，源 000 的新位置优先。"""
+    table = {new: valid_languages(lines[n]) for n, new in numbers.items() if new}
+    if not needs_merge(numbers):
+        used = {n for chart in charts for _, n, _ in chart}
+        for n in lines.keys() - used - table.keys():
+            if 1 <= n <= 149 and (row := valid_languages(lines[n])):
+                table[n] = row
+    return table
+
+
+def display(lines, charts):
+    return lyric_plan(lines, charts)[1:]
+
+
+def renumber(data, numbers):
+    """保留完整原谱，只写指令 24 的第一个参数。"""
+    buf = bytearray(data)
+    offset = 4
+    for command in model.commands(data):
+        if command[0] == 24:
+            struct.pack_into("<i", buf, offset + 4, numbers.get(command[1], 0))
+        offset += 4 * len(command)
+    return bytes(buf)
+
+
+def rendered(lines, chart):
+    return [(tick, color, tuple(sorted(lines[n].items())) if n else None) for tick, n, color in chart]
+
+
+def lyric_hash(data):
+    data = json.dumps(data, sort_keys=True, default=bytes.hex, separators=(",", ":")).encode()
+    return model.digest(data)
 
 
 def output(folder, pv):
@@ -116,7 +169,7 @@ def verify_text(name, pv, fields, selected, sources, directory, row):
     if row["long"] != any(len(line.get("lyric", b"")) > 75 for line in result.values()):
         raise ValueError(f"{label} 长歌词声明与实际输出不符")
     for i, chart in enumerate(written):
-        actual = [(t, color, tuple(sorted(result[n].items())) if n else None) for t, n, color in chart]
+        actual = rendered(result, chart)
         if len(actual) != len(expected[i]):
             raise ValueError(f"{label} {found[i]} 歌词事件数不同")
         for j, (left, right) in enumerate(zip(expected[i], actual)):

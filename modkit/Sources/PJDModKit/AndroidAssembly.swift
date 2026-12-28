@@ -7,7 +7,7 @@ extension DeviceLibrary {
         let key = try androidBaseKey(images: base.doc["images"].text, kit: base.doc["kit"].text)
         var result = try AndroidResult(root: preview.library.root, out: out, base: key, packs: names, cache: root)
         let songs = try DeviceSelection(enabledSongs(packs))
-        let scenes = try sceneSelection(packs, songs: songs.choices)
+        let scenes = try sceneSelection(packs, songs: songs.choices, limits: preview.library.sceneLimits)
         let work = out.deletingLastPathComponent()
         let music = work.appendingPathComponent("songs")
         var original = [String: AndroidPack](), owners = [String]()

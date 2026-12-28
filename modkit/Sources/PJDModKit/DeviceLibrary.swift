@@ -8,6 +8,7 @@ public struct DeviceLibrary {
     let base: DeviceBase
     let catalog: DeviceCatalog
     package var kernelVersion: String?
+    package var sceneLimits = SceneLimits()
 }
 
 extension DeviceLibrary {
@@ -42,11 +43,12 @@ extension DeviceLibrary {
         let preview = try AndroidPreview(self)
         let plan = preview.plan, packs = try preview.reported()
         let selected = preview.prior?.get("pv")
+        let scenes = try preview.pending ? preview.scenePreview() : nil
         let pv = try JSON.object(enabledSongs(packs).compactMap { row -> (String, JSON)? in
             guard try row["status"].text == "ok", let background = row.get("pv") else { return nil }
             let id = try row["id"].text
             if !preview.pending, let item = selected?.get(id) { return (id, item) }
-            return try (id, songBackground(background))
+            return try (id, songBackground(background, scene: scenes?.states[id]))
         })
         let error = root.appendingPathComponent("boot-error.txt")
         return try ["packs": .array(packs), "plans": preview.plans.plans, "current": .string(preview.plans.current),
@@ -151,7 +153,7 @@ extension DeviceLibrary {
         }
     }
 
-    func sceneSelection(_ packs: [JSON], songs: [JSON]) throws -> SceneLayerPlan {
+    func sceneSelection(_ packs: [JSON], songs: [JSON], limits: SceneLimits = SceneLimits()) throws -> SceneLayerPlan {
         typealias Pack = (id: String, title: String, part: JSON)
         var ordered = [Pack]()
         let selected = Set(try songs.map { try $0["id"].text })
@@ -170,7 +172,7 @@ extension DeviceLibrary {
                 ordered.append(try (id, entry.title, entry.part.merging(["songs": .object(active)])))
             }
         }
-        return try scenePlan(ordered)
+        return try scenePlan(ordered, limits: limits)
     }
 
     func sceneSongs(_ packs: [JSON]) throws -> [String: (slot: Int, movie: Bool)] {

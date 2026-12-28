@@ -169,6 +169,8 @@ Eden 例只把作者换成 Other，成绩键变为 `mods-eden-other-6584c25f-136
 | 输入 | 原谱摘要或整曲修订 |
 | --- | --- |
 | easy 0 A | `e9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818` |
+| easy 0 S（A 的 68 1 后加 7 0 0 0 0） | `07e63b089e32675562b382ff5a2d85a2364fa473734f6082f37e5a1ed4e33a86` |
+| easy 0 T14（A 的 68 1 后加 14 0） | `8e7353ee8d649faefefea50b967cb447b1bdfcbae95e32767d443b93cc6200c4` |
 | A 全文件 | `40c2f7a4b719db2994652f24bedfd61c36e15082fee97d5c16e826bcccb86997` |
 | B 全文件 | `2e844f6a1a0c6278068a7a00d57228cb22163cf6b5cafd7790d189ecfef93e3c` |
 | easy 0 B | `c49d107cdd9e3f3974d338f04eee68bdaa9551c29682a9076625ec2e3e19b82c` |

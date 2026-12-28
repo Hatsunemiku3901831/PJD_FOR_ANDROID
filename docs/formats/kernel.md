@@ -30,12 +30,14 @@
 
 ## 3. 库
 
+【静】更换内核后，先用新的内核摘要和本次实装镜像[做底](../cards/catalog.md)，再用这个底开库。底清单变了，启用包的资源和歌曲登记在内存中重查，原件和旧包记录不改写。安卓端接线也要按这个先后次序。
+
 【静】本节每个请求都带两个路径字符串。`base` 指向含 `base.json` 的底目录，`mods` 指向设备内的库目录。路径由宿主提供，目录的组成见[规格](../SPEC.md)。表内列的是其他必填字段。
 
 | 操作 | 另传什么 | 成功结果 |
 | --- | --- | --- |
-| `device-open` | `mounted` 游戏在用的编号列表，`busy` 表示有长任务或游戏运行中 | 空闲开库时先完成提交并清理。`state` 是 `ready`、`base` 或 `busy`，`result` 是可挂载结果的相对路径或 null。`messages` 说明损坏，`unavailable` 列出失效的包 |
-| `device-list` | 无 | `current` 为当前方案名，`plans` 为方案数组，`packs` 按当前次序列出包，含 `id` 和 `enabled`。`pending` 表示有变更待应用。`pv` 是歌曲身份到背景状态的表，`bootError` 是启动错误文字或 null。`shortage` 为差的普通曲号数，`deferred` 列出待用歌曲身份 |
+| `device-open` | `mounted` 游戏在用的编号列表，`busy` 表示有长任务或游戏运行中。可选 [`limits`](scenes.md) | 空闲开库时先完成提交并清理。`state` 是 `ready`、`base` 或 `busy`，`result` 是可挂载结果的相对路径或 null。`messages` 说明损坏，`unavailable` 列出失效的包 |
+| `device-list` | 可选 [`limits`](scenes.md) | `current` 为当前方案名，`plans` 为方案数组，`packs` 按当前次序列出包，含 `id` 和 `enabled`。`pending` 表示有变更待应用。`pv` 是歌曲身份到背景状态的表，`bootError` 是启动错误文字或 null。`shortage` 为差的普通曲号数，`deferred` 列出待用歌曲身份 |
 | `device-import` | `source` 文件夹或包路径，`available` 可用字节数，`media` 媒体目录，`imported` 导入时间字符串 | `source` 是来源名，整份拒收时 `rejected` 为原因，其余为 null。`packs` 逐包列出 `result` 及各项报告。待分号的歌 `status` 为 `deferred`，`slot` 为空，原因见 `reason`。重新分配曲号时有 `notice` |
 | `device-enable` | `id` 包身份 | 空对象 |
 | `device-disable` | `id` 包身份 | 空对象 |
@@ -45,7 +47,7 @@
 | `device-plan-rename` | `name` 现有名称，`to` 新名称 | 空对象 |
 | `device-plan-switch` | `name` 要切到的方案 | 空对象 |
 | `device-plan-delete` | `name` 要删除的方案 | 空对象 |
-| `device-apply` | `mounted` 游戏正在用的结果编号字符串数组，无挂载时传空数组 | `result` 是相对库根的路径，如 `applied/1/result.json` |
+| `device-apply` | `mounted` 游戏正在用的结果编号字符串数组，无挂载时传空数组。可选 [`limits`](scenes.md) | `result` 是相对库根的路径，如 `applied/1/result.json` |
 
 一次导入可以有多个包。结果 `imported` 为新收，`updated` 为更新，`rejected` 的原因在 `reason` 里。每首歌再看 `songs` 中的 `status`。同一来源的结果先暂存，最后一道取消检查通过后一起入库。多包应答按来源顺序返回，各歌只报整批最终的状态和曲号。若中间曾收回曲号分给另一首歌，保有该号的新歌带换号提示。
 

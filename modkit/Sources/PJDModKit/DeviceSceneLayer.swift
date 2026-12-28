@@ -11,7 +11,7 @@ private struct SceneAsset: Hashable {
     let key: String
 }
 
-func scenePlan(_ packs: [(id: String, title: String, part: JSON)]) throws -> SceneLayerPlan {
+func scenePlan(_ packs: [(id: String, title: String, part: JSON)], limits: SceneLimits = SceneLimits()) throws -> SceneLayerPlan {
     let shared = try packs.indices.filter { try !packs[$0].part["songs"].truth }
     var owner = [String: Int](), chosen = [String: Int]()
     var states = [String: (shown: Bool, notes: [String])](), shown = [(String, String)]()
@@ -34,12 +34,16 @@ func scenePlan(_ packs: [(id: String, title: String, part: JSON)]) throws -> Sce
                 states[name] = try (false, [song["refused"].text] + notes)
                 continue
             }
+            if let usage = song.get("usage"), let issue = try limits.refusal(usage) {
+                states[name] = (false, [issue] + notes)
+                continue
+            }
             var required = [SceneAsset](), lack = [String](), short = [String]()
             for need in try song["must"].strings {
                 if let found = try give(need) { required.append(found) } else { lack.append(need) }
             }
             if !lack.isEmpty {
-                let reason = "缺\(missing(lack))，先用别的背景。导入带它的公共包就会变成 3D"
+                let reason = "缺\(missing(lack))，先用别的背景。导入带它的素材包就会变成 3D"
                 states[name] = (false, [reason] + notes)
                 continue
             }
@@ -65,7 +69,12 @@ func scenePlan(_ packs: [(id: String, title: String, part: JSON)]) throws -> Sce
             for item in reach where chosen[item.key] == nil { chosen[item.key] = item.pack }
             used.formUnion(reach)
             shown.append((pack.id, name))
-            states[name] = (true, (short.isEmpty ? [] : ["缺" + missing(short)]) + notes)
+            let count = short.filter { $0.hasPrefix("aet:") }.count
+            let rest = short.filter { !$0.hasPrefix("aet:") }
+            let summary = (count == 0 ? [] : ["少了 \(count) 个特效"]) + (rest.isEmpty ? [] : ["缺" + missing(rest)])
+            // 超限、缺主素材或冲突都可能退回，只有选中场景才能说仍在播放。
+            let movie = song.get("missingMovie")?.truth == true ? ["仍播放 3D，缺少舞台影片"] : []
+            states[name] = (true, summary + movie + notes)
         }
     }
     let keys = used.sorted {

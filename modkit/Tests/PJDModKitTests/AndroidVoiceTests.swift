@@ -30,8 +30,8 @@ private func change(_ folder: URL, from: String, to: String) throws {
     try Data(text.replacing(from, with: to).utf8).write(to: db)
 }
 
-private func voice(_ f: DeviceFixture, _ name: String, pv: Int = 101, bad: Bool = false,
-                   charts: Bool = false, extras: [String] = []) throws -> URL {
+func voice(_ f: DeviceFixture, _ name: String, pv: Int = 101, bad: Bool = false,
+           charts: Bool = false, extras: [String] = []) throws -> URL {
     let root = try f.pack(name, charts: [charts ? 1 : 2], badAudio: bad ? pv : nil, fields: extras, first: pv)
     // 自制底的字库只有甲和乙。包标题仍按原名，歌名也能区分三份。
     let title = name == "丙" ? "甲乙" : name == "乙" ? "乙" : "甲"

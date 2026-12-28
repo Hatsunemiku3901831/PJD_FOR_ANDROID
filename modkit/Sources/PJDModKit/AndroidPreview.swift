@@ -31,8 +31,11 @@ struct AndroidPreview {
         }
         // 动态库用自己编入的版本。独立测试没有该符号值，使用造底时的内核摘要。
         let kit = try library.kernelVersion.map(JSON.string) ?? base.doc["kit"]
-        key = try fingerprint(["base": .string(library.catalog.manifest), "kit": kit,
-                               "inputs": .array(inputs)])
+        var stamp: JSON = ["base": .string(library.catalog.manifest), "kit": kit, "inputs": .array(inputs)]
+        if library.sceneLimits != SceneLimits() {
+            stamp = try stamp.merging(["limits": library.sceneLimits.doc])
+        }
+        key = try fingerprint(stamp)
     }
 
     var pending: Bool {

@@ -405,6 +405,7 @@ struct DeviceLibraryTests {
     @Test func missingScenePartStillLists() throws {
         try f.addSceneFacts()
         let folder = try f.pack("scene", charts: [1], fields: ["field.0.stage=STG_A"])
+        try sceneChart.write(to: folder.appendingPathComponent("rom/script/pv_101_easy.dsc"))
         let id = try receive(folder)["packs"].items[0]["id"].text
         try f.library.apply(mounted: []) // R08，应用时才转换。
         let ready = try cacheRoot().appendingPathComponent("ready")

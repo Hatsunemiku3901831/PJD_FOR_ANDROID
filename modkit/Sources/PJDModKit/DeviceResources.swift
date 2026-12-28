@@ -51,7 +51,9 @@ func convertResources(_ pack: DevicePackFiles, facts: DeviceFacts, out: URL?, ta
             let file = pack.files[key]!
             guard let path = facts.paths[key] else {
                 // 独立转换入口不提供衣装清单，不能把模型素材都报成未知文件。
-                if !costumes || assigned != nil { skip("日版没有这些文件", file.path) }
+                if !costumes || assigned != nil {
+                    skip(pack.bareSceneFile(key) ? "缺登记表，暂时用不了" : "日版没有这些文件", file.path)
+                }
                 return
             }
             let resource: Resource

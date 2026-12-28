@@ -24,9 +24,9 @@
 - 【实】[静态背景](../../modkit/Sources/PJDModKit/AndroidStill.swift)用原谱摘要计算成绩身份，IMAGE 精灵和歌表在合表后回读验证。详见[贴图格式](../formats/texture.md)和[背景谱](../formats/dsc.md)。
 
 **3D PV**
-- 缺舞台、动作或背景图，退回影片或封面。只缺特效、道具的照放。素材先在自己包里找，再找日版，再找公共包。
-- 【静】舞台信息可能在 `mod_pv_field.txt`，不在歌表里。
-- 【静】`auth_3d` 归档要写成不压缩的，压缩了游戏读不出，也不报错。
+- 【实，仅电脑】先用入选谱的指令和歌表、场景表一起[判定画面](../formats/scenes.md)。没有场景指令就选影片，不能放时用静态背景。可用影片与舞台可以同时保留。
+- 【实，仅电脑】本机 F 2nd 的场景表带 `mod_` 前缀。无前缀时只补本包自带谱的歌，不能拿整库覆盖日版。
+- 【实，仅电脑】缺[舞台](../formats/scene_models.md)、[动作](../formats/scene_motions.md)或背景图就退回。只缺[特效和道具](../formats/scene_effects.md)仍放 3D。机关归档按未压缩 FArc 写出。加密归档只读头。
 - 【网】X 包的 809、829 会抛 C++ 异常，接不住就闪退，要放进真机验收。
 - 【网】模型、贴图编号太大，索引会多占内存。重新发成紧凑的编号能省内存。（`R/mod-community.md` 第 6 节）
 
@@ -39,7 +39,7 @@
 | 运行层现在只认 MP4，WebM 一进歌多半闪退【静】 | C9 |
 | 封面和小图的安卓实现，真包的静态背景 | K7，封面和小图再由 D2 看 |
 | 三种坏 MP4；超过 512 MiB 的影片应退回封面，现在整首不收 | K8 |
-| 场景表没有 `mod_` 前缀、动作头偏少、公共包没有登记表 | K9，公共包是 K15 |
+| 跨包查找、同名素材改号和内容复用 | K9 乙，Core 归 K15 |
 | 影片真的在动、3D 里有人；1080p 影片的负载 | D2、D4 |
 
 ## 归属
@@ -47,5 +47,5 @@
 | 类别 | 路径 |
 | --- | --- |
 | 内核 | `modkit/Sources/PJDModKit/` 的 `Artwork`、`Atlas`、`Covers`、`DeviceCovers`、`DeviceSprites`、`SpriteDB`、`DeviceMovie`、`Media`、`StaticMovie`、`MovieChroma`、`DeviceScenes`、`DeviceSceneFacts`、`DeviceSceneLayer`、`DeviceSceneTables`（都是 `.swift`） |
-| 安卓内核 | `modkit/Sources/PJDModKit/` 的 `AndroidStill.swift`、`AndroidThumbnail.swift` |
+| 安卓内核 | `modkit/Sources/PJDModKit/` 的 `AndroidStill.swift`、`AndroidThumbnail.swift`、`AndroidSceneFields.swift`、`AndroidSceneLimits.swift`、`AndroidScenePreview.swift`、`AndroidMotion.swift`、`AndroidSceneTables.swift` |
 | 插件 | `features/` 的 `wide-sprites`、`edit-motion-stop` |

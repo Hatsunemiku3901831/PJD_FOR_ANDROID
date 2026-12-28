@@ -2,10 +2,11 @@ import Foundation
 
 // P07、R06。分清已经交给歌曲和场景的文件与独立资源。只读原件，不生成成品。
 func assignedFiles(_ input: AndroidInput, songs: [JSON], facts: @autoclosure () throws -> SceneFacts)
-    throws -> (scene: Bool, paths: Set<String>) {
+    throws -> (scene: Bool, shared: Bool, paths: Set<String>) {
     let pack = input.files
     var paths = try publicFiles(pack) { try facts() }
-    let scene = !paths.isEmpty
+    let shared = !paths.isEmpty
+    var scene = shared
     // 只排除登记过的动作组。坏场景由转换器单独报告，不因此拒绝歌曲。
     if paths.contains("rob/mod_mot_db.farc"), let groups = try? sceneMotions(pack) {
         for name in groups.rows.keys {
@@ -22,6 +23,10 @@ func assignedFiles(_ input: AndroidInput, songs: [JSON], facts: @autoclosure () 
     for track in input.tracks {
         guard let row = rows[track.pid] else { continue }
         paths.insert("mod_pv_field.txt")
+        paths.insert("pv_field.txt")
+        if SceneSong.hasFields(track.song) || SceneSong.hasFields(input.sceneFields[track.pv, default: [:]]) {
+            scene = true
+        }
         paths.insert(String(format: "2d/spr_sel_pv%03d.farc", track.pv))
         for (_, chart) in try row["charts"].pairs { paths.insert(try chart["path"].text) }
         for (key, name) in track.song where key == "song_file_name" ||
@@ -35,7 +40,7 @@ func assignedFiles(_ input: AndroidInput, songs: [JSON], facts: @autoclosure () 
     if !rows.isEmpty {
         paths.formUnion(pack.keys.filter { $0.hasPrefix("2d/spr_sel_pvtmb") && $0.hasSuffix(".farc") })
     }
-    return (scene, paths)
+    return (scene, shared, paths)
 }
 
 private func publicFiles(_ pack: DevicePackFiles, facts: () throws -> SceneFacts) throws -> Set<String> {
@@ -67,18 +72,21 @@ private func handItems(_ pack: DevicePackFiles) throws -> [String: SongFields] {
     return items
 }
 
-func convertScenes(_ pack: DevicePackFiles, songs: [SceneSong], facts: SceneFacts, taken: [JSON], out: URL,
+func previewScenes(_ pack: DevicePackFiles, songs: [SceneSong], facts: SceneFacts, taken: [JSON]) throws -> JSON {
+    try convertScenes(pack, songs: songs, facts: facts, taken: taken, out: nil, step: { _, _, _, _ in }).part
+}
+
+func convertScenes(_ pack: DevicePackFiles, songs: [SceneSong], facts: SceneFacts, taken: [JSON], out: URL?,
                    step: DeviceStep) throws -> (part: JSON, rows: JSON, counts: [(SceneKind, Int)]) {
     let active = songs.filter(\.isScene)
+    if !songs.isEmpty && active.isEmpty { return try SceneManifest().save(out) }
     do {
         let job = try SceneConversion(pack, facts: facts, shared: songs.isEmpty, out: out)
         return try job.convert(active, taken: taken, step: step).save(out)
-    } catch let error as ModKitError where error.message == "已取消" {
-        throw error
     } catch {
+        try AndroidWork.propagate(error)
         if songs.isEmpty { throw error }
-        let files = out.appendingPathComponent("files")
-        if exists(files) { try FileManager.default.removeItem(at: files) }
+        if let files = out?.appendingPathComponent("files"), exists(files) { try FileManager.default.removeItem(at: files) }
         var result = SceneManifest()
         for song in active { result.refuse(song, "场景素材转不了：" + importReason(error)) }
         return try result.save(out)
@@ -91,13 +99,19 @@ struct SceneSong {
     let field: SongFields
     let movie: Bool, movieOnly: Bool
     let charts: [(source: String, name: String)]
-    var lyricEdits = [String: [Int: Int]]()
+    let lyricEdits: [String: [Int: Int]]
+    let hasScene: Bool
+    var missingMovie = false
 
     var isScene: Bool {
-        if movie && movieOnly { return false }
-        return dropped.merging(field) { _, b in b }.contains { key, value in
-            key.wholeMatch(of: #/field\.\d+\.((ex_)?stage|spr_set_back)/#) != nil ||
-                (key.wholeMatch(of: #/motion(\dP)?\.\d+/#) != nil && !poses.contains(value))
+        hasScene && !(movie && movieOnly) && (Self.hasFields(dropped) || Self.hasFields(field))
+    }
+
+    static func hasFields(_ rows: SongFields) -> Bool {
+        rows.contains { raw, value in
+            let key = sceneKey(raw)
+            return key.wholeMatch(of: sceneStageOrBack) != nil ||
+                (key.wholeMatch(of: sceneMotion) != nil && !poses.contains(value))
         }
     }
 
@@ -115,6 +129,23 @@ struct SceneSong {
     }
 }
 
+// 各包数万条场景键共用同一批表达式。
+private let sceneStageOrBack = #/field\.\d+\.((ex_)?stage|spr_set_back)/#
+private let sceneMotion = #/motion(\dP)?\.\d+/#
+private let sceneLevel = #/difficulty\.(easy|normal|hard|extreme)\.\d+\./#
+private let sceneParticle = #/field\.\d+\.(play_eff_list|stop_eff_list|effect_rs_list|effect_emision_rs_list)\..+/#
+private let sceneSection = #/(field|chrcam|chreff|chrmot|osage_init|hand_a3d|hand_item|pv_item)\..+/#
+private let sceneParams = #/(stage_param|disp2d|edit_effect|edit_effect_low_field|motion(\dP)?)\..+/#
+private let sceneOther = #/frame_texture\w*|performer\.\d+\.(size|fixed|pseudo_same_id|item_\w+)/#
+private let sceneIndex = #/\.\d+/#
+private let sceneMotionPattern = #/motion(\dP)?\.N/#
+private let sceneAuthPattern = #/field\.N\.((ex_)?auth_3d(_list\.N)?|light)/#
+private let sceneItem = #/performer\.(\d+)\.item_\w+/#
+private let sceneStage = #/field\.\d+\.(ex_)?stage/#
+private let sceneAuth = #/field\.\d+\.((ex_)?auth_3d(_list\.\d+)?|light)/#
+private let sceneCollision = #/stage_param\.\d+\.collision_file/#
+private let sceneWind = #/stage_param\.\d+\.wind_file/#
+
 private let poses = ["CMN_POSE_DEFAULT_T", "CMN_MRA00_13_01"]
 private let sceneCode = #/[Pp][Vv]([0-9]{3})(?![0-9])/#
 private let sceneFirst = [
@@ -122,20 +153,28 @@ private let sceneFirst = [
     "aets": 1400, "scenes": 1400, "sprites": 0x18000, "images": 0x40000, "items": 1000, "codes": 0,
 ]
 
-private func isParticle(_ key: String) -> Bool {
-    key.wholeMatch(of: #/field\.\d+\.(play_eff_list|stop_eff_list|effect_rs_list|effect_emision_rs_list)\..+/#) != nil
+private func sceneKey(_ key: String) -> String {
+    if key.hasPrefix("difficulty."), let m = key.prefixMatch(of: sceneLevel) {
+        return String(key.dropFirst(m.0.count))
+    }
+    return key
 }
 
-private func sceneField(_ key: String) -> Bool {
+private func isParticle(_ key: String) -> Bool {
+    sceneKey(key).wholeMatch(of: sceneParticle) != nil
+}
+
+private func sceneField(_ raw: String) -> Bool {
+    let key = sceneKey(raw)
     switch key {
     case "edit", "edit_chara_scale", "disable_calc_motfrm_limit", "eyes_base_adjust_type", "eyes_xrot_adjust",
          "npr.chara_lightness", "is_old_pv", "resolution_scale", "resolution_scale_neo", "s3d.screen_dist",
          "mdata.flag", "pre_play_script":
         return true
     default:
-        return key.wholeMatch(of: #/(field|chrcam|chreff|chrmot|osage_init|hand_a3d|hand_item|pv_item)\..+/#) != nil ||
-            key.wholeMatch(of: #/(stage_param|disp2d|edit_effect|edit_effect_low_field|motion(\dP)?)\..+/#) != nil ||
-            key.wholeMatch(of: #/frame_texture\w*|performer\.\d+\.(size|fixed|pseudo_same_id|item_\w+)/#) != nil
+        return key.wholeMatch(of: sceneSection) != nil ||
+            key.wholeMatch(of: sceneParams) != nil ||
+            key.wholeMatch(of: sceneOther) != nil
     }
 }
 
@@ -221,6 +260,7 @@ private struct SceneSource {
                     } catch {
                         // 归档不可读时交给引用它的那首歌处理。取消和空间不足仍然中止应用。
                         try AndroidWork.propagate(error)
+                        directories[path] = []
                     }
                 }
                 if let entries = directories[path], !entries.contains(name.lowercased() + ".a3da") { continue }
@@ -270,6 +310,7 @@ private struct ScenePlan {
     var roots = Set<SceneKey>()
     var must = Set<String>(), may = Set<String>()
     var db = SongFields(), field = SongFields()
+    var notes = Set<String>()
 }
 
 private final class SceneConversion {
@@ -278,14 +319,27 @@ private final class SceneConversion {
     var cache = [SceneKey: [SceneKey]]()
     var models = [String: (meshes: [(id: Int, name: String)], textures: [Int], spots: [Int])]()
     var ids = SceneNumbers()
-    var output: DeviceOutput
+    var output: SceneOutput
+    var motionInfo = [String: AndroidMotion]()
+    var checked = Set<SceneKey>()
+    var missingMeshes = Set<String>(), missingAuth = Set<String>()
+    var unavailableReflect = Set<String>()
 
-    init(_ pack: DevicePackFiles, facts: SceneFacts, shared: Bool, out: URL) throws {
+    init(_ pack: DevicePackFiles, facts: SceneFacts, shared: Bool, out: URL?) throws {
         self.pack = pack
         self.source = try SceneSource(pack, facts: facts)
         self.facts = facts
         self.shared = shared
-        self.output = DeviceOutput(root: out, originals: pack.originals)
+        self.output = SceneOutput(out, pack: pack)
+    }
+
+    func checkMotion(_ name: String, _ key: SceneKey) throws {
+        let at = source.motion[name]!
+        if motionInfo[at.group] == nil {
+            motionInfo[at.group] = try AndroidMotion(pack, group: at.group, rows: source.motions[at.group]!,
+                                                     whole: key.kind == .motions)
+        }
+        try motionInfo[at.group]!.check(at.index, name: name)
     }
 
     func closure(_ roots: Set<SceneKey>) throws -> Set<SceneKey> {
@@ -295,9 +349,17 @@ private final class SceneConversion {
             if cache[key] == nil {
                 cache[key] = try autoreleasepool { try needs(key).subtracting([key]).sorted() }
             }
+            if key.kind == .auth && !usableCategory(key.name) {
+                done.remove(key)
+                continue
+            }
             todo += cache[key]!
         }
         return done
+    }
+
+    private func usableCategory(_ name: String) -> Bool {
+        source.auth[name]?.contains { !missingAuth.contains($0) } == true
     }
 
     private func needs(_ key: SceneKey) throws -> Set<SceneKey> {
@@ -307,11 +369,21 @@ private final class SceneConversion {
         case .stage:
             let row = s.stage[name]!
             found.insert(SceneKey(.set, s.setName[Int(row.raw[2])]!))
-            for value in row.raw[3...8] where value != -1 {
-                if let group = s.setName[Int(UInt32(bitPattern: value) >> 16)] {
-                    found.insert(SceneKey(.set, group))
+            for i in 3...8 where row.raw[i] != -1 {
+                let value = UInt32(bitPattern: row.raw[i])
+                let group = Int(value >> 16), index = Int(value & 0xffff)
+                if let model = s.setName[group], let mesh = s.meshes[group]?.first(where: { $0.id == index }) {
+                    let set = SceneKey(.set, model)
+                    _ = try closure([set])
+                    if !missingMeshes.contains(mesh.name) {
+                        found.insert(set)
+                        continue
+                    }
                 }
+                guard i == 7 else { throw ModKitError("舞台《\(name)》缺网格 \(group):\(index)") }
+                unavailableReflect.insert(name)
             }
+            if s.auth[row.auth] != nil { found.insert(SceneKey(.auth, row.auth)) }
             for id in row.uids {
                 if let uid = s.uidName[id] { found.insert(SceneKey(.auth, s.auth3d[uid]!.category)) }
             }
@@ -327,14 +399,21 @@ private final class SceneConversion {
             }
             let archive = try DeviceArchive(pack.read("auth_3d/\(name.lowercased()).farc"))
             let marker = Data("uid_name=".utf8)
+            let labels = Dictionary(s.auth[name]!.map { ($0.lowercased() + ".a3da", $0) },
+                                    uniquingKeysWith: { old, _ in old })
             for i in archive.names.indices {
+                guard let uid = labels[archive.names[i].lowercased()] else { continue }
                 let body = try archive.data(i)
                 var start = body.startIndex
                 while let match = body.range(of: marker, in: start..<body.endIndex) {
                     let tail = try body.part(match.upperBound - body.startIndex, body.endIndex - match.upperBound)
                     let word = tail.prefix { $0 != 32 && !(9...13).contains($0) }
-                    if let group = s.object[String(decoding: word, as: UTF8.self)] {
-                        found.insert(SceneKey(.set, group))
+                    let object = String(decoding: word, as: UTF8.self)
+                    if let group = s.object[object] {
+                        let model = SceneKey(.set, group)
+                        _ = try closure([model])
+                        if missingMeshes.contains(object) { missingAuth.insert(uid) }
+                        else { found.insert(model) }
                     }
                     start = match.upperBound + word.count
                 }
@@ -347,21 +426,50 @@ private final class SceneConversion {
                 throw ModKitError("\(row.archive) 里缺文件")
             }
             let model = try DeviceModel(archive.data(index))
+            _ = try archive.member(row.texture)
+            let actual = Dictionary(grouping: model.meshes, by: \.id)
+            for mesh in s.meshes[row.id, default: []] {
+                let match = actual[mesh.id]?.contains { $0.name.uppercased().utf8.elementsEqual(mesh.name.utf8) }
+                if match != true { missingMeshes.insert(mesh.name) }
+            }
             models[name] = (model.meshes, model.textures, model.spots)
         case .motions:
             let names = Set(s.motions[name]!.map(\.name).filter { s.motion[$0]?.group == name })
             for (motion, location) in s.motion {
                 if let m = motion.wholeMatch(of: #/[A-Z]{3}_FACE_(.*)/#), names.contains(String(m.1)),
                    location.group.contains(sceneCode) {
-                    found.insert(SceneKey(.motions, location.group))
+                    let group = SceneKey(.motions, location.group)
+                    do {
+                        try checkMotion(motion, group)
+                        found.insert(group)
+                    } catch { try AndroidWork.propagate(error) }
                 }
             }
         case .item:
-            for (field, value) in s.item[name]! where field.hasPrefix("objname") {
-                if let group = s.object[value] { found.insert(SceneKey(.set, group)) }
+            for (field, value) in s.item[name]! where field.hasPrefix("objname") && !value.isEmpty {
+                if let group = s.object[value] {
+                    let set = SceneKey(.set, group)
+                    _ = try closure([set])
+                    try require(!missingMeshes.contains(value), "手持道具《\(name)》缺网格 \(value)")
+                    found.insert(set)
+                } else {
+                    try require(facts.names[.object]!.contains(value), "手持道具《\(name)》缺网格 \(value)")
+                }
             }
-        case .aet, .back, .motion:
-            break
+        case .aet, .back:
+            let id = key.kind == .aet ? s.aet[name]!.group.sprites : s.back[name]!
+            let sheet = s.sheets[id]!
+            let archive = try DeviceArchive(pack.read(sceneSheet(sheet.group.file)))
+            _ = try archive.member(sheet.group.file)
+            if let aet = s.aet[name] {
+                let data = try pack.read("2d/" + aet.group.file.lowercased())
+                let ids = Set(sheet.images.map(\.id))
+                for spot in try aetSpots(data) {
+                    let image = try data.word(spot)
+                    try require(image == 0xffffffff || ids.contains(image), "动画 \(name) 缺图 \(image)")
+                }
+            }
+        case .motion: break
         }
         return found
     }
@@ -433,7 +541,7 @@ private final class SceneConversion {
 }
 
 private extension SceneConversion {
-    func plan(_ song: SceneSong) -> ScenePlan {
+    func plan(_ song: SceneSong) throws -> ScenePlan {
         let old = String(format: "%03d", song.original), new = String(format: "%03d", song.slot)
         var plan = ScenePlan(song: song)
         for stem in ["CAMPV", "ITMPV"] {
@@ -451,41 +559,77 @@ private extension SceneConversion {
             guard let key = owned(kind, name), key.kind != .motion else { return name }
             return code(name)
         }
-        func want(_ kind: SceneKind, _ name: String, required: Bool = false) -> String {
+        func want(_ kind: SceneKind, _ name: String, required: Bool = false) throws -> String? {
             if let key = owned(kind, name) {
-                plan.roots.insert(key)
-                return key.kind == .motion ? name : code(name)
+                do {
+                    if kind == .motion { try checkMotion(name, key) }
+                    if !checked.contains(key) {
+                        _ = try closure([key])
+                        checked.insert(key)
+                    }
+                    if kind == .auth3d && missingAuth.contains(name) || kind == .object && missingMeshes.contains(name) {
+                        plan.may.insert(kind.rawValue + ":" + name)
+                        return nil
+                    }
+                    if key.kind == .stage && unavailableReflect.contains(name) {
+                        plan.notes.insert("舞台《\(name)》少了 1 个舞台机关")
+                    }
+                    plan.roots.insert(key)
+                    if key.kind == .motion { return name }
+                    if key.kind == .auth, let slot = slots[key], name.hasPrefix(key.name) {
+                        return slot + name.dropFirst(key.name.count)
+                    }
+                    return code(name)
+                } catch {
+                    try AndroidWork.propagate(error)
+                    if required {
+                        if importReason(error) == "归档是加密的" {
+                            throw ModKitError("\(kind.label)《\(name)》是加密的，用不了")
+                        }
+                        throw error
+                    }
+                }
+            } else if facts.names[kind]!.contains(name) {
+                return name
             }
-            if !facts.names[kind]!.contains(name) {
+            if pack.bareScene(kind, name) {
+                let why = "\(kind.label)《\(name)》缺登记表，暂时用不了"
+                if required { throw ModKitError(why) }
+                plan.notes.insert(why)
+            } else {
                 let missing = kind.rawValue + ":" + (kind == .aet ? sceneEffect(name) : name)
-                if required { plan.must.insert(missing) } else { plan.may.insert(missing) }
+                if required {
+                    // 最终合表找不到必需项时整曲退回。若已有公共包供给，仍须保留原引用。
+                    plan.must.insert(missing)
+                    return name
+                }
+                plan.may.insert(missing)
             }
-            return name
+            return nil
         }
-        func value(_ key: String, _ v: String) -> String? {
-            let pattern = key.replacing(#/\.\d+/#, with: ".N")
+        func value(_ raw: String, _ v: String) throws -> String? {
+            let key = sceneKey(raw)
+            let pattern = key.replacing(sceneIndex, with: ".N")
             switch pattern {
             case "field.N.stage", "field.N.ex_stage":
-                return want(.stage, v, required: true)
+                return try want(.stage, v, required: true)
             case "field.N.spr_set_back":
-                return want(.back, v, required: true)
+                return try want(.back, v, required: true)
             case "edit_effect.N":
-                _ = want(.aet, "AET_GAM_EFF" + v)
-                return String(sceneEffect("AET_GAM_EFF" + v).dropFirst("AET_GAM_EFF".count))
+                guard let effect = try want(.aet, "AET_GAM_EFF" + v) else { return nil }
+                return String(sceneEffect(effect).dropFirst("AET_GAM_EFF".count))
             case "field.N.aet_id_front", "field.N.aet_id_front_low":
                 let name = v.hasSuffix("_MAIN") ? String(v.dropLast(5)) : v
-                return sceneEffect(want(.aet, name)) + v.dropFirst(name.count)
+                guard let effect = try want(.aet, name) else { return nil }
+                return sceneEffect(effect) + v.dropFirst(name.count)
             case "hand_item.N":
-                return want(.item, v)
+                return try want(.item, v)
             case "pv_item.N" where v != "DUMMY":
-                return want(.object, v)
+                return try want(.object, v)
             case "disp2d.set_name":
                 let layer = "AET_GAM_PV" + v
-                if let key = owned(.aet, layer) {
-                    plan.roots.insert(key)
-                    return String(code(layer).dropFirst("AET_GAM_PV".count))
-                }
-                return facts.names[.aet]!.contains(layer) ? v : nil
+                guard let title = try want(.aet, layer) else { return nil }
+                return String(title.dropFirst("AET_GAM_PV".count))
             case "chrcam.N.name", "chrcam.N.org_name":
                 let prefix = "CAMPV" + old, tail = v.dropFirst(prefix.count)
                 return v.hasPrefix(prefix) && tail.first?.isNumber != true ? "CAMPV" + new + tail : v
@@ -496,16 +640,16 @@ private extension SceneConversion {
             case "stage_param.N.collision_file", "stage_param.N.wind_file":
                 return v.lowercased()
             case "chreff.N.data.N.name", "hand_a3d.NP.N.name":
-                return want(.auth3d, v)
+                return try want(.auth3d, v)
             default:
-                if pattern.wholeMatch(of: #/motion(\dP)?\.N/#) != nil && !poses.contains(v) {
-                    return want(.motion, v, required: true)
+                if pattern.wholeMatch(of: sceneMotionPattern) != nil && !poses.contains(v) {
+                    return try want(.motion, v, required: true)
                 }
-                if pattern.wholeMatch(of: #/field\.N\.((ex_)?auth_3d(_list\.N)?|light)/#) != nil {
-                    return want(.auth3d, v)
+                if pattern.wholeMatch(of: sceneAuthPattern) != nil {
+                    return try want(.auth3d, v)
                 }
                 if pattern.hasPrefix("frame_texture") { return String(decoding: recode(Data(v.utf8)), as: UTF8.self) }
-                if let m = key.wholeMatch(of: #/performer\.(\d+)\.item_\w+/#) {
+                if let m = key.wholeMatch(of: sceneItem) {
                     let chara = "performer.\(m.1).chara"
                     let role = song.dropped[chara].flatMap { $0.isEmpty ? nil : $0 } ?? song.rows[chara] ?? ""
                     guard let id = Int(v), v.allSatisfy(\.isNumber),
@@ -514,13 +658,20 @@ private extension SceneConversion {
                 return v
             }
         }
-        for key in song.dropped.keys.sorted(by: byteOrder) where sceneField(key) && !isParticle(key) {
-            let result = value(key, song.dropped[key]!)
-            plan.db[key] = result
+        // 同键先取补表。两表的机关和帧是同一条列表，压紧之后按各项原来的来源拆回。
+        let declared = song.dropped.merging(song.field) { _, extra in extra }
+        var selected = [String: SceneValue]()
+        for key in declared.keys.sorted(by: byteOrder) where sceneField(key) && !isParticle(key) {
+            if let result = try value(key, declared[key]!) {
+                selected[key] = (result, song.field[key] != nil)
+            }
         }
-        for key in song.field.keys.sorted(by: byteOrder) where !isParticle(key) {
-            let result = value(key, song.field[key]!)
-            plan.field[key] = result
+        if selected["disp2d.set_name"] == nil {
+            for key in selected.keys where key.hasPrefix("disp2d.") { selected[key] = nil }
+        }
+        compactSceneLists(&selected)
+        for (key, entry) in selected {
+            if entry.extra { plan.field[key] = entry.value } else { plan.db[key] = entry.value }
         }
         return plan
     }
@@ -565,6 +716,10 @@ private extension SceneConversion {
             if list.isEmpty { return [:] }
             let occupied = try taken.map { try $0[kind].items.map { try $0.integer } }
             let start = firstFit(occupied, from: sceneFirst[kind]!, count: list.count)
+            if kind == "sets" {
+                try require(start + list.count <= 65536, "模型组号 \(start + list.count - 1) 超过 65535")
+            }
+            if kind == "codes" { try require(start + list.count <= 36 * 36, "场景代号已经用完") }
             ids.ranges[kind] = .array([.int(start), .int(start + list.count)])
             var result = [T: Int]()
             for (i, key) in list.enumerated() { result[key] = start + i }
@@ -591,12 +746,12 @@ private extension SceneConversion {
                 for id in models[name]!.textures where seen.insert(id).inserted { textures.append(id) }
             case .motions:
                 motionSets.append(key)
-                motions += source.motions[name]!.indices.map { SceneChild(key, $0) }
+                motions += (0..<motionInfo[name]!.usableCount).map { SceneChild(key, $0) }
             case .motion:
                 motionSets.append(key)
                 motions.append(SceneChild(key, 0))
             case .auth:
-                auth3d += source.auth[name]!
+                auth3d += source.auth[name]!.filter { !missingAuth.contains($0) }
             case .aet, .back:
                 let number: Int
                 if key.kind == .aet {
@@ -654,21 +809,22 @@ private extension SceneConversion {
         let file = row.archive.lowercased(), archive = try DeviceArchive(pack.read("objset/" + file))
         var seen = Set<Int>()
         let textures = model.textures.filter { seen.insert($0).inserted }.map { JSON.int(ids.textures[$0]!) }
-        let members = try archive.names.enumerated().map { i, member -> (String, [Data]) in
-            if member != row.object { return (code(member), [try archive.data(i)]) }
-            var body = try recode(archive.data(i))
-            for at in model.spots {
-                let old = try body.word(at)
-                if seen.contains(old) { body.put(at, [ids.textures[old]!]) }
-            }
-            return (code(member), [body])
+        func filename(_ file: String) -> String {
+            guard let target = slots[key], file.lowercased().hasPrefix(name.lowercased()) else { return code(file) }
+            return target.lowercased() + file.dropFirst(name.count)
         }
-        let path = "objset/" + code(file)
-        try output.put(path, members, compressed: true)
-        let meshes = source.meshes[row.id, default: []].map { JSON.array([.int($0.id), .string(code($0.name))]) }
+        var body = try recode(archive.member(row.object))
+        for at in model.spots {
+            let old = try body.word(at)
+            if seen.contains(old) { body.put(at, [ids.textures[old]!]) }
+        }
+        let path = "objset/" + filename(file)
+        try output.put(path, archive: archive, names: archive.names.map(filename), replacing: (row.object, body))
+        let meshes = source.meshes[row.id, default: []].filter { !missingMeshes.contains($0.name) }
+            .map { JSON.array([.int($0.id), .string(code($0.name))]) }
         return ([path], [
-            "set": .array([.int(ids.sets[name]!), .string(title(key)), .string(code(row.object)),
-                           .string(code(row.texture)), .string(code(file))]),
+            "set": .array([.int(ids.sets[name]!), .string(title(key)), .string(filename(row.object)),
+                           .string(filename(row.texture)), .string(filename(file))]),
             "meshes": .array(meshes), "textures": .array(textures),
         ])
     }
@@ -677,6 +833,7 @@ private extension SceneConversion {
         let row = source.stage[key.name]!, stem = key.name.dropFirst(3).lowercased()
         var raw = row.raw.map(Int.init)
         raw[2] = ids.sets[source.setName[raw[2]]!]!
+        if unavailableReflect.contains(key.name) { raw[7] = -1 }
         for i in 3...8 where raw[i] != -1 {
             if let group = source.setName[(raw[i] & 0xffffffff) >> 16] {
                 raw[i] = ids.sets[group]! << 16 | raw[i] & 0xffff
@@ -700,7 +857,7 @@ private extension SceneConversion {
         }
         func hex(_ bytes: Data) -> JSON { .string(bytes.map { String(format: "%02x", $0) }.joined()) }
         return (paths, [
-            "name": .string(title(key)), "auth": .string(code(row.auth)),
+            "name": .string(title(key)), "auth": .string(usableCategory(row.auth) ? code(row.auth) : ""),
             "collision": row.collision.map(JSON.string) ?? .null, "raw": .array(raw.map(JSON.int)),
             "effects": hex(row.effects), "reflect": hex(row.reflect), "refract": hex(row.refract),
             "uids": .array(uids.map(JSON.int)),
@@ -721,7 +878,8 @@ private extension SceneConversion {
             }
         }
         let members = try archive.names.enumerated().map { i, member in
-            (slot(uids[member.lowercased()] ?? member), [try recode(archive.data(i))])
+            guard let label = uids[member.lowercased()] else { return (member, [try archive.data(i)]) }
+            return (slot(label), [try recode(archive.data(i))])
         }
         let path = "auth_3d/\(target).farc"
         try output.put(path, members, compressed: false)
@@ -732,15 +890,17 @@ private extension SceneConversion {
 private extension SceneConversion {
     func writeMotion(_ key: SceneKey) throws -> SceneRow {
         let name = key.name, group = key.kind == .motions ? name : source.motion[name]!.group
-        let number = ids.motionSets[key]!, rows = source.motions[group]!
+        let number = ids.motionSets[key]!, info = motionInfo[group]!
+        let rows = source.motions[group]!.prefix(info.usableCount)
         let target = key.kind == .motions ? title(key) : "PVM\(number)"
         let archive = try DeviceArchive(pack.read("rob/mot_\(group.lowercased()).farc"))
         // Motion groups rewrite the header, so take a writable copy of the mapped file.
         var head = try pack.read("rob/mothead_\(group.lowercased()).bin").withUnsafeBytes { Data($0) }
-        let members: [(String, [Data])], motions: [JSON]
+        var paths = ["rob/mot_\(target).farc"]
+        let motions: [JSON]
         if key.kind == .motions {
             let first = ids.motions[SceneChild(key, 0)]!
-            members = try archive.names.enumerated().map { (code($0.element), [try archive.data($0.offset)]) }
+            try output.put(paths[0], archive: archive, names: archive.names.map(code))
             if !head.isEmpty {
                 _ = try head.part(32, 12)
                 head.put(32, [number, first, first + rows.count - 1])
@@ -749,14 +909,12 @@ private extension SceneConversion {
         } else {
             let fresh = ids.motions[SceneChild(key, 0)]!, index = source.motion[name]!.index
             let body = try archive.member("mot_\(group).bin")
-            members = [("mot_\(target).bin", [try cutMotion(body, index: index)])]
+            try output.put(paths[0], [("mot_\(target).bin", [try cutMotion(body, index: index)])], compressed: true)
             if !head.isEmpty {
-                head = try cutHead(head, motion: rows[index].id, group: number, number: fresh)
+                head = try cutHead(head, motion: info.head(index)!, group: number, number: fresh)
             }
             motions = [.array([.int(fresh), .string(name)])]
         }
-        var paths = ["rob/mot_\(target).farc"]
-        try output.put(paths[0], members, compressed: true)
         if !head.isEmpty {
             paths.append("rob/mothead_\(target).bin")
             try output.put(paths[1], head)
@@ -769,8 +927,7 @@ private extension SceneConversion {
         let number = key.kind == .aet ? source.aet[name]!.group.sprites : source.back[name]!
         let sheet = source.sheets[number]!, file = sheet.group.file.lowercased(), path = sceneSheet(file)
         let archive = try DeviceArchive(pack.read(path))
-        let members = try archive.names.enumerated().map { (code($0.element), [try archive.data($0.offset)]) }
-        try output.put(code(path), members, compressed: true)
+        try output.put(code(path), archive: archive, names: archive.names.map(code))
         func label(_ value: String) -> String {
             if key.kind == .aet && target.hasPrefix("AET_GAM_EFF") {
                 return code(value.replacing(name.dropFirst(8), with: target.dropFirst(8), maxReplacements: 1))
@@ -817,8 +974,11 @@ private struct SceneManifest {
         ]
     }
 
-    func save(_ out: URL) throws -> (part: JSON, rows: JSON, counts: [(SceneKind, Int)]) {
+    var notes = [String]()
+
+    func save(_ out: URL?) throws -> (part: JSON, rows: JSON, counts: [(SceneKind, Int)]) {
         let part: JSON = [
+            "notes": .strings(notes),
             "format": .string("pjdios-device-scenes-part/1"), "numbers": .object(numbers.map { ($0.key, $0.value) }),
             "assets": .object(assets.map { ($0.key, $0.value) }), "names": .fields(names),
             "songs": .object(songs.map { ($0.key, $0.value) }), "files": .object(files.map { ($0.key, $0.value) }),
@@ -827,8 +987,10 @@ private struct SceneManifest {
             "assets": .object(table.map { ($0.key, $0.value) }), "songs": .object(rows.map { ($0.key, $0.value) }),
             "textures": .fields(textures),
         ]
-        try part.save(out.appendingPathComponent("part.json").path)
-        try data.save(out.appendingPathComponent("rows.json").path)
+        if let out {
+            try part.save(out.appendingPathComponent("part.json").path)
+            try data.save(out.appendingPathComponent("rows.json").path)
+        }
         let kinds: [SceneKind] = [.motion, .stage, .aet, .item, .back]
         return (part, data, kinds.map { kind in
             (kind, assets.keys.filter { $0.hasPrefix(kind.rawValue + ":") }.count)
@@ -842,16 +1004,24 @@ private extension SceneConversion {
         var bare = [String: [String]]()
         if shared {
             bare = try SceneSource.bare(pack, facts: facts)
-            keys = try closure(publicRoots())
+            for key in publicRoots().sorted() {
+                do {
+                    if key.kind == .motion { try checkMotion(key.name, key) }
+                    keys.formUnion(try closure([key]))
+                } catch {
+                    try AndroidWork.propagate(error)
+                    let subject = key.kind == .motion ? "动作" : "素材"
+                    result.notes.append("\(subject)《\(key.name)》用不了：\(importReason(error))")
+                }
+            }
         } else {
             for song in songs.sorted(by: { $0.original < $1.original }) {
                 do {
                     let reach = try closure(plan(song).roots)
                     keys.formUnion(reach)
                     plans.append((song, reach))
-                } catch let error as ModKitError where error.message == "已取消" {
-                    throw error
                 } catch {
+                    try AndroidWork.propagate(error)
                     let reason = importReason(error)
                     let message = reason.hasSuffix(" 里缺文件") ? reason : "场景素材转不了：" + reason
                     result.refuse(song, message)
@@ -880,7 +1050,7 @@ private extension SceneConversion {
                 let start = output.files.count
                 let row = try write(key)
                 paths[key] = row.files
-                try recordAsset(label(key), cache[key]!.map(label).sorted(by: byteOrder), row, from: start)
+                try recordAsset(label(key), cache[key]!.filter(keys.contains).map(label).sorted(by: byteOrder), row, from: start)
             }
         }
         for name in bare.keys.sorted(by: byteOrder) {
@@ -913,16 +1083,14 @@ private extension SceneConversion {
         var db = plan.db
         let all = db.merging(plan.field) { _, b in b }
         var stages = Set<String>(), effects = Set<String>()
-        for (key, value) in all {
-            if key.wholeMatch(of: #/field\.\d+\.(ex_)?stage/#) != nil { stages.insert(value) }
-            if key.wholeMatch(of: #/field\.\d+\.((ex_)?auth_3d(_list\.\d+)?|light)/#) != nil {
+        for (raw, value) in all {
+            let key = sceneKey(raw)
+            if key.wholeMatch(of: sceneStage) != nil { stages.insert(value) }
+            if key.wholeMatch(of: sceneAuth) != nil {
                 effects.insert(value)
             }
         }
-        if size > 220_000_000 { return result.refuse(song, "素材有 \(size / 1_000_000) MB，超过 220 MB") }
-        if stages.count > 37 { return result.refuse(song, "用了 \(stages.count) 个舞台，超过 37 个") }
-        if effects.count > 256 { return result.refuse(song, "用了 \(effects.count) 个特效，超过 256 个") }
-        if db["edit"] != nil { db["use_osage_play_data"] = "false" }
+        if all["edit"] != nil { db["use_osage_play_data"] = "false" }
         let old = String(format: "%03d", song.original), slot = String(format: "%03d", song.slot)
         var wanted = song.charts.map { chart in
             (chart.source, String(chart.name.trimmingPrefix("rom/").dropLast(4)) + "_3d.dsc")
@@ -931,11 +1099,11 @@ private extension SceneConversion {
         for name in ["bloom", "cc", "chara_light", "dof", "stage_light"] {
             wanted.append(("pv_param/pv\(old)/\(name).txt", "pv_param/pv\(slot)/\(name).txt"))
         }
-        for (key, value) in db {
-            if key.wholeMatch(of: #/stage_param\.\d+\.collision_file/#) != nil {
+        for (key, value) in all {
+            if key.wholeMatch(of: sceneCollision) != nil {
                 wanted.append(("stage_param/" + value, "stage_param/" + value))
             }
-            if key.wholeMatch(of: #/stage_param\.\d+\.wind_file/#) != nil {
+            if key.wholeMatch(of: sceneWind) != nil {
                 let path = String(value.trimmingPrefix("rom/")) + ".txt"
                 wanted.append((path, path))
             }
@@ -948,10 +1116,12 @@ private extension SceneConversion {
             paths.insert(target)
         }
         result.songs[song.id] = [
-            "assets": .strings(plan.roots.map(label).sorted(by: byteOrder)),
+            "assets": .strings(plan.roots.map(label).filter { result.assets[$0] != nil }.sorted(by: byteOrder)),
             "files": .strings(paths.sorted(by: byteOrder)),
             "may": .strings(plan.may.sorted(by: byteOrder)), "must": .strings(plan.must.sorted(by: byteOrder)),
-            "notes": .strings(song.notes(pack)), "refused": .null,
+            "usage": ["bytes": .int(size), "stages": .int(stages.count), "auth3d": .int(effects.count)],
+            "missingMovie": .bool(song.missingMovie),
+            "notes": .strings(plan.notes.sorted() + song.notes(pack)), "refused": .null,
         ]
         result.rows[song.id] = ["db": .fields(db), "field": .fields(plan.field)]
     }

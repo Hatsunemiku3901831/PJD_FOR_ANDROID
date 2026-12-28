@@ -2,13 +2,15 @@ import Foundation
 
 // 只由工作进程的开库操作进入。列表和短编辑不清理其他任务的暂存。
 extension DeviceLibrary {
-    package static func open(mods: URL, base: URL, mounted: [String], busy: Bool, kit: String?) throws -> JSON {
+    package static func open(mods: URL, base: URL, mounted: [String], busy: Bool, kit: String?,
+                             limits: SceneLimits = SceneLimits()) throws -> JSON {
         if busy || !mounted.isEmpty { return ["state": .string("busy"), "result": .null] }
         do {
             _ = try AndroidDisk.library(mods)
             try AndroidDisk.finish(mods)
             var library = try DeviceLibrary(mods: mods, base: base)
             library.kernelVersion = kit
+            library.sceneLimits = limits
             return try library.openIdle()
         } catch let error as ModKitError {
             try AndroidWork.propagate(error)

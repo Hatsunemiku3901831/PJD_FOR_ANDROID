@@ -326,11 +326,12 @@ struct AndroidIdentityTests {
         let library = try smallLibrary(f)
         try installDemoResource(f, library)
         let later = try source(f, name: "Song", author: "", originals: [33])
+        try sceneChart.write(to: later.appendingPathComponent("rom/script/pv_033_easy.dsc"))
         try Data("pv_033.field.0.stage=STG_DEMO\n".utf8).writeFile(later.appendingPathComponent("rom/mod_pv_field.txt"))
         let prior = try receive(f, later, in: library)
         let id = try prior["songs"].items[0]["id"].text
         #expect(id == "mods-song-5176eb41-33")
-        #expect(try roster(library) == "983\t\(id)/pv-33\t\(ordinary.4)\t0\n")
+        #expect(try roster(library) == "983\t\(id)/pv-33\t\(sceneRevision)\t0\n")
         try #require(library.list()["pv"][id]["shown"].text == "3d")
         // U11。改查真实挂载的舞台字段表，退号后同一路径也须从本次应用结果消失。
         let path = "rom_switch_dlc/dlc_patch/rom/dlc_patch_pv_field.txt"

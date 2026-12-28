@@ -11,6 +11,8 @@ struct AndroidSceneRootTests {
         try Data("pv_101.motion.0=PV101_TURN\n".utf8).writeFile(a.appendingPathComponent("mod_pv_field.txt"))
         try Data("pv_101.motion.0=BAD\npv_101.motion.1=PV101_WAVE\n".utf8)
             .writeFile(b.appendingPathComponent("mod_pv_field.txt"))
+        try writeArchive([("mot_PV101_A.bin", [scenePair])],
+                         to: a.appendingPathComponent("rob/mot_PV101_A.farc"), compressed: true)
         let first = MotionDB(groups: [
             MotionGroup(id: 1, name: "PV101_A", motions: [MotionRow(id: 10, name: "PV101_TURN")]),
             MotionGroup(id: 2, name: "MISSING", motions: [MotionRow(id: 12, name: "SHADOW")]),

@@ -68,7 +68,7 @@ extension AndroidSongTests {
         try (before + Data([35, 255]) + after).write(to: source.folder.appendingPathComponent("rom/mod_pv_field.txt"))
         let result = try receiveSongs(source.f, source.folder)
         #expect(try result["notes"].strings.contains("mod_pv_field.txt：已跳过第 2 行，其余内容照常读取"))
-        #expect(try result["songs"].items[0]["revision"].text == easyA)
+        #expect(try result["songs"].items[0]["revision"].text == sceneRevision)
         try source.f.library.apply(mounted: [])
         let file = try appliedFile(source.f.mods, "rom_switch_dlc/dlc_patch/rom/dlc_patch_pv_field.txt")
         let rows = try looseProperties(Data(contentsOf: file))

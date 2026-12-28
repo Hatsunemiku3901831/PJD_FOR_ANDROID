@@ -9,6 +9,10 @@
 | [内核调用接口](kernel.md) | C 函数、进度和取消、设备操作的请求和应答 |
 | [歌曲表](pv_db.md) | `mod_pv_db.txt`、日版歌表、选曲列表、主音轨 |
 | [谱面](dsc.md) | DSC 的字流、参数个数、去场景 |
+| [场景表与画面](scenes.md) | 预览与应用、限额、三维歌表和参数文件 |
+| [舞台与模型](scene_models.md) | 舞台、模型组、网格、贴图编号 |
+| [机关与动画](scene_effects.md) | 三维特效、二维动画和手持物 |
+| [动作](scene_motions.md) | 登记、正文偏移、动作头和截段 |
 | [精灵登记表](spr_db.md) | `spr_db.bin` 原表和宽表 |
 | [贴图和图集](texture.md) | 图集成员、TXP、BC3、小图格 |
 | [FArc 归档](farc.md) | 三种归档的目录和压缩 |
@@ -46,19 +50,19 @@
 | # | 输入 | 判同号靠什么 | 写出 | 代码 | 卡 | 容易错在哪 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `mod_pv_db.txt` 歌曲 | 原曲号，整首比 | 见第 1 节 | `Catalog`、`DeviceSongFields`、`CatalogMerge` | K6，[单页](pv_db.md) | 五个必需键缺一个，游戏就当没有这首歌 |
-| 2 | `mod_pv_field.txt` 各档的场景段 | 曲号、难度、槽、完整字段名 | `dlc_patch_pv_field.txt` | `DeviceImport` 的 `sceneFields`、`DeviceSceneLayer` 的 `scenePV` | K9，补单页 | 它是补充，不查五个歌曲键。没有前缀的 `pv_field.txt` 只取本包歌曲的行 |
+| 2 | `mod_pv_field.txt` 各档的场景段 | 曲号、难度、槽、完整字段名 | `dlc_patch_pv_field.txt` | `AndroidInput` 的 `sceneFields`、`DeviceSceneLayer` 的 `scenePV` | K9，[场景](scenes.md) | 它是补充，不查五个歌曲键。没有前缀的 `pv_field.txt` 只取本包歌曲的行 |
 | 3 | `2d/mod_spr_db.bin` 图集、图、纹理 | 集和图各有 ID 和名字，小图按图名 | 场景、衣装各一份 | `SpriteDB`、`DeviceSceneTables`、`DeviceOverlays` | K7、K9、K10，[单页](spr_db.md) | 组内序号和组号的位数随宽窄表变。源号可能大于有符号 32 位 |
-| 4 | `2d/mod_aet_db.bin` 二维动画 | 集 ID 和名、场景 ID 和名，指向图集 ID | `dlc_patch_` | `DeviceSceneTables` 的 `AetDB` | K9，补单页 | 游戏按最大号开数组，不能照抄大号。效果号大于 83 时，集、场景、表内引用要一起改 |
-| 5 | `objset/mod_obj_db.bin` 模型集、网格 | 集 ID 和名；网格按集号加组内 ID，也按名字找 | 场景、衣装各一份 | `DeviceTables` 的 `ObjectDB` | K9、K10，补单页 | 网格里的组号只有 16 位。漏改名字会改到官方同名舞台 |
-| 6 | `objset/mod_tex_db.bin` 贴图 | 贴图 ID 和名 | 场景、衣装各一份 | `DeviceTables` 的 `textureDB` | K9、K10，同上 | 只换表不换模型里的号会串图。号太散会多占内存 |
-| 7 | `auth_3d/mod_auth_3d_db.bin` 镜头、机关、特效 | `uid.N.org_uid`，没有时才用行号 | `dlc_patch_` | `DeviceSceneTables` 的 `sceneUIDs` | K9，补单页 | 扩展名是 bin，内容是文本。只登记真有的成员，缺成员会崩 |
-| 8 | `mod_stage_data.bin` 舞台 | 舞台名 | `dlc_patch_` | `DeviceSceneTables` 的 `stageRows` | K9，补单页 | 关联的模型组、机关、碰撞一个都不能漏。UID 列表以 `0xffffffff` 结束 |
-| 9 | `rob/mod_mot_db.farc` 动作 | 组 ID 和名、动作 ID 和名 | `dlc_patch_` | `DeviceSceneTables` 的 `MotionDB` | K9，补单页 | 骨名表的 255 项必须和日版完全一样，错了影响全游戏 |
+| 4 | `2d/mod_aet_db.bin` 二维动画 | 集 ID 和名、场景 ID 和名，指向图集 ID | `dlc_patch_` | `DeviceSceneTables` 的 `AetDB` | K9，[场景](scene_effects.md) | 游戏按最大号开数组，不能照抄大号。效果号大于 83 时，集、场景、表内引用要一起改 |
+| 5 | `objset/mod_obj_db.bin` 模型集、网格 | 集 ID 和名；网格按集号加组内 ID，也按名字找 | 场景、衣装各一份 | `DeviceTables` 的 `ObjectDB` | K9、K10，[场景](scene_models.md) | 网格里的组号只有 16 位。漏改名字会改到官方同名舞台 |
+| 6 | `objset/mod_tex_db.bin` 贴图 | 贴图 ID 和名 | 场景、衣装各一份 | `DeviceTables` 的 `textureDB` | K9、K10，[场景](scene_models.md) | 只换表不换模型里的号会串图。号太散会多占内存 |
+| 7 | `auth_3d/mod_auth_3d_db.bin` 镜头、机关、特效 | `uid.N.org_uid`，没有时才用行号 | `dlc_patch_` | `DeviceSceneTables` 的 `sceneUIDs` | K9，[场景](scene_effects.md) | 扩展名是 bin，内容是文本。只登记真有的成员，缺成员会崩 |
+| 8 | `mod_stage_data.bin` 舞台 | 舞台名 | `dlc_patch_` | `DeviceSceneTables` 的 `stageRows` | K9，[场景](scene_models.md) | 关联的模型组、机关、碰撞一个都不能漏。UID 列表以 `0xffffffff` 结束 |
+| 9 | `rob/mod_mot_db.farc` 动作 | 组 ID 和名、动作 ID 和名 | `dlc_patch_` | `DeviceSceneTables` 的 `MotionDB` | K9，[场景](scene_motions.md) | 骨名表的 255 项必须和日版完全一样，错了影响全游戏 |
 | 10 | `mod_gm_module_tbl.farc` 衣装菜单 | `module.*.id` | `end_`，加拥有清单 | `DeviceCostumes`、`DeviceOverlays` | K10，补单页 | 菜单和歌表里的 COS 比角色部件表大 1 |
 | 11 | `mod_gm_customize_item_tbl.farc` 发型、配饰菜单 | `cstm_item.*.id` | `end_`，加拥有清单 | 同上 | K10，同上 | 发型和配饰共用号。绑定的衣装号要另外改 |
 | 12 | `mod_chritm_prop.farc` 角色部件 | 每个角色各自的 `cos.*.id`、`item.*.no` | `end_` | 同上 | K10，同上 | 不同角色可以同号 |
 | 13 | `osage_play_data/mod_opd_db.txt` 布料预计算 | 没核过，名字会重复 | 不写 | 无 | 不做 | 日版用不上。Edit 歌的 `use_osage_play_data=false` 仍要照顾 |
-| 14 | `mod_hand_item_data.txt` 手持道具 | `data.N.item_str`，`uid` 另发 | `dlc_patch_` | `DeviceScenes`、`DeviceSceneLayer` | K9，补单页 | 模型网格名要一起改。缺道具只写一句，不算缺舞台 |
+| 14 | `mod_hand_item_data.txt` 手持道具 | `data.N.item_str`，`uid` 另发 | `dlc_patch_` | `DeviceScenes`、`DeviceSceneLayer` | K9，[场景](scene_effects.md) | 模型网格名要一起改。缺道具只写一句，不算缺舞台 |
 | 15 | `skin_param/mod_sp_skp_db.txt` 皮肤参数索引 | 没核过，名字会重复 | 还没有代码 | 无 | K10 | 不能按名字去重，也不能猜从 0 还是从 1 计数 |
 | 16 | `skin_param/mod_osage_setting.txt` 物理设置 | `cat.N.name`、`obj.N.name` | `end_` | `DeviceCostumes`、`DeviceOverlays` | K10，补单页 | 类别改了名，对象里的引用也要改 |
 | 17 | `mod_gm_plate_tbl.farc` 名牌 | 没核过 | 不写，留原件 | 无 | 不做 | 没有样本 |
@@ -140,7 +144,7 @@
 
 ## 8. 场景和衣装
 
-场景归 K9，用 `DeviceScenes`、`DeviceSceneTables`、`DeviceSceneLayer`；衣装归 K10，用 `DeviceCostumes`、`DeviceModels`；整份替换归 K10，用 `DeviceResources`。单页都还没有，做到时补。
+[场景](scenes.md)归 K9，由 `DeviceScenes`、`DeviceSceneTables`、`DeviceSceneLayer` 处理。衣装和整份替换归 K10，分别用 `DeviceCostumes` 和 `DeviceResources`。
 
 | 文件 | 要点 | 容易错在哪 |
 | --- | --- | --- |

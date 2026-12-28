@@ -50,6 +50,9 @@ struct DeviceArchive {
         catch { throw incompleteArchive }
     }
 
+    // 原样保留已经核对过的 gzip 成员，重编模型时无需重压贴图。
+    func stored(_ index: Int) -> (packed: Data, size: Int) { members[index] }
+
     func member(_ name: String) throws -> Data {
         let key = name.lowercased().utf8
         guard let index = names.lastIndex(where: { $0.lowercased().utf8.elementsEqual(key) }) else {
@@ -76,8 +79,22 @@ private func archiveDirectory(_ blob: Data, _ kind: String) throws -> [ArchiveEn
     return entries
 }
 
-func writeArchive(_ members: [(String, [Data])], to file: URL, compressed: Bool) throws {
-    let length = members.reduce(12) { $0 + $1.0.utf8.count + (compressed ? 13 : 9) }
+private func archiveHeader(_ members: [(String, [Data])], compressed: Bool) -> Int {
+    members.reduce(12) { $0 + $1.0.utf8.count + (compressed ? 13 : 9) }
+}
+
+// 场景预览按实际压缩字节数判限额，不写文件。
+func archiveSize(_ members: [(String, [Data])], compressed: Bool, stored: [Int: Int]) throws -> Int {
+    var size = archiveHeader(members, compressed: compressed)
+    for (i, entry) in members.enumerated() {
+        let parts = entry.1
+        size += try compressed && stored[i] == nil ? deflateParts(parts, to: nil) : parts.reduce(0) { $0 + $1.count }
+    }
+    return size
+}
+
+func writeArchive(_ members: [(String, [Data])], to file: URL, compressed: Bool, stored: [Int: Int] = [:]) throws {
+    let length = archiveHeader(members, compressed: compressed)
     try Data(count: length).writeFile(file)
     let out = try FileHandle(forWritingTo: file)
     try out.seek(toOffset: UInt64(length))
@@ -88,10 +105,11 @@ func writeArchive(_ members: [(String, [Data])], to file: URL, compressed: Bool)
     append(length - 8)
     append(1)
     var offset = length
-    for (name, parts) in members {
+    for (i, entry) in members.enumerated() {
+        let (name, parts) = entry
         let size = parts.reduce(0) { $0 + $1.count }
         let packed: Int
-        if compressed {
+        if compressed && stored[i] == nil {
             packed = try deflateParts(parts, to: out)
         } else {
             for part in parts {
@@ -103,7 +121,7 @@ func writeArchive(_ members: [(String, [Data])], to file: URL, compressed: Bool)
         header.append(0)
         append(offset)
         append(packed)
-        if compressed { append(size) }
+        if compressed { append(stored[i] ?? size) }
         offset += packed
     }
     try out.seek(toOffset: 0)
@@ -112,7 +130,7 @@ func writeArchive(_ members: [(String, [Data])], to file: URL, compressed: Bool)
 }
 
 // Feed each part separately so a large atlas never needs a contiguous copy.
-private func deflateParts(_ parts: [Data], to out: FileHandle) throws -> Int {
+private func deflateParts(_ parts: [Data], to out: FileHandle?) throws -> Int {
     var stream = z_stream(), buffer = [UInt8](repeating: 0, count: 1 << 18)
     guard deflateInit2_(&stream, 6, Z_DEFLATED, 31, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION,
                         Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
@@ -127,7 +145,7 @@ private func deflateParts(_ parts: [Data], to out: FileHandle) throws -> Int {
                 deflate(&stream, flush)
                 return output.count - Int(stream.avail_out)
             }
-            try autoreleasepool { try out.write(contentsOf: buffer[..<count]) }
+            if let out { try autoreleasepool { try out.write(contentsOf: buffer[..<count]) } }
         } while stream.avail_out == 0
     }
     for part in parts {

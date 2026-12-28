@@ -6,6 +6,8 @@ struct AndroidRegistrationTests {
     @Test func onlyRegistration() throws {
         // U11。自制歌引用 TURN 和 WAVE，两组动作都生效。只改 A 组第二条登记的名字。
         let scenes = try DeviceScenesTests(), f = scenes.f
+        try writeArchive([("mot_PV101_A.bin", [scenePair])],
+                         to: scenes.folder.appendingPathComponent("rom/rob/mot_PV101_A.farc"), compressed: true)
         let input = "rom/rob/mod_mot_db.farc"
         let rob = "rom_switch_dlc/dlc_patch/rom/rob/"
         let table = rob + "dlc_patch_mot_db.farc"

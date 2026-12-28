@@ -38,6 +38,7 @@ python -B tools/gate.py check index delta diff py doctor
 | `cuts` | 用自制库逐次中断写盘，重开核对库、登记和应用结果，检查损坏提示与清理 |
 | `songs` | 按[固定期望](tests/SongCases.tsv)检验选谱、歌表和主音轨，再逐档复算本机代表包。单跑用 `python -B -m pjd.songs fixtures` 或 `samples` |
 | `voices` | 按[固定期望](tests/VoiceCases.tsv)验翻唱和音轨，逐档回读歌词时刻、颜色和正文。可单跑 `python -B -m pjd.voices media` 或 `lyrics` |
+| `scenes` | 从[自制包](tests/SceneCases.tsv)和本机六包核对场景选择、引用实物、限额和峰值。单跑用 `python -B -m pjd.scenes fixtures`、`x` 或 `other` |
 | `eden` | 逐项比对本机 14 个 Eden 曲包的身份与号，独立复算 Doatz 七首歌的整曲修订 |
 | `kit` | 编译两端内核动态库，核对[三个导出函数](docs/formats/kernel.md)，用独立 C 程序对照命令行应答 |
 | `work` | 在已装调试包的测试机上，用自制库验 Binder、进程隔离、内存、取消、异常和锁屏 |

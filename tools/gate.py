@@ -36,6 +36,7 @@ GATES = {
     "cuts": [*PYTHON, "-m", "pjd.cuts"],
     "songs": [*PYTHON, "-m", "pjd.songs"],
     "voices": [*PYTHON, "-m", "pjd.voices"],
+    "scenes": [*PYTHON, "-m", "pjd.scenes"],
     "kit": [*PYTHON, "-m", "pjd.kit_check"],
     "work": [*PYTHON, "-m", "pjd.work"],
     "android": [*PYTHON, "tools/build.py", "apk"],
@@ -72,7 +73,7 @@ def passes(name, logs):
     with log.open("wb") as out:
         limit = {"modkit": 300, "modkit-phone": 300, "generated": 120, "android": 180,
                  "base": 240, "kit": 300, "work": 720, "ids": 60, "eden": 60, "library": 180,
-                 "update": 180, "cuts": 300, "songs": 180, "voices": 180}.get(name)
+                 "update": 180, "cuts": 300, "songs": 180, "voices": 180, "scenes": 420}.get(name)
         try:
             code = subprocess.run(GATES[name], cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, timeout=limit).returncode
         except subprocess.TimeoutExpired:

@@ -17,6 +17,13 @@ struct AndroidSources {
         byID[id].map { packs[$0] }
     }
 
+    // 预览与应用按同一个生效翻唱取歌表和媒体，谱和场景素材仍从原歌所在包读取。
+    func presentation(_ item: DMLSong, row: JSON) throws -> (song: DMLSong, files: DevicePackFiles?) {
+        let input = try row.get("rewrite").flatMap { try self[$0.text]?.input }
+        let cover = input?.tracks.first { $0.pv == item.pv }
+        return (cover.map { item.presented(by: $0) } ?? item, input?.files)
+    }
+
     func file(_ path: String, preferring id: String? = nil) -> URL? {
         guard let match = media(path, preferring: id), let owner = match.owner else { return nil }
         return self[owner]?.file(match.path)
