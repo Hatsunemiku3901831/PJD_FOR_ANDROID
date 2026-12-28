@@ -72,7 +72,6 @@ extension SceneFixture {
     }
 }
 
-@Suite(.serialized)
 struct AndroidSceneTests {
     @Test func commands() throws {
         let codes = [7, 12, 13, 27, 31, 38, 42, 43, 47, 66, 74, 76, 77, 81]

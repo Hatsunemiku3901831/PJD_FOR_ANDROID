@@ -2,7 +2,6 @@ import Foundation
 import Testing
 @testable import PJDModKit
 
-@Suite(.serialized)
 struct AndroidMotionTests {
     @Test func faults() throws {
         for name in ["failure", "badMember", "shifted", "noEnd", "badOffset", "oneByte"] {

@@ -14,6 +14,21 @@ POSES = {"CMN_POSE_DEFAULT_T", "CMN_MRA00_13_01"}
 SLOT = re.compile(r"^difficulty\.([^.]+)\.(\d+)\.")
 LAYER = "rom_switch_dlc/dlc_patch/rom/"
 SONGS = "rom_switch/rom/"
+MOT = "rob/dlc_patch_mot_db.farc"
+OBJ = "objset/dlc_patch_obj_db.bin"
+TEX = "objset/dlc_patch_tex_db.bin"
+AUTH = "auth_3d/dlc_patch_auth_3d_db.bin"
+SPR = "2d/dlc_patch_spr_db.bin"
+AET = "2d/dlc_patch_aet_db.bin"
+STAGE = "dlc_patch_stage_data.bin"
+HAND = "dlc_patch_hand_item_data.txt"
+DB = "dlc_patch_pv_db.txt"
+FIELD = "dlc_patch_pv_field.txt"
+
+# 自制向量的原谱修订见 docs/formats/identity.md，切换场景素材不能改变它们。
+S_REVISION = "07e63b089e32675562b382ff5a2d85a2364fa473734f6082f37e5a1ed4e33a86"
+B_REVISION = "c49d107cdd9e3f3974d338f04eee68bdaa9551c29682a9076625ec2e3e19b82c"
+A_REVISION = "e9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818"
 
 
 def check(ok, problem):
@@ -29,7 +44,7 @@ def text(data, offset):
     return data[offset:data.index(b"\0", offset)].decode()
 
 
-def farc(data, *, plain=False):
+def farc(data, *, plain=False, marked=None):
     """只读明文。三种头、成员长度、压缩方式按 formats/farc.md 逐项核验。"""
     tag, length, flags = struct.unpack_from(">4sII", data)
     check(tag in {b"FArc", b"FArC", b"FARC"}, "归档魔数")
@@ -45,6 +60,10 @@ def farc(data, *, plain=False):
         pos = marker + 1 + 4 * count
         check(name and name not in rows and end <= offset <= offset + size <= len(data), f"成员偏移或重名 {name}")
         raw = data[offset:offset + size]
+        if marked is not None:
+            # 仅读取自制缓存夹具。gzip 的 mtime 在每个成员头内偏移 4，不在归档头里。
+            check(tag == b"FArC" and extra[0] and (raw[4:8] == b"\x11\x22\x33\x44") == marked,
+                  f"{name} 旧件标记不符")
         if extra and extra[0] and (count == 3 or extra[1] & 2):
             raw = gzip.decompress(raw)
             check(len(raw) == extra[0], f"成员长度 {name}")
@@ -142,6 +161,17 @@ def model(data):
     for index, start in zip(words(data, ids, count), words(data, names, count)):
         entries[index].add(text(data, start))
     return entries, set(words(data, off, length))
+
+
+def texture_table(data):
+    count, start = words(data, 0, 2)
+    rows = {}
+    for i in range(count):
+        ident, label = words(data, start + 8 * i, 2)
+        name = text(data, label)
+        check(ident >= 200000 and ident not in rows and name, f"贴图登记 {ident}")
+        rows[ident] = name
+    return rows
 
 
 def stages(data):

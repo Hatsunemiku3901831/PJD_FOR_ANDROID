@@ -34,6 +34,7 @@
 - 【实，仅电脑】先用入选谱的指令和歌表、场景表一起[判定画面](../formats/scenes.md)。没有场景指令就选影片，不能放时用静态背景。可用影片与舞台可以同时保留。
 - 【实，仅电脑】本机 F 2nd 的场景表带 `mod_` 前缀。无前缀时只补本包自带谱的歌，不能拿整库覆盖日版。
 - 【实，仅电脑】缺[舞台](../formats/scene_models.md)、[动作](../formats/scene_motions.md)或背景图就退回。只缺[特效和道具](../formats/scene_effects.md)仍放 3D。机关归档按未压缩 FArc 写出。加密归档只读头。
+- 【静】场景可从有歌和无歌的包借用实物。按[供给和复用](../formats/scenes.md#供给和复用)识别自有名、选择其他包、处理重名并复用相同的转换结果。
 - 【网】X 包的 809、829 会抛 C++ 异常，接不住就闪退，要放进真机验收。
 - 【网】模型、贴图编号太大，索引会多占内存。重新发成紧凑的编号能省内存。（`R/mod-community.md` 第 6 节）
 
@@ -45,7 +46,7 @@
 | 宽精灵表打开以后，三种启动的选曲图都对 | C7 |
 | 运行层现在只认 MP4，WebM 一进歌多半闪退【静】 | C9 |
 | 封面和小图的安卓实现，真包的静态背景 | K7，封面和小图再由 D2 看 |
-| 跨包查找、同名素材改号和内容复用 | K9 乙，Core 归 K15 |
+| Core 素材库的整套接入 | K15 |
 | 影片真的在动、3D 里有人；1080p 影片的负载 | D2、D4 |
 
 ## 归属
@@ -53,6 +54,6 @@
 | 类别 | 路径 |
 | --- | --- |
 | 内核 | `modkit/Sources/PJDModKit/` 的 `Artwork`、`Atlas`、`Covers`、`DeviceCovers`、`DeviceSprites`、`SpriteDB`、`DeviceMovie`、`Media`、`StaticMovie`、`MovieChroma`、`DeviceScenes`、`DeviceSceneFacts`、`DeviceSceneLayer`、`DeviceSceneTables`（都是 `.swift`） |
-| 安卓内核 | `modkit/Sources/PJDModKit/` 的 `AndroidStill.swift`、`AndroidThumbnail.swift`、`AndroidSceneFields.swift`、`AndroidSceneLimits.swift`、`AndroidScenePreview.swift`、`AndroidMotion.swift`、`AndroidSceneTables.swift`、`AndroidMovieLimits.swift`、`AndroidMovies.swift` |
+| 安卓内核 | `modkit/Sources/PJDModKit/` 的 `AndroidStill.swift`、`AndroidThumbnail.swift`、`AndroidSceneFields.swift`、`AndroidSceneBatch.swift`、`AndroidSceneHistory.swift`、`AndroidSceneLimits.swift`、`AndroidScenePreview.swift`、`AndroidMotion.swift`、`AndroidSceneTables.swift`、`AndroidMovieLimits.swift`、`AndroidMovies.swift` |
 | 影片用例 | [门](../../pjd/movies.py)、[逐帧检查](../../tools/movie_frames.py)、[自制期望](../../tests/MovieCases.tsv)、[内核测试](../../modkit/Tests/PJDModKitTests/AndroidMovieTests.swift)、[多份描述和旧包](../../modkit/Tests/PJDModKitTests/AndroidMovieDescriptionTests.swift) |
 | 插件 | `features/` 的 `wide-sprites`、`edit-motion-stop` |

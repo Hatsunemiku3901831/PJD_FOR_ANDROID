@@ -12,19 +12,10 @@ private struct SceneAsset: Hashable {
 }
 
 func scenePlan(_ packs: [(id: String, title: String, part: JSON)], limits: SceneLimits = SceneLimits()) throws -> SceneLayerPlan {
-    let shared = try packs.indices.filter { try !packs[$0].part["songs"].truth }
+    let positions = Dictionary(uniqueKeysWithValues: packs.indices.map { (packs[$0].id, $0) })
     var owner = [String: Int](), chosen = [String: Int]()
     var states = [String: (shown: Bool, notes: [String])](), shown = [(String, String)]()
     var used = Set<SceneAsset>()
-
-    func give(_ need: String) throws -> SceneAsset? {
-        for i in shared {
-            let part = packs[i].part
-            let key = try part["names"].get(need)?.text ?? need
-            if try part["assets"].get(key) != nil { return SceneAsset(pack: i, key: key) }
-        }
-        return nil
-    }
 
     for (i, pack) in packs.enumerated() {
         let songs = try pack.part["songs"].pairs.sorted { $0.0.utf8.lexicographicallyPrecedes($1.0.utf8) }
@@ -38,18 +29,20 @@ func scenePlan(_ packs: [(id: String, title: String, part: JSON)], limits: Scene
                 states[name] = (false, [issue] + notes)
                 continue
             }
-            var required = [SceneAsset](), lack = [String](), short = [String]()
-            for need in try song["must"].strings {
-                if let found = try give(need) { required.append(found) } else { lack.append(need) }
-            }
+            let lack = try song["must"].strings, short = try song["may"].strings
             if !lack.isEmpty {
-                let reason = "缺\(missing(lack))，先用别的背景。导入带它的素材包就会变成 3D"
+                let local = try song.get("local")?.strings ?? []
+                let advise = local.isEmpty ? "导入带它的素材包就会变成 3D" :
+                    "请在歌曲所在包补齐" + local.map { missing([$0]) }.joined(separator: "、")
+                let reason = "缺\(missing(lack))，先用别的背景。" + advise
                 states[name] = (false, [reason] + notes)
                 continue
             }
-            var todo = try song["assets"].strings.map { SceneAsset(pack: chosen[$0] ?? i, key: $0) } + required
-            for need in try song["may"].strings {
-                if let found = try give(need) { todo.append(found) } else { short.append(need) }
+            var todo = try song["assets"].strings.map { SceneAsset(pack: chosen[$0] ?? i, key: $0) }
+            // 供给已在歌曲计划里选好，包括有歌的包。合层只沿本次选中的实物查依赖。
+            for (id, keys) in try song.get("borrowed")?.pairs ?? [] {
+                guard let source = positions[id] else { throw ModKitError("缺少场景来源 " + id) }
+                todo += try keys.strings.map { SceneAsset(pack: source, key: $0) }
             }
             var reach = Set<SceneAsset>(), wanted = [String: Int]()
             while let item = todo.popLast() {

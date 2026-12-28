@@ -11,9 +11,10 @@ final class DeviceFixture {
         media = root.appendingPathComponent("media")
         for dir in [mods, media] { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
         let source = root.appendingPathComponent("source")
-        let sprites = try Self.art(source)
-        let font = try Self.font(source)
-        try Self.originalTables(source)
+        let fixed = try Self.originals.get()
+        for (path, data) in fixed.files { try data.writeFile(source.appendingPathComponent(path)) }
+        let sprites = SharedSprites(databaseHash: fixed.spriteHash, archiveHash: "", atlasHash: "")
+        let font = try ChineseFont(fixed.font)
         let romfs = try inventory(source.appendingPathComponent("rom").path)
         let roles = deviceRoles.map { role -> (String, JSON) in
             let miku = role.table == "mikitm"
@@ -95,21 +96,29 @@ final class DeviceFixture {
         for path in paths { try Data(path.utf8).writeFile(folder.appendingPathComponent("rom/" + path)) }
     }
 
-    private static func originalTables(_ source: URL) throws {
-        try Data("fixture".utf8).writeFile(source.appendingPathComponent("game.tsv"))
+    // 只共用不变的字节。每个用例独立写文件、建底和修改自己的副本。
+    private static let originals = Result {
+        let sprites = try art()
+        let raw = font()
+        var files = [("game.tsv", Data("fixture".utf8))]
+        for path in [spritePath, "rom_switch_cn/rom/2d/spr_db.bin", spriteSource] {
+            files.append(("rom/" + path, sprites))
+        }
+        files.append(("rom/" + String(fontPath.dropFirst(6)), try farcPack("fontmap.bin", raw)))
         let costumes = try farcPack("mik_itm_tbl.txt", Data("cos.0.id=0\n".utf8))
         for path in ["rom/" + switchRoot + "chritm_prop.farc", "rom/rom_ps4_patch/rom/chritm_prop.farc",
                      "rom/rom_ps4_dlc/rom/mdata_chritm_prop.farc"] {
-            try costumes.writeFile(source.appendingPathComponent(path))
+            files.append((path, costumes))
         }
         let db = slots.map { "pv_\(String(format: "%03d", $0)).song_name=乙\n" }.joined()
         let menu = slots.enumerated().map { "pv_list.\($0.offset).id=\($0.element)\n" }.sorted().joined()
         let gm = try packList(Data((menu + "pv_list.data_list.length=\(slots.count)\n").utf8))
-        try Data(db.utf8).writeFile(source.appendingPathComponent("rom/" + databasePath))
-        try gm.writeFile(source.appendingPathComponent("rom/" + listPath))
+        files.append(("rom/" + databasePath, Data(db.utf8)))
+        files.append(("rom/" + listPath, gm))
+        return (files: files, font: raw, spriteHash: sha256(sprites))
     }
 
-    private static func font(_ source: URL) throws -> ChineseFont {
+    private static func font() -> Data {
         var raw = Data(count: 1024)
         raw.put(0, [0x33484d46,0,20,32])
         for i in 0..<20 {
@@ -122,8 +131,7 @@ final class DeviceFixture {
         for (i, char) in "甲乙".unicodeScalars.enumerated() {
             raw.put(960 + 8*i, [Int(char.value), i | (1 << 16) | (34 << 24)])
         }
-        try farcPack("fontmap.bin", raw).writeFile(source.appendingPathComponent("rom/" + String(fontPath.dropFirst(6))))
-        return try ChineseFont(raw)
+        return raw
     }
 
     private static func cover(_ id: String) throws -> Data {
@@ -140,14 +148,10 @@ final class DeviceFixture {
         return try farcPack("spr_sel_pvtmb.bin", raw)
     }
 
-    private static func art(_ source: URL) throws -> SharedSprites {
+    private static func art() throws -> Data {
         var groups = (0..<3926).map { SpriteGroup($0, "G\($0)", "g\($0).bin", $0) }
         groups[3915] = SpriteGroup(3915, "SPR_SEL_PVTMB", "spr_sel_pvtmb.bin", 3915)
         let db = SpriteDB(groups, [SpriteRow(0, "S0", 0)])
-        let raw = try db.serialized()
-        for path in [spritePath, "rom_switch_cn/rom/2d/spr_db.bin", spriteSource] {
-            try raw.writeFile(source.appendingPathComponent("rom/" + path))
-        }
-        return SharedSprites(databaseHash: sha256(raw), archiveHash: "", atlasHash: "")
+        return try db.serialized()
     }
 }

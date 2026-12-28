@@ -130,6 +130,10 @@ VOICES = {
     )},
 }
 SCENE_CASES = {
+    *{"AndroidSceneRetentionTests/" + case for case in ("retainMixed", "retainSplit", "retainWhole", "retainFull")},
+    *{"AndroidSceneSharingTests/" + case for case in ("own", "ownSeparated", "ownLong", "boundary", "shared",
+                                                     "localFirst", "officialFirst", "collision", "reuse",
+                                                     "mixSource", "borrowLimit", "borrowItem")},
     *{"AndroidSceneTests/" + case for case in ("commands", "templates", "movies", "levels", "plain",
                                                "required", "unsupported", "optional", "complete", "fourDigits",
                                                "brokenMesh", "brokenLayer", "stageReferences", "bareFiles", "handMesh")},
@@ -152,6 +156,8 @@ MOVIES = {
 }
 EXTRA = {
     *MOVIES,
+    *{"AndroidSceneCacheTests/" + case for case in ("catalog", "handItemNames", "shiftedNumbers", "privateOrigin",
+                                                   "reserveNames", "damagedHead", "registeredWord", "unmarkedLibrary")},
     *set.union(*VOICES.values()), "AndroidVoiceSamplesTests/realCover", "AndroidVoiceSamplesTests/timelines",
     *SCENE_CASES, "AndroidSceneSamplesTests/convert",
     *SONGS, "AndroidSongSamplesTests/inspectSources",

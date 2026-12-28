@@ -2,7 +2,6 @@ import Foundation
 import Testing
 @testable import PJDModKit
 
-@Suite(.serialized)
 struct AndroidIdentityTests {
     // 固定期望逐字取自 identity.md。Swift 字符串相等会折叠等价 Unicode，这里直接对字节。
     @Test func rawNames() {

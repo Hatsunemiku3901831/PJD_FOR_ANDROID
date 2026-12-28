@@ -6,19 +6,10 @@ import struct
 from collections import defaultdict
 from pathlib import Path
 
-from pjd import scene_model as m, song_model, voice_model
-from pjd.scene_model import LAYER, SONGS, check, words
+from pjd import scene_model as m, scene_retention as retention, scene_sharing as sharing, song_model, voice_model
+from pjd.scene_model import (AET, AUTH, A_REVISION, B_REVISION, DB, FIELD, HAND, LAYER, MOT, OBJ,
+                             SONGS, SPR, STAGE, S_REVISION, TEX, check, words)
 
-MOT = "rob/dlc_patch_mot_db.farc"
-OBJ = "objset/dlc_patch_obj_db.bin"
-TEX = "objset/dlc_patch_tex_db.bin"
-AUTH = "auth_3d/dlc_patch_auth_3d_db.bin"
-SPR = "2d/dlc_patch_spr_db.bin"
-AET = "2d/dlc_patch_aet_db.bin"
-STAGE = "dlc_patch_stage_data.bin"
-HAND = "dlc_patch_hand_item_data.txt"
-DB = "dlc_patch_pv_db.txt"
-FIELD = "dlc_patch_pv_field.txt"
 TABLES = {MOT, OBJ, TEX, AUTH, SPR, AET, STAGE, HAND, DB, FIELD}
 
 
@@ -71,13 +62,7 @@ def objects(files):
     groups, names = m.object_table(files[OBJ].read_bytes())
     unique(list(groups), 10000, "模型组")
     check(max(groups) <= 65535, "模型组超出 16 位")
-    tex = files[TEX].read_bytes()
-    count, start = words(tex, 0, 2)
-    ids = set()
-    for i in range(count):
-        ident, label = words(tex, start + 8 * i, 2)
-        check(ident >= 200000 and ident not in ids and m.text(tex, label), f"贴图登记 {ident}")
-        ids.add(ident)
+    ids = m.texture_table(files[TEX].read_bytes()).keys()
     meshes = set()
     for ident, (name, obj, texture, archive) in groups.items():
         members = m.farc(files["objset/" + archive].read_bytes())
@@ -195,7 +180,7 @@ def scene_rows(fields, extra):
     return merged
 
 
-def declarations(directory, facts, expected=None):
+def declarations(directory, facts, expected=None, projection=None):
     report = json.loads((directory / "view.json").read_bytes())
     check(report["preview"] == report["after"], f"{directory.name} 预览和应用结果不一致")
     entries = {t["slot"]: t for t in report["songs"]}
@@ -211,6 +196,8 @@ def declarations(directory, facts, expected=None):
     extra = m.songs(m.properties(layer[FIELD].read_bytes())) if FIELD in layer else {}
     visible = {slot for slot, row in entries.items() if report["after"][row["id"]]["shown"] == "3d"}
     check(visible == db.keys() and extra.keys() <= visible, "选择的 3D 歌与场景行或场景表不符")
+    if projection is not None:
+        sharing.check_slots(base, paths, entries.keys(), visible)
     if not visible:
         check(not TABLES.intersection(layer), "没有 3D 歌时写了场景登记表")
     physical = {} if expected is not None else None
@@ -290,6 +277,8 @@ def declarations(directory, facts, expected=None):
                 check(not m.SCENE_OPS.intersection(ops), f"{pv} 退回后仍有场景指令")
                 check((67 in ops and 68 in ops) == (mode == "movie"), f"{pv} 影片指令不符")
         check(charts, f"{pv} 没有谱面")
+        if projection is not None:
+            projection[pv] = combined, charts
         if slot in visible and target:
             check(charts == target["outputCharts"], f"{pv} 场景整谱和独立改号结果不同")
             check(timelines == target["lyricTimeline"], f"{pv} 场景歌词的时刻、颜色或各语言正文不同")
@@ -314,10 +303,14 @@ def modes(label):
 
 
 def fixtures(root, out):
-    cases = {k: row for k, row in m.cases(root, "SceneCases.tsv").items() if row["phase"] == "甲"}
+    table = m.cases(root, "SceneCases.tsv")
+    cases = {k: row for k, row in table.items() if row["phase"] == "甲"}
+    shared = {k: row for k, row in table.items() if row["phase"] == "乙"}
     check(len(cases) == 84 and SLOT_CASES <= cases.keys(), "甲的期望表应有原 66 组和 18 组场景表用例")
+    check(shared.keys() == sharing.CASES | retention.CASES and len(table) == 100,
+          "乙的期望表应有十二组跨包用例和四组旧件用例")
     # 号池边界直接把旧号段传给转换器，校验 65535 与 65536，单独按 Swift 用例名核实。
-    check({p.name for p in out.iterdir() if p.is_dir()} == cases.keys() - {"setRange"}, "场景包和期望表不符")
+    check({p.name for p in out.iterdir() if p.is_dir()} == table.keys() - {"setRange"}, "场景包和期望表不符")
     for name, case in cases.items():
         if name == "setRange":
             continue
@@ -349,11 +342,39 @@ def fixtures(root, out):
             if "3d" in shown:
                 specific(name, layer, heads, i)
     print(f"自制 {len(cases)} 组，逐项核对预览、应用、引用、限额、原谱修订、退回与清空", flush=True)
+    count = sum(shared_fixture(out / name, case) for name, case in shared.items())
+    print(f"跨包 {len(shared)} 组 {count} 步，逐项核对次序、停用、来源、成绩歌单与缓存", flush=True)
 
 
-S_REVISION = "07e63b089e32675562b382ff5a2d85a2364fa473734f6082f37e5a1ed4e33a86"
-B_REVISION = "c49d107cdd9e3f3974d338f04eee68bdaa9551c29682a9076625ec2e3e19b82c"
-A_REVISION = "e9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818"
+def shared_fixture(folder, case):
+    name = folder.name
+    total = len(retention.ORDER) if name in retention.CASES else len(sharing.steps(name))
+    check({p.name for p in folder.iterdir() if p.is_dir()} == {str(i) for i in range(total)},
+          f"{name} 跨包步骤不全或多余")
+    if name in retention.CASES:
+        check(len(case["shown"].split(",")) == total, f"{name} 旧件步骤与期望表不符")
+    states = [shared_step(folder / str(i), case) for i in range(total)]
+    if name in retention.CASES:
+        retention.check_series(states)
+    if name == "reuse":
+        sharing.check_cache(states)
+    if name == "borrowLimit":
+        check(states[0] == states[1], "所借素材的超限提示与归档实物字节数不符")
+    return total
+
+
+def shared_step(directory, case):
+    name = directory.parent.name
+    # 本包曲号的三组在底里也放了同名动作。即使能闭合引用，也必须按 G02 退回。
+    facts = FIXTURE | {"motions": [sharing.MOTIONS[name][0]]} if name.startswith("own") else FIXTURE
+    projection = {}
+    report, layer, _ = declarations(directory, facts, projection=projection)
+    if name in retention.CASES:
+        labels = case["shown"].split(",")[int(directory.name)]
+        return retention.verify_step(directory, report, layer, projection, modes(labels))
+    return sharing.verify_step(directory, case, report, layer, projection)
+
+
 SLOT_CASES = {
     "audioRootScene", "priorStage", "difficultyRewrite", "difficultyCover", "plainSlash", "droppedStage",
     "shiftedStage", "templateNoBase", "rewriteNoBase", "brokenLimit", "fieldRewrite", "fieldCover",

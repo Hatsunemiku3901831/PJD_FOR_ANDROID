@@ -4,7 +4,7 @@ package typealias DeviceProgress = (String, Int, Int, Int) -> Void
 
 extension DeviceLibrary {
     // 按预览已经选定的歌和号生成一次缓存，不重新排包或试发号。
-    func convert(_ sources: AndroidSources, ledger: AndroidLedger) throws {
+    func convert(_ sources: AndroidSources, ledger: AndroidLedger, reuse: SceneReuse) throws {
         let packs = sources.packs
         guard !packs.isEmpty else { return }
         let work = try temporary()
@@ -28,15 +28,27 @@ extension DeviceLibrary {
             entries.append(pack)
         }
         let japanese = try catalog.inputs.costumes(catalog.product.rom, assets: [:])
-        var taken = [JSON]()
         try edit { update in
             try ledger.save(to: &update)
+            var selected = [String: [SceneSong]]()
+            for index in entries.indices {
+                try entries[index].convertSongs(batch, sources: sources, japanese: japanese, written: &written)
+                let pack = entries[index], songs = try pack.sceneSongs()
+                if songs.contains(where: \.isScene) { selected[pack.input.id] = songs }
+            }
+            var requests = [SceneRequest]()
+            for pack in entries {
+                let songs = selected[pack.input.id]
+                guard songs != nil || pack.sharedScene ||
+                    (!selected.isEmpty && pack.source.get("scene")?.truth == true) else { continue }
+                requests.append(try SceneRequest(pack.input, doc: pack.source, songs: songs ?? [],
+                                                 out: pack.work.appendingPathComponent("scenes")))
+            }
+            let scenes = try convertScenes(requests, facts: SceneFacts(base.files, facts), reuse: reuse) {
+                try AndroidWork.step($0, $1, $2, written + $3)
+            }
             for var pack in entries {
-                try pack.convertSongs(batch, sources: sources, japanese: japanese, written: &written)
-                let scenes = try pack.sceneSongs()
-                if scenes.isEmpty ? pack.sharedScene : scenes.contains(where: \.isScene) {
-                    try pack.saveScenes(scenes, facts: SceneFacts(base.files, facts), taken: &taken, written: &written)
-                }
+                if let result = scenes[pack.input.id] { try pack.saveScenes(result, written: &written) }
                 if pack.rows.isEmpty && pack.parts.isEmpty { continue }
                 try store(pack.report, replacing: nil, costumes: nil, work: pack.work, update: &update)
             }
@@ -193,17 +205,13 @@ private struct DevicePackage {
         }
     }
 
-    mutating func saveScenes(_ songs: [SceneSong], facts: SceneFacts, taken: inout [JSON], written: inout Int) throws {
+    mutating func saveScenes(_ result: SceneResult, written: inout Int) throws {
         let out = work.appendingPathComponent("scenes")
-        let result = try convertScenes(input.files, songs: songs, facts: facts, taken: taken, out: out) {
-            try AndroidWork.step($0, $1, $2, written + $3)
-        }
         if let skipped = result.part.get("notes") { notes += try skipped.items }
-        if songs.isEmpty {
+        if try !result.part["songs"].truth {
             guard try result.part["assets"].truth else { return }
             scenes = result.counts.filter { $0.1 > 0 }
         }
-        taken.append(try result.part["numbers"])
         parts.append(("scenes", .string(try digest(out.appendingPathComponent("part.json").path))))
         written += try deviceSize(out, directory: true)
     }

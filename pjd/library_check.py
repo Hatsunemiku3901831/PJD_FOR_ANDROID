@@ -17,6 +17,7 @@ import tomllib
 import unicodedata
 import unittest
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from pjd import config
@@ -336,19 +337,25 @@ class Kit:
         self.lib.pjd_free.restype = None
         self.lib.pjd_kit_version.restype = ctypes.c_char_p
         self.version = self.lib.pjd_kit_version().decode("ascii")
+        # Ubuntu 的 python3 不是 PIE，主线程的堆在低地址，Swift 6.4.4 处理超过 64 字节的非 ASCII 串会越界。
+        # 新线程的堆在高地址，内核都在同一个线程里调用。
+        self.thread = ThreadPoolExecutor(1)
 
     def call(self, operation, **request):
         payload = json.dumps(request, default=os.fspath, ensure_ascii=False).encode()
-        result = self.lib.pjd_call(f"device-{operation}".encode(), payload, None, None, None)
-        require(result, f"{operation} 内核没有返回应答")
-        try:
-            response = json.loads(ctypes.string_at(result))
-        finally:
-            self.lib.pjd_free(result)
+        response = self.thread.submit(self._answer, operation, payload).result()
         if set(response) != {"ok"}:
             # 真实来源的异常消息可能含包内原文或机器路径，不写入测试报告。
             raise DeviceError(operation, response["error"])
         return response["ok"]
+
+    def _answer(self, operation, payload):
+        result = self.lib.pjd_call(f"device-{operation}".encode(), payload, None, None, None)
+        require(result, f"{operation} 内核没有返回应答")
+        try:
+            return json.loads(ctypes.string_at(result))
+        finally:
+            self.lib.pjd_free(result)
 
 
 def _perform(call, source, work):

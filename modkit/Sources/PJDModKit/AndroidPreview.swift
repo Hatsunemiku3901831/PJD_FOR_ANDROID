@@ -67,7 +67,7 @@ struct AndroidPreview {
         let work = update.work.appendingPathComponent("assembled")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         let generated = DeviceLibrary(root: work, base: library.base, catalog: library.catalog)
-        try generated.convert(sources, ledger: plan.ledger)
+        try generated.convert(sources, ledger: plan.ledger, reuse: SceneReuse(self))
         let rows = try AndroidCache.save(generated, packs: originals)
         try AndroidWork.check()
         let staged = try update.move(work, to: "cache/" + key)

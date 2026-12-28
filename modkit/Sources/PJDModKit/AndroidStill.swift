@@ -36,7 +36,12 @@ extension Jacket {
         let bounds = [0, 0, 1, 1, 0, 0, 1280, 720].map { Int(Float($0).bitPattern) }
         let sheet = DeviceSprites(textures: ["RGBA"], names: ["IMAGE"], images: images,
                                   rows: [.words([0, 0] + bounds)], modes: [.words([0, 14])])
-        return try farcPack(member, Data(sheet.parts.joined()))
+        // 调试编译下 joined() 会逐字节取，整张图要三百多毫秒。
+        let parts = sheet.parts
+        var raw = Data()
+        raw.reserveCapacity(parts.reduce(0) { $0 + $1.count })
+        for part in parts { raw.append(part) }
+        return try farcPack(member, raw)
     }
 }
 

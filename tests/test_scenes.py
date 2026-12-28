@@ -1,12 +1,13 @@
 """独立读表器的自制反例。故意破坏排序、登记号、头位置、成员和压缩方式。"""
 
 import gzip
+import json
 import struct
 import tempfile
 import unittest
 from pathlib import Path
 
-from pjd import scene_model as model, scene_verify as verify, song_model, voice_model
+from pjd import scene_model as model, scene_sharing as sharing, scene_verify as verify, song_model, voice_model
 
 
 def archive(name, body, compressed=False):
@@ -181,3 +182,140 @@ class SceneModelTests(unittest.TestCase):
             head.write_bytes(bytes(32) + struct.pack("<5I", 2000, 8000, 8001, 16, 0))
             with self.assertRaisesRegex(ValueError, "头范围"):
                 verify.motions(files, ["B"] * 255)
+
+
+class SceneSharingTests(unittest.TestCase):
+    def test_borrow(self):
+        self.assertEqual(sum(len(sharing.steps(k)) for k in sharing.CASES), 53)
+        self.assertEqual(sharing.steps("borrowLimit"), (("MA", ""), ("MA", ""), ("MA", "A")))
+        self.assertEqual(sharing.MOTIONS["borrowLimit"][1], (None, 11, None))
+        for name in ("borrowItem", "mixSource"):
+            self.assertEqual(sharing.steps(name), (("MA", ""), ("AM", ""), ("MA", "A")))
+        limits = {"bytes": 0, "stages": 37, "auth3d": 256}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path / "limits.json").write_text(json.dumps(limits), encoding="utf-8")
+            self.assertEqual(sharing.borrow_limit(path, 0, "素材有 75 字节，超过 0 字节"), 75)
+            with self.assertRaisesRegex(ValueError, "限额"):
+                sharing.borrow_limit(path, 1, "")
+            with self.assertRaisesRegex(ValueError, "素材"):
+                sharing.borrow_limit(path, 0, "缺动作 LIMIT_TURN")
+        sharing.borrowed_items({model.DB: None}, {"field.01.stage": "STG_OFFICIAL"}, "borrowItem", 2)
+        for key in ("pv_item.0", "hand_item.0", "field.01.auth_3d"):
+            fields = {"field.01.stage": "STG_OFFICIAL", key: sharing.ITEMS["borrowItem"][key]}
+            with self.assertRaisesRegex(ValueError, "引用"):
+                sharing.borrowed_items({model.DB: None}, fields, "borrowItem", 2)
+
+    def test_sources_and_order(self):
+        ids = sharing.package_ids("shared")
+        self.assertEqual(ids, {"M": "mods-shared-a4d26868", "A": "mods-source-a-0f9f5ce4",
+                               "B": "mods-source-b-3fed1345"})
+        for name in ("own", "ownSeparated", "ownLong"):
+            self.assertEqual(sharing.MOTIONS[name][1], (None,) * 5)
+        for name in ("boundary", "shared"):
+            self.assertEqual(sharing.MOTIONS[name][1], (11, 22, 22, 11, None))
+        self.assertEqual(sharing.MOTIONS["localFirst"][1], (33,) * 5)
+        self.assertEqual(sharing.MOTIONS["officialFirst"][1], (0,) * 5)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan = {"order": [ids["M"], ids["B"], ids["A"]], "disabled": [ids["A"]]}
+            (root / "order.json").write_text(json.dumps(plan), encoding="utf-8")
+            sharing.check_order(root, "shared", 2, ids)
+            for i in (0, 1, 3, 4):
+                with self.assertRaisesRegex(ValueError, "次序|停用"):
+                    sharing.check_order(root, "shared", i, ids)
+
+    def test_motion_source(self):
+        # 同名同号同尺寸。只换正文 16 字节就应判成错包。
+        data = bytearray(60)
+        struct.pack_into("<6I", data, 0, 1, 24, 40, 1, 52, 0)
+        struct.pack_into("<4I", data, 24, 60, 44, 1, 48)
+        struct.pack_into("<3I", data, 40, 2000, 62, 8000)
+        data += b"P\0SHARED_TURN\0"
+        with tempfile.TemporaryDirectory() as tmp:
+            db, file = (Path(tmp) / n for n in ("db", "file"))
+            layer = {verify.MOT: db, "rob/mot_P.farc": file}
+            db.write_bytes(archive("mot_db.bin", data))
+            for i, marker in enumerate((11, 22)):
+                body = struct.pack("<8I", 32, 36, 40, 44, 0, 0, 0, 0) + bytes([marker]) * 16
+                file.write_bytes(archive("mot_P.bin", body, True))
+                fields = {"motion.01": "SHARED_TURN"}
+                self.assertEqual(sharing.motion(layer, fields, "shared", i), "rob/mot_P.farc")
+                with self.assertRaisesRegex(ValueError, "动作来源"):
+                    sharing.motion(layer, fields, "shared", 1 - i)
+                with self.assertRaisesRegex(ValueError, "动作引用"):
+                    sharing.motion(layer, {"motion.01": "NEVER_TURN"}, "shared", i)
+                with self.assertRaisesRegex(ValueError, "多余动作"):
+                    sharing.motion(layer, fields, "shared", 4)
+                with self.assertRaisesRegex(ValueError, "多余动作"):
+                    sharing.motion(layer, {"motion.01": "OFFICIAL_TURN"}, "officialFirst", 0)
+        sharing.motion({}, {"motion.01": "OFFICIAL_TURN"}, "officialFirst", 4)
+        sharing.motion({}, {}, "ownLong", 3)
+
+    def test_shared_roster(self):
+        ids = sharing.package_ids("shared")
+        entries = sharing.songs("shared", 2, ids)
+        self.assertEqual([(row["original"], row["slot"], row["revision"]) for row in entries],
+                         [(701, 983, verify.S_REVISION), (712, 985, verify.A_REVISION)])
+        # 停用 A 时 B 留在 985，不能删除 B 或把成绩挪到 A 的 984。
+        with tempfile.TemporaryDirectory() as tmp:
+            step = Path(tmp) / "shared/2"
+            (step / "tables").mkdir(parents=True)
+            plan = {"order": [ids["M"], ids["B"], ids["A"]], "disabled": [ids["A"]]}
+            (step / "order.json").write_text(json.dumps(plan), encoding="utf-8")
+            report = {"songs": entries, "after": {entry["id"]: {} for entry in entries}}
+            line = f"983\tmods-shared-a4d26868-701/pv-701\t{verify.S_REVISION}\t0\n"
+            for bad in ("", f"984\tmods-source-b-3fed1345-712/pv-712\t{verify.A_REVISION}\t0\n",
+                        f"985\tmods-source-b-3fed1345-712/pv-712\t{verify.S_REVISION}\t0\n"):
+                (step / "tables/roster.tsv").write_bytes((line + bad).encode())
+                with self.assertRaisesRegex(ValueError, "成绩歌单"):
+                    sharing.verify_step(step, {}, report, {}, {})
+
+    def test_disabled_files(self):
+        slots = {983, 985}
+        paths = {model.SONGS + "script/pv_983_easy.dsc", model.SONGS + "script/pv_985_easy.dsc",
+                 model.LAYER + "script/pv_983_easy_3d.dsc"}
+        sharing.check_slots({1, 2, *slots}, paths, slots, {983})
+        with self.assertRaisesRegex(ValueError, "基础歌表"):
+            sharing.check_slots(slots | {984}, paths, slots, {983})
+        with self.assertRaisesRegex(ValueError, "谱面映射"):
+            sharing.check_slots(slots, paths | {model.SONGS + "script/pv_984_easy.dsc"}, slots, {983})
+
+    def test_collision_model(self):
+        # 两包的源网格都是 4，第二包的模型归档、贴图表或材质一旦串给第一包就要失败。
+        data = bytearray(160)
+        struct.pack_into("<9I", data, 0, 0x05062500, 1, 0, 64, 0, 68, 72, 76, 1)
+        data[36:47] = b"STG_A_STAR\0"
+        struct.pack_into("<4I", data, 64, 80, 36, 4, 200000)
+        struct.pack_into("<2I", data, 112, 1, 40)
+        struct.pack_into("<I", data, 144, 200000)
+        data += bytes([33]) * 16
+        sharing.check_model(data, 701, 200000)
+        with self.assertRaisesRegex(ValueError, "实物来源"):
+            sharing.check_model(data, 702, 200000)
+        for location in (76, 144):
+            bad = data.copy()
+            struct.pack_into("<I", bad, location, 200001)
+            with self.subTest(offset=location), self.assertRaisesRegex(ValueError, "贴图号"):
+                sharing.check_model(bad, 701, 200000)
+
+    def test_cache_changes(self):
+        # 比投影实物的摘要。第四步只换登记表，动作正文从 11 换成 99，恢复时命中第一次的整库。
+        old, new = song_model.digest(b"marked"), song_model.digest(b"fresh")
+        states = [("A", old), ("B", old), ("C", old), ("D", new), ("A", old)]
+        sharing.check_cache(states)
+        for index, replacement in ((1, ("A", old)), (2, ("C", new)), (3, ("D", old)),
+                                   (4, ("D", old)), (4, ("A", new)), (4, ("A", "other"))):
+            bad = states.copy()
+            bad[index] = replacement
+            with self.subTest(step=index), self.assertRaisesRegex(ValueError, "缓存|重转"):
+                sharing.check_cache(bad)
+
+    def test_archive_stamp(self):
+        data = bytearray(archive("x.bin", b"123", True))
+        at = data.index(b"\x1f\x8b") + 4
+        for stamped, marker in ((True, b"\x11\x22\x33\x44"), (False, b"\0" * 4)):
+            data[at:at+4] = marker
+            self.assertEqual(model.farc(bytes(data), marked=stamped), {"x.bin": b"123"})
+            with self.assertRaisesRegex(ValueError, "标记"):
+                model.farc(bytes(data), marked=not stamped)
