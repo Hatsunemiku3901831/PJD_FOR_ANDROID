@@ -82,7 +82,7 @@ class MainActivity : Activity() {
     }
 
     private fun startGame(start: Start) {
-        val selected = GameMode.NORMAL
+        val selected = AutoPlaySetting(this).mode()
         val mode = if (start.withoutMods && selected != GameMode.TEST) GameMode.NO_MODS else selected
         startActivity(GameActivity.launch(this, start.game, mode, start.withoutMods))
         handOff()

@@ -16,12 +16,12 @@ internal class GameRun(filesDir: File, mode: GameMode) {
     private val files = SessionFiles(filesDir, mode)
     private val journal = SessionJournal(files, Process.myPid(), System.currentTimeMillis())
     private val main = Handler(Looper.getMainLooper())
-    private val observer = object : FileObserver(files.root, MOVED_TO) {
+    private val observer = object : FileObserver(files.root, MOVED_TO or CLOSE_WRITE) {
         override fun onEvent(event: Int, path: String?) {
             // 监听父目录。save.new 和 save 原子交换后，原来那个 save 的 inode 已移走。
-            if (path == files.save.name) main.post {
-                stopWatching()
-                journal.saveCommitted()
+            if (path == files.save.name) main.post { journal.saveCommitted() }
+            if (path == files.playSignal.name) main.post {
+                if (files.playSignal.readText() == "1") journal.playing() else journal.menu()
             }
         }
     }
@@ -29,14 +29,15 @@ internal class GameRun(filesDir: File, mode: GameMode) {
     fun start() {
         journal.start()
         Files.createDirectories(files.save.toPath())
-        for ((name, value) in files.environment) Os.setenv(name, value, true)
+        val play = files.playEnvironment(
+            BuildConfig.DEBUG, Os.getenv("PJD_AUTOPLAY"), Os.getenv("PJD_DELAY_MS"),
+        )
+        for ((name, value) in files.environment + play) Os.setenv(name, value, true)
         observer.startWatching()
     }
 
     fun foreground() = journal.foreground()
     fun background() = journal.background()
-    fun playing() = journal.playing()
-    fun menu() = journal.menu()
 
     fun destroy(finishing: Boolean) {
         observer.stopWatching()

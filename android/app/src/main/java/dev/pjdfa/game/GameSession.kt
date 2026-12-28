@@ -16,7 +16,20 @@ internal class SessionFiles(filesDir: File, val mode: GameMode) {
     val session = root.resolve("session")
     val save = root.resolve("save")
     val scores = root.resolve(SCORES_DB)
-    val environment = mapOf("DM_SAVE" to save.path, "PJD_RECORDS" to scores.path)
+    val playSignal = root.resolve("session.play")
+    val environment = mapOf(
+        "PJD_DATA" to filesDir.path, "PJD_PLAY_TEST" to if (mode == GameMode.TEST) "1" else "0",
+        "DM_SAVE" to save.path, "PJD_RECORDS" to scores.path, "PJD_SESSION" to session.path,
+    )
+
+    fun playEnvironment(debug: Boolean, autoplay: String?, delay: String?): Map<String, String> {
+        val test = mode == GameMode.TEST
+        val scripted = if (test && debug) autoplay else null
+        return mapOf(
+            "PJD_AUTOPLAY" to (scripted ?: if (test) "judge" else "off"),
+            "PJD_DELAY_MS" to if (scripted != null) delay ?: "0" else "0",
+        )
+    }
 
     // 两个存档区共用进程名和 log.txt。只在换区时记一次边界，不能被同区下一局推迟。
     private val owner = filesDir.resolve("log-owner")

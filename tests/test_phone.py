@@ -73,10 +73,13 @@ class FakeAdb:
             self.started = True
             self.owner = "10912"
             return "Status: ok\r\n"
+        if cmd == f"am start -W -n {phone.PACKAGE}/.GameProbeActivity --es op prepare":
+            self.owner = "10912"
+            return "Status: ok\r\n"
         if cmd == f"am force-stop {phone.PACKAGE}":
             self.started = False
             return ""
-        if cmd == f"pidof {phone.PACKAGE}:game":
+        if cmd in (f"pidof {phone.PACKAGE}:game", f"pidof {phone.PACKAGE}:game {phone.PACKAGE}:work"):
             return self.game
         if cmd.startswith("dumpsys battery "):
             temp, status = self.thermal[0]
@@ -194,6 +197,17 @@ class PhoneTests(unittest.TestCase):
             self.assertEqual(target.cool(), 0)
             target.push(self.app, "/fake")
             self.assertEqual(self.fake.calls[-1][1], 5)
+
+    def test_deploy_without_launch_uses_only_probe_for_missing_directory(self):
+        target = phone.connect(self.cfg)
+        self.assertTrue(target.install(self.app, probe=True))
+        self.assertFalse(target.install(self.app, probe=True))
+        commands = self.commands()
+        self.assertEqual(sum("GameProbeActivity" in c for c in commands), 1)
+        self.assertFalse(any("MainActivity" in c or "force-stop" in c for c in commands))
+        self.fake.game = "84"
+        with self.assertRaisesRegex(ValueError, "保留现有会话"):
+            target.install(self.app, probe=True)
 
     def test_timeout_keeps_only_package_logs_and_stops_app(self):
         target = phone.connect(self.cfg)

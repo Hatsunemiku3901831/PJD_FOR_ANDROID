@@ -9,6 +9,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.pjdfa.game.AutoPlaySetting
 import dev.pjdfa.game.Entry
 import dev.pjdfa.game.Manage
 import dev.pjdfa.game.R
@@ -38,6 +39,7 @@ internal class ManagerPage(
             if (page.withoutModsFirst) button(start, action = play)
         }
         line("MOD 列表还没做好")
+        addView(AutoPlaySetting(context).view())
         line(if (playing) "退出游戏后可管理存档和成绩。" else "存档和成绩")
         button("导出存档", !playing) { choose(EXPORT) }
         button("导入存档", !playing) { choose(IMPORT) }

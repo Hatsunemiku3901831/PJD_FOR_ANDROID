@@ -19,6 +19,7 @@ class InputHeaders(unittest.TestCase):
         self.keys = root / "test/keyboard.tsv"
         self.keys.parent.mkdir()
         self.overlay.write_bytes((config.PROFILE / self.overlay.name).read_bytes())
+        (self.profile / "play_layout.h").write_text("// 测试布局\n", "utf-8")
         self.keys.write_bytes((config.ROOT / "profiles" / config.PROFILE.name / self.keys.name).read_bytes())
 
     def test_generate(self):
@@ -26,6 +27,7 @@ class InputHeaders(unittest.TestCase):
         controls = self.out / "ext_overlay_table.h"
         keyboard = self.out / "PJDKeyMap.h"
         table = controls.read_text("utf-8")
+        self.assertEqual((self.out / "play_layout.h").read_text("utf-8"), "// 测试布局\n")
         self.assertIn("#define DM_AOV_N 19", table)
         self.assertEqual(table.count("OV_BUTTON"), 32)
         self.assertEqual(table.count('"○"'), 2)

@@ -219,3 +219,14 @@ modkit/Sources/PJDModKit/AndroidMovieLimits.swift	new	K8	读取影片字节及�
 modkit/Tests/PJDModKitTests/AndroidMovieTests.swift	new	K8	自制 MP4 与 USM，核对拒收文字、无输出、跨包选片、改限额、静态背景和成绩身份，检查长时钟、超界和原样拷贝	否
 modkit/Sources/PJDModKit/AndroidMovies.swift	new	K8	共用 K14 媒体入口，按本包、启用顺序和官方选片并保留实物来源	否
 modkit/Tests/PJDModKitTests/AndroidMovieDescriptionTests.swift	new	K8	自制多份描述、尺寸变化、旧库换限额和重导后格式重判	否
+features/autoplay/feature.json	new	B8	声明自动演奏依赖事件模块且不占用观察门	否
+features/autoplay/native/autoplay.c	new	B8	按音符时刻判定，调试包可走手柄输入和延迟对照	否
+features/autoplay/native/autoplay.h	new	B8	向会话提供判定与输入两种处理器	否
+features/play-events/feature.json	new	B8	声明演奏事件和 23 号门的三个编号	否
+features/play-events/native/events.c	new	B8	独立报告选曲、开始、结算和回到选曲事件	否
+features/play-events/native/events.h	new	B8	把演奏事件、自动模式和会话通知分开	否
+profiles/v589824/0100F3100DA46000/accept.tsv	new	B8	保留阶段一十场次序并登记各曲结束时间	否
+profiles/v589824/0100F3100DA46000/hooks-android.tsv	new	B8	核日版判定、选曲、结算三处原字并登记事件	否
+profiles/v589824/0100F3100DA46000/play-check.tsv	new	B8	演奏对照音符数、分数和全程内存上限	否
+profiles/v589824/0100F3100DA46000/play-input.tsv	new	B8	同进程验按键、延迟对照和关闭自动演奏	否
+profiles/v589824/0100F3100DA46000/play_layout.h	new	B8	把演奏相关状态和字段偏移集中在日版配置	否

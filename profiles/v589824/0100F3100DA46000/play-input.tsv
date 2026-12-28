@@ -1,0 +1,5 @@
+stage	pv	difficulty	mode	delay_ms	seconds	reason
+1	40	Extreme	input	0	201.100	单键、同时按和长按
+1	40	Extreme	input	60	201.100	同一谱面统一晚 60 毫秒，核对真实判定
+1	273	Hard	input	0	226.000	长按、左右滑和连续滑
+1	28	Hard	off	0	99.000	关闭两种模式，核对事件和原判定

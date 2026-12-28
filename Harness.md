@@ -18,6 +18,8 @@ python -B tools/gate.py check index delta diff py doctor
 
 游戏已在测试机上运行时，用 `python -B tools/build.py mem --card B4 --seconds 30` 每秒记录一次[内存和温度](docs/cards/workspace.md)。
 
+准备无人值守测试用 `python -B tools/build.py run --no-launch`。随后用 `python -B tools/build.py play 40 Extreme --mode judge --card B8` 验一首。整组命令、输入对照和失败证据见[演奏测试](docs/formats/play.md)。
+
 | 门 | 查什么 |
 | --- | --- |
 | `index` | 文档链接、篇幅、计划和任务卡对得上 |

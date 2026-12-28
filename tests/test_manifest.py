@@ -74,7 +74,9 @@ class ManifestTests(unittest.TestCase):
         for path in (self.cfg.exefs / "main", self.rom, self.dlc, self.root / "pjd/generate.py",
                      self.dm / "tools/patch_nso.py", self.dm / "android/tools/shader_vk.py",
                      self.dm / "gfx/tools/dmsh_xlate/Program.cs", self.dm / "third_party/ryujinx/src/test.cs",
-                     self.root / "features/sample/hooks.py", self.profile / "features.json"):
+                     self.root / "features/sample/hooks.py", self.root / "features/play-events/native/events.c",
+                     self.root / "features/autoplay/native/autoplay.c", self.profile / "hooks-android.tsv",
+                     self.profile / "features.json"):
             before = self.build.call_count
             self.write(path, '{"enabled":[]}' if path.name == "features.json" else "abd")
             with self.subTest(file=path), self.assertRaises(ValueError):

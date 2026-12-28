@@ -23,6 +23,12 @@ class GameProbeActivity : Activity() {
         val files = SessionFiles(filesDir, GameMode.TEST)
         val id = intent.getLongExtra("id", 0)
         val operation = intent.getStringExtra("op")
+        if (operation == "prepare") {
+            // 首次只部署。由应用创建自己的外部目录，不经主页或游戏进程。
+            getExternalFilesDir(null)
+            finishAndRemoveTask()
+            return
+        }
         thread(name = "test-game-session") {
             val result = try {
                 runProbe(operation, files)
@@ -38,23 +44,32 @@ class GameProbeActivity : Activity() {
     }
 
     private fun runProbe(operation: String?, files: SessionFiles): String {
-        if (operation == "resume") return resumeTest(files)
+        if (operation == "resume" || operation == "exit") return controlTest(files, operation == "exit")
         val history = GameHistory(this)
         if (history.running()) throw IOException("游戏没有退出。")
         if (operation == "report") return history.lastFailure(GameMode.TEST)?.message ?: "正常"
-        if (operation != "launch" && operation != "write:1") throw IOException("未知操作。")
+        if (operation !in listOf("launch", "play", "write:1")) throw IOException("未知操作。")
         val checked = inspectGame(getExternalFilesDir(null))
         if (checked is Unavailable) throw IOException(checked.reason)
         TestSessionSignal.register(applicationContext)
         val launch = GameActivity.launch(this, checked as Ready, GameMode.TEST)
-        if (operation == "write:1") {
-            launch.getBundleExtra(GameActivity.ENVIRONMENT)!!.putString("DM_TEST_KILL_AT", operation)
+        val environment = launch.getBundleExtra(GameActivity.ENVIRONMENT)!!
+        val autoplay = if (operation == "play") intent.getStringExtra("autoplay") else "off"
+        val delay = if (operation == "play") intent.getIntExtra("delay_ms", 0) else 0
+        if (autoplay !in listOf("off", "judge", "input") || (delay != 0 && !(delay == 60 && autoplay == "input")))
+            throw IOException("测试只接受 off、judge、input，输入模式可延迟 60 毫秒。")
+        environment.putString("PJD_AUTOPLAY", autoplay)
+        environment.putString("PJD_DELAY_MS", delay.toString())
+        if (operation == "play") {
+            environment.putString("PJD_SCRIPTED_PLAY", "1")
+            environment.putString("DM_CTL", files.root.resolve("play.ctl").path)
         }
+        if (operation == "write:1") environment.putString("DM_TEST_KILL_AT", operation)
         startActivity(launch)
         return "启动测试"
     }
 
-    private fun resumeTest(files: SessionFiles): String {
+    private fun controlTest(files: SessionFiles, exit: Boolean): String {
         val session = files.currentTestSession() ?: throw IOException("测试进程不在。")
         val manager = getSystemService(ActivityManager::class.java)!!
         val running = manager.runningAppProcesses.orEmpty().any {
@@ -64,6 +79,11 @@ class GameProbeActivity : Activity() {
         val task = manager.appTasks.singleOrNull {
             it.taskInfo.baseIntent.component?.className == GameActivity::class.java.name
         } ?: throw IOException("测试任务不在。")
+        if (exit) {
+            if (session.started != intent.getLongExtra("started", 0)) throw IOException("测试启动时间不符。")
+            task.finishAndRemoveTask()
+            return "退出测试"
+        }
         task.moveToFront()
         return "返回测试"
     }

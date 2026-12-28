@@ -162,6 +162,10 @@ class GameSessionTest {
             assertEquals(base.resolve("session"), paths.session)
             assertEquals(paths.save.path, paths.environment["DM_SAVE"])
             assertEquals(paths.scores.path, paths.environment["PJD_RECORDS"])
+            assertEquals(paths.session.path, paths.environment["PJD_SESSION"])
+            assertEquals(home.path, paths.environment["PJD_DATA"])
+            assertEquals(if (paths === auto) "1" else "0", paths.environment["PJD_PLAY_TEST"])
+            assertEquals(base.resolve("session.play"), paths.playSignal)
         }
         val testRun = SessionJournal(auto, 30, 1002)
         testRun.start()
@@ -175,6 +179,22 @@ class GameSessionTest {
         assertEquals(GameMode.NO_MODS, readSession(player.session)!!.mode)
         assertEquals(GameMode.TEST, readSession(auto.session)!!.mode)
         assertEquals(starting, previousFailure(home, null, process) { emptyList() }!!.reason)
+    }
+
+    @Test fun automatedInputRequiresDebugAndTestArea() {
+        val auto = SessionFiles(home, GameMode.TEST)
+        val disabled = mapOf("PJD_AUTOPLAY" to "off", "PJD_DELAY_MS" to "0")
+        val enabled = mapOf("PJD_AUTOPLAY" to "judge", "PJD_DELAY_MS" to "0")
+        for (mode in listOf(GameMode.NORMAL, GameMode.NO_MODS)) {
+            val files = SessionFiles(home, mode)
+            assertEquals(disabled, files.playEnvironment(true, "input", "60"))
+            assertEquals(disabled, files.playEnvironment(false, "judge", "0"))
+        }
+        assertEquals(enabled, auto.playEnvironment(false, "input", "60"))
+        assertEquals(enabled, auto.playEnvironment(true, null, null))
+        assertEquals(disabled, auto.playEnvironment(true, "off", "0"))
+        assertEquals(mapOf("PJD_AUTOPLAY" to "input", "PJD_DELAY_MS" to "60"),
+            auto.playEnvironment(true, "input", "60"))
     }
 
     @Test fun diagnosticForTestModeNeverUsesPlayerRecordOrViceVersa() {

@@ -58,7 +58,7 @@
 - 【实】Mate X3 的测试会话第一次写存档时中断，退出码为 9，已提交目录逐文件摘要不变，重启可进菜单。演奏中同一进程连续切后台十次，声音和画面的挂起、恢复各成十对，回到演奏栏。后台回收和菜单主动退出均判为正常。声音依据日志，未现场听音。
 - 【实】调试包的 [GameProbeActivity](../../android/app/src/debug/java/dev/pjdfa/game/GameProbeActivity.kt) 只启动和检查测试会话。Mate X3 不允许 `run-as` 发送信号 9。动态接收器只接受有 DUMP 权限的调用者对指定启动时间的测试菜单发送 9 或 19，目标由本应用按 UID、进程名和会话号核对。正式构建不含测试入口。
 - 【实】Mate X3 的信号 11、6 分别记为主动退出 139、134，信号 9 记为 SIGNALED，信号 19 后触摸触发无响应，系统对话框关闭应用后记为 ANR。启动约两秒时强停记为启动失败。
-- 【静】[`GameRun`](../../android/app/src/main/java/dev/pjdfa/game/GameRun.kt) 在装载原生库前写「启动中」，监听父目录移入 `save` 的事件。第一次提交成功后记「菜单」。界面停下时记「后台」，回来时恢复原阶段。启动中不改成后台。主动关闭时在运行层结束进程前记「正常退出」。演奏阶段由后续选曲和开始事件接入。
+- 【静】[`GameRun`](../../android/app/src/main/java/dev/pjdfa/game/GameRun.kt) 在装载原生库前写「启动中」，监听父目录移入 `save` 的事件。第一次提交成功后记「菜单」。界面停下时记「后台」，回来时恢复原阶段。启动中不改成后台。主动关闭时在运行层结束进程前记「正常退出」。首次判定经 `session.play` 通知主线程记「演奏」，回选曲再记「菜单」。
 - 【实，仅电脑】[`SessionJournal`](../../android/app/src/main/java/dev/pjdfa/game/GameSession.kt) 是唯一写入处。先写 `session.new` 再原子改名为 `session`。一行用制表符隔开状态、进程号、启动时的 Unix 毫秒和模式。正常和不带 MOD 共用内部目录。测试模式把会话、存档、成绩一同切到 `内部/test/`。图标启动只看玩家会话。
 - 【实，仅电脑】[`GameExit`](../../android/app/src/main/java/dev/pjdfa/game/GameExit.kt) 只认进程名和进程号均匹配、本次启动以后的系统记录。前台退出码 134、139 属于崩溃，142 或无响应属于卡死，被杀、低内存和无记录均报异常。后台只有非零主动退出码、崩溃或无响应报异常。读取旧日志须在启动前，只取最后一条 `FATAL`、`[RED] watchdog:` 或 `CRASH sig=`。
 - 【实，仅电脑】玩家和测试共用 `log.txt`。首次切到测试区起，`:game` 每次换区都原子更新 `内部/log-owner`，记所在区与切换时刻。连续多局不推迟界限，正常和不带 MOD 属于同一区。查上一局时只认换区前的退出记录，换过区就不附当前日志。调试包的返回及发信号操作也核对当前日志归属，旧测试记录不能操控同号玩家进程。
@@ -71,6 +71,7 @@
 **影片** 【静】VP8、VP9 用 libvpx 软解，占游戏进程的 CPU 和内存；H.264 走系统解码器。运行层还不认 WebM 容器。
 
 **自动演奏**
+- 【实，仅电脑】[演奏事件](../../features/play-events/native/events.c) 独占 23 号门。关掉自动演奏仍报告选曲、开始、结算和回到选曲。判定模式只改返回值，调试输入模式经 `dm_pad_set`。键位、隔离和时限见[演奏测试](../formats/play.md)。
 - 【实，旧工程】判定模式挂三个地方：判定返回、选曲、结算。10 场整曲 5622 个音符全是 COOL。它不按键，验不到输入、判定窗口、音画对齐。
 - 【实，旧工程】本游戏每秒让出最多 29150 次，默认 12000 就告警并打印堆栈，造成长帧。`DM_YIELD_WATCH` 设 58300。
 
@@ -92,6 +93,6 @@
 | 类别 | 路径 |
 | --- | --- |
 | 运行层和接入 | `native/runtime`、`native/ext`、`native/session` |
-| 插件 | `features/` 的 `autoplay`、`keyboard`、`touch-pad` |
+| 插件 | `features/` 的 `play-events`、`autoplay`、`keyboard`、`touch-pad` |
 | 应用 | `android/`，[管理器卡](manager.md)点名的除外 |
 | 版本资料 | `profiles/v589824/`，[画面卡](graphics.md)点名的除外；`profiles/0100F3100DA46000/` 的 `keyboard.tsv`、`features.json` |

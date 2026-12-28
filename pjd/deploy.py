@@ -32,8 +32,8 @@ def run(args):
     generated = generate.generate(cfg, args.display, args.framerate)
     package = apk.build(cfg)
     target = phone.connect(cfg)
-    deploy(target, package, cfg.build, sources(cfg, generated))
-    print(f"部署和启动共 {time.monotonic() - start:.2f} 秒")
+    deploy(target, package, cfg.build, sources(cfg, generated), launch=not args.no_launch)
+    print(f"部署命令共 {time.monotonic() - start:.2f} 秒")
 
 
 def sources(cfg, generated):
@@ -51,7 +51,7 @@ def sources(cfg, generated):
     return files
 
 
-def deploy(target, package, work, folders):
+def deploy(target, package, work, folders, *, launch=True):
     with target.stage("核对文件和可用空间", 300):
         with ThreadPoolExecutor(1) as pool:
             local = pool.submit(inventory, folders)
@@ -65,7 +65,7 @@ def deploy(target, package, work, folders):
         if free < required:
             raise ValueError(f"手机空间不足，需要 {required} 字节，剩余 {free} 字节")
     with target.stage("安装调试包和创建目录", 180):
-        target.install(package)
+        target.install(package, probe=not launch)
     if todo:
         with target.stage("推送和核对游戏文件", 2700):
             push(target, work, todo)
@@ -76,8 +76,9 @@ def deploy(target, package, work, folders):
             if remaining:
                 raise ValueError(f"推送后 SHA-256 不符或缺少文件 {remaining[0].name}")
     print(f"手机 SHA-256 全部匹配 {len(files)} 份，本次推送 {len(todo)} 份", flush=True)
-    with target.stage("启动游戏", 180):
-        target.launch()
+    if launch:
+        with target.stage("启动游戏", 180):
+            target.launch()
 
 
 def inventory(folders):

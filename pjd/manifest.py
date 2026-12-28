@@ -38,6 +38,8 @@ def generator(cfg):
 
 def _generator_files(cfg):
     yield from cfg.profile.rglob("*")
+    for name in ("play-events", "autoplay"):
+        yield from (cfg.root / "features" / name).rglob("*")
     features = cfg.profile / "features.json"
     if features.is_file():
         for name in json.loads(features.read_text("utf-8"))["enabled"]:

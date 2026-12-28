@@ -1,0 +1,10 @@
+{
+  "id": "play-events",
+  "name": "演奏事件",
+  "kind": "function",
+  "version": "1",
+  "requires": [],
+  "conflicts": [],
+  "sources": ["native/events.c"],
+  "gates": [279, 535, 791]
+}

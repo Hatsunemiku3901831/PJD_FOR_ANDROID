@@ -107,7 +107,7 @@ def sample_command(pid):
     # 一条 adb 命令取完。只留下本应用的窗口名，前后都查游戏 PID。
     return (
         f'p=$(pidof {GAME}); echo "pid-before: $p"; [ "$p" = "{pid}" ] || exit 0; '
-        f"dumpsys meminfo {pid}; dumpsys battery | grep temperature; "
+        f"dumpsys meminfo --local {pid}; dumpsys battery | grep temperature; "
         "dumpsys thermalservice | grep 'Thermal Status:'; "
         f"w=$({WINDOW_FOCUS}); "
         f"if [ -n \"$w\" ]; then printf '%s\\n' \"$w\" | grep -F ' {PACKAGE}/' || echo mCurrentFocus=background; fi; "

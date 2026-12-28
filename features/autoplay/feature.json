@@ -1,0 +1,10 @@
+{
+  "id": "autoplay",
+  "name": "自动演奏（不计成绩）",
+  "kind": "function",
+  "version": "1",
+  "requires": ["play-events"],
+  "conflicts": [],
+  "sources": ["native/autoplay.c"],
+  "gates": []
+}

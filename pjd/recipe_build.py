@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 
 from pjd import config, inputs, recipe
+from pjd.hooks import observations, write_hooks
 from pjd.runtime import DM
 
 
@@ -101,6 +102,14 @@ def module_names(profile):
 def generate(cfg, work, *, extra_patches=(), hooks=None, repeat=False):
     """按配置并行生成五个模块。全部核对成功以后才让上层发布。"""
     inputs.verify_exefs(cfg.exefs, cfg.profile)
+    if hooks is None:
+        work.mkdir(parents=True, exist_ok=True)
+        hooks = work / "hooks.json"
+        table = cfg.profile / "hooks-android.tsv"
+        events = list(observations(table, {"play-events"}))
+        if sorted(row.number for row in events) != [279, 535, 791]:
+            raise ValueError(f"{table} 演奏事件应为 279、535、791")
+        write_hooks(hooks, (cfg.exefs / "main").read_bytes()[64:80].hex(), events)
     names = module_names(cfg.profile)
     patches = [cfg.profile / "patches.py", *extra_patches]
 

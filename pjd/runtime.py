@@ -10,8 +10,10 @@ from pjd.config import ROOT
 
 RUNTIME = ROOT / "native/runtime"
 DM = RUNTIME / "nxnative/dm"
+PLAY_SOURCES = (ROOT / "features/play-events/native/events.c", ROOT / "features/autoplay/native/autoplay.c",
+                ROOT / "native/session/session.c")
 HOST_SOURCES = (ROOT / "native/ext/hooks.c", ROOT / "native/session/pjd_host.c",
-                ROOT / "native/session/keyboard.c")
+                ROOT / "native/session/keyboard.c", ROOT / "native/session/play_state.c", *PLAY_SOURCES)
 
 
 def shader_inventory(path, report):

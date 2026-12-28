@@ -77,6 +77,12 @@ class MemoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "第 3 秒"):
                 memory.parse(raw, 3, 17)
 
+    def test_system_only_query_keeps_total_and_breakdown(self):
+        # --local 仍报告全部分项，只有应用回填的堆容量三列为零。
+        local = SAMPLE.replace("1024  910 114", "0  0 0")
+        self.assertNotEqual(local, SAMPLE)
+        self.assertEqual(memory.parse(local, 0, 17), memory.parse(SAMPLE, 0, 17))
+
     def test_game_pid_at_both_boundaries(self):
         for token in ["pid-before: 17", "pid-after: 17", "in pid 17"]:
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "PID"):
@@ -174,7 +180,7 @@ class MemoryTests(unittest.TestCase):
         command = self.target.shell.call_args.args[0]
         self.assertIn(f"run-as {PACKAGE}", command)
         self.assertIn("/proc/17/fdinfo", command)
-        self.assertIn("dumpsys meminfo 17", command)
+        self.assertIn("dumpsys meminfo --local 17", command)
         self.assertGreaterEqual(command.count(f"pidof {PACKAGE}:game"), 2)
         # 折叠屏第一条焦点可能为空。先排除空行，再只输出本应用的焦点或后台标记。
         self.assertIn("dumpsys window displays |", command)

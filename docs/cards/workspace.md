@@ -53,8 +53,9 @@
 ## 量内存
 
 - **量谁**：只量 `:game` 进程。
-- **怎么算**：`dumpsys meminfo` 的 TOTAL 行，取 Private Dirty 加 SwapPss Dirty，再加 `/proc/<pid>/fdinfo` 里 `exp_name: qcom,system` 的大小，按 inode 去重。
+- **怎么算**：`dumpsys meminfo --local` 的 TOTAL 行，取 Private Dirty 加 SwapPss Dirty，再加 `/proc/<pid>/fdinfo` 里 `exp_name: qcom,system` 的大小，按 inode 去重。
 - **为什么要补**：系统几乎不计硬件缓冲。不补会少 1.6 GB 左右，超线的也像达标【实，旧工程】。
+- 【实】普通查询在演奏转结算时曾耗时 2.93 秒，下一秒没有样本。现在由系统侧取数，跳过对应用进程的回调。TOTAL 的前五列与分项仍由同一解析器核对，末三列堆容量不参与统计。缺秒不补采。
 - GL mtrack、EGL mtrack 已经在 TOTAL 里，不再加。可回收的文件缓存单列。日志里的 `footprint` 偏小很多，不能用。
 - **取哪一段**：从进选曲到结算的最高值，加载也算。旧工程只取演奏那一段，旧数字比现在的口径低一点（长测里加载 2046，演奏 2014）。
 - 装好后先开一次再退出，第二次启动才算。每秒采样一次。

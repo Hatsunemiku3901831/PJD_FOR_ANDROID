@@ -14,14 +14,14 @@ ROOT = f"/sdcard/Android/data/{PACKAGE}/files"
 SOC = re.compile(r"\b(?:SM8\d{3}|SDM8\d\d|Snapdragon[®™]?\s*8(?:s|\d\d)?|骁龙\s*8)(?!\d)", re.I)
 
 
-def connect(cfg):
+def connect(cfg, *, log_card="B12"):
     adb = cfg.executable("adb")
     try:
         listing = subprocess.run([adb, "devices"], capture_output=True, timeout=10)
         if listing.returncode:
             raise ValueError("adb 无法列出设备")
         serial = _select(listing.stdout.decode("utf-8"))
-        phone = Phone(adb, serial, cfg.logs / "B12")
+        phone = Phone(adb, serial, cfg.logs / log_card if log_card else None)
         props = "getprop ro.build.version.sdk; getprop ro.product.cpu.abilist; getprop ro.soc.model"
         result = subprocess.run([adb, "-s", serial, "shell", props], capture_output=True, timeout=10)
     except subprocess.TimeoutExpired:
@@ -64,7 +64,23 @@ class Phone:
         self._adb = [adb, "-s", serial]
         self._logs = logs
         self._limits = []
+        self._paused = 0.0
         self._uid = None
+
+    def active_now(self):
+        """去掉设备候温用时的单调时钟，供单步、单场和整组共用。"""
+        return time.monotonic() - self._paused
+
+    @contextmanager
+    def pause_limits(self):
+        start = time.monotonic()
+        limits, self._limits = self._limits, []
+        try:
+            yield
+        finally:
+            elapsed = time.monotonic() - start
+            self._paused += elapsed
+            self._limits = [(name, end + elapsed) for name, end in limits]
 
     @contextmanager
     def stage(self, name, seconds):
@@ -91,16 +107,18 @@ class Phone:
             raise ValueError("无法读取 /data 可用空间")
         return int(fields[3]) * 1024
 
-    def install(self, path):
+    def install(self, path, *, probe=False):
         with self.stage("安装调试包", 180):
-            changed = not self._same_apk(path)
+            if probe and self.shell(f"pidof {PACKAGE}:game {PACKAGE}:work", check=False).strip():
+                raise ValueError("已有游戏或工作进程，保留现有会话")
+            changed = not self.same_apk(path)
             if changed:
                 self._run("install", "-r", path, timeout=120)
-                if not self._same_apk(path):
+                if not self.same_apk(path):
                     raise ValueError("设备上已安装 APK 的 SHA-256 与本地不符")
             else:
                 print("设备上的调试包摘要相同，跳过安装")
-            self._prepare_files()
+            self._prepare_files(probe)
             return changed
 
     def launch(self):
@@ -118,16 +136,12 @@ class Phone:
             return 0.0
         print("设备温度过高，暂停并等待降温", flush=True)
         start = time.monotonic()
-        limits, self._limits = self._limits, []
-        try:
-            with self.stage("等待设备降温", 600):
-                while True:
-                    time.sleep(5)
-                    if not self._hot():
-                        break
-        finally:
-            elapsed = time.monotonic() - start
-            self._limits = [(name, end + elapsed) for name, end in limits]
+        with self.pause_limits(), self.stage("等待设备降温", 600):
+            while True:
+                time.sleep(5)
+                if not self._hot():
+                    break
+        elapsed = time.monotonic() - start
         print(f"已降温，等待 {elapsed:.1f} 秒", flush=True)
         return elapsed
 
@@ -139,7 +153,7 @@ class Phone:
             raise ValueError("无法读取电池温度或热状态")
         return int(battery[1]) >= 420 or int(thermal[1]) >= 3
 
-    def _same_apk(self, path):
+    def same_apk(self, path):
         found = self.shell(f"pm path {PACKAGE}", check=False)
         base = next((line[8:] for line in found.splitlines() if line.startswith("package:")), None)
         if not base:
@@ -147,7 +161,7 @@ class Phone:
         checksum = self.shell(f"sha256sum {shlex.quote(base)}").split()
         return bool(checksum) and checksum[0] == digest(path)
 
-    def _prepare_files(self):
+    def _prepare_files(self, probe):
         identity = self.shell(f"pm list packages -U {PACKAGE}")
         match = re.search(rf"^package:{re.escape(PACKAGE)}\s+uid:(\d+)", identity, re.M)
         if not match:
@@ -157,10 +171,14 @@ class Phone:
         owner = self.shell(stat, check=False).strip()
         if not owner:
             with self.stage("由应用创建外部目录", 30):
-                self._open_home()
+                if probe:
+                    self.shell(f"am start -W -n {PACKAGE}/.GameProbeActivity --es op prepare")
+                else:
+                    self._open_home()
                 while not (owner := self.shell(stat, check=False).strip()):
                     time.sleep(0.25)
-                self.shell(f"am force-stop {PACKAGE}")
+                if not probe:
+                    self.shell(f"am force-stop {PACKAGE}")
         if owner != self._uid:
             raise ValueError(f"{ROOT} 不属于应用，目录 UID {owner}，应用 UID {self._uid}，保留原目录并停止推送")
 
@@ -192,6 +210,9 @@ class Phone:
         return result.stdout
 
     def _timeout(self, step):
+        if self._logs is None:
+            # 自动演奏要先保存本局画面和线程状态，由它自己的看门狗统一收尾。
+            raise TimeoutError(f"{step}超时") from None
         # 阶段已经超时，取证和结束本包各给独立的短时限。
         command = f"tail -n 200 {ROOT}/log.txt 2>/dev/null"
         if self._uid:

@@ -34,7 +34,8 @@ class FakePhone:
     def available(self):
         return self.free
 
-    def install(self, path):
+    def install(self, path, *, probe=False):
+        self.probe = probe
         value = sha(path.read_bytes())
         if self.apk != value:
             self.installs += 1
@@ -112,6 +113,12 @@ class DeployTests(unittest.TestCase):
 
     def upload(self):
         deploy.deploy(self.target, self.package, self.root, self.folders)
+
+    def test_prepare_for_play_leaves_launcher_closed(self):
+        deploy.deploy(self.target, self.package, self.root, self.folders, launch=False)
+        self.assertTrue(self.target.probe)
+        self.assertEqual(self.target.files["generated/manifest.json"], b"{}")
+        self.assertEqual(self.target.launches, 0)
 
     def images(self):
         cfg = SimpleNamespace(profile=self.root, images=self.root / "images")

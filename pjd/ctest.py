@@ -8,7 +8,7 @@ from pathlib import Path
 from pjd import config, romfs_image, runtime
 
 REMOTE = "/data/local/tmp/pjdfa-native"
-PROGRAMS = ("observe", "menu", "menu-action", "romfs_image", "input", "descriptor_pool")
+PROGRAMS = ("observe", "menu", "menu-action", "romfs_image", "input", "descriptor_pool", "autoplay")
 FIXTURES = ("fixture.img", "many.img", "files.map")
 
 
@@ -40,6 +40,8 @@ def build(cfg, out):
                     cfg.root / "native/session/keyboard.c",
                     "-landroid", "-llog", "-lm",
                     "-o", out / "input"], check=True, timeout=30)
+    subprocess.run([*cc, "-I", cfg.root / "native/session", session / "autoplay.c", *runtime.PLAY_SOURCES,
+                    "-o", out / "autoplay"], check=True, timeout=30)
     compat, zstd = dm / "android/compat", dm / "third_party/zstd"
     subprocess.run([*cc, "-include", "darwin_compat.h", "-I", zstd, session / "romfs_image.c",
                     compat / "darwin_compat.c", zstd / "zstddeclib.c", "-o", out / "romfs_image"],
