@@ -21,7 +21,7 @@ struct AndroidIntake {
         let songs = try input.songRows { try step("转制", $0, input.tracks.count, 0) }
         let files = input.files
         let parts = try library.inspectParts(input, songs: songs, facts: library.catalog.facts(), step: step)
-        if parts.get("reason") != nil && item.nested {
+        if parts.get("reason") != nil && item.nested && parts.get("audio") == nil && !songs.contains(where: { $0.get("voice") != nil }) {
             notes.append("找到了里面的包，已跳过外层空目录 \(folder)")
             return
         }
@@ -33,7 +33,8 @@ struct AndroidIntake {
         if input.unnamed { messages.append("这个包没有写名字，换了文件名再导入会当成另一个包") }
         if !enabled && old == nil { messages.append("已导入，暂未启用") }
         if replay == nil, let old {
-            messages += try choice.messages(packs[old], title: files.title, enabled: enabled, songs: songs)
+            messages += try choice.messages(packs[old], title: files.title, enabled: enabled,
+                                             songs: songs, audio: AudioLibrary(packs))
         }
         let info: JSON = [
             "format": .string("pjdfa-pack/1"), "id": .string(input.id),
@@ -61,10 +62,12 @@ struct AndroidIntake {
         }
         var next = packs
         if let old { next[old] = row } else { next.append(row) }
-        let plan = try AndroidSongPlan(base: library.base, previous: ledger, packs: next)
+        var reading = storage
+        reading.staged[original.hash] = item.payload
+        let plan = try AndroidSongPlan(library: library, previous: ledger, packs: next, storage: reading)
         let selected = plan.packs[old ?? packs.count]
         let result = try selected.merging(["result": .string(old == nil ? "imported" : "updated")])
-        storage.staged[original.hash] = item.payload
+        storage = reading
         let sources = Set(choice.view.originals.map { $0.from ?? original.hash })
         changes[input.id] = (sources, reports.count)
         reports.append(result)
@@ -85,7 +88,7 @@ struct AndroidIntake {
 
     mutating func publish() throws {
         guard !changes.isEmpty else { return }
-        let plan = try AndroidSongPlan(base: library.base, previous: ledger, packs: packs)
+        let plan = try AndroidSongPlan(library: library, previous: ledger, packs: packs, storage: storage)
         try updateReports(plan)
         var plans = try library.plans()
         try library.edit { update in
@@ -119,6 +122,9 @@ struct AndroidIntake {
             let final: [JSON]
             if changes[id]?.index == i {
                 let current = try last[id]!["songs"].items
+                if last[id]?.get("reason") == nil, reports[i].get("reason") != nil {
+                    reports[i] = try .object(reports[i].pairs.filter { $0.0 != "reason" })
+                }
                 final = try zip(rows, current).map { prior, row in
                     if let message = prior.get("notice"), try row["status"].text == "ok",
                        try row["slot"].matches(prior["slot"]) {

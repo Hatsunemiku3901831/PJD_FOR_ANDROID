@@ -8,11 +8,12 @@ func deviceArt(_ roots: [URL], pv: Int) throws -> (cover: Data, thumbs: Data) {
     try deviceArt(DevicePackFiles(roots[0], config: [:], roots: roots), pv: pv)
 }
 
-func deviceArt(_ files: DevicePackFiles, pv: Int) throws -> (cover: Data, thumbs: Data) {
+func deviceArt(_ files: DevicePackFiles, pv: Int, doatzAt folder: URL? = nil) throws -> (cover: Data, thumbs: Data) {
     let code = String(format: "%03d", pv)
     let name = "2d/spr_sel_pv\(code).farc"
     guard let file = files.files[name]?.url else { throw ModKitError("missing dependency: rom/" + name) }
-    guard let cover = try? normalCover(file, code) else { throw ModKitError("封面图的格式不认识") }
+    let source = try folder.map { try doatzRectangles(file, $0) } ?? file
+    guard let cover = try? normalCover(source, code) else { throw ModKitError("封面图的格式不认识") }
     // Losing the tile is no reason to lose the song.
     let tile = try (try? packedThumbnail(files.thumbnails, code)) ?? drawnThumbnail(Jacket(cover))
     return (cover, try thumbnailArchive(tile, code))

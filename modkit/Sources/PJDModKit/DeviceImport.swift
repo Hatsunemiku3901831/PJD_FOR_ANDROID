@@ -4,7 +4,8 @@ package typealias DeviceProgress = (String, Int, Int, Int) -> Void
 
 extension DeviceLibrary {
     // 按预览已经选定的歌和号生成一次缓存，不重新排包或试发号。
-    func convert(_ packs: [AndroidPack], ledger: AndroidLedger) throws {
+    func convert(_ sources: AndroidSources, ledger: AndroidLedger) throws {
+        let packs = sources.packs
         guard !packs.isEmpty else { return }
         let work = try temporary()
         defer { try? FileManager.default.removeItem(at: work) }
@@ -31,7 +32,7 @@ extension DeviceLibrary {
         try edit { update in
             try ledger.save(to: &update)
             for var pack in entries {
-                try pack.convertSongs(batch, japanese: japanese, written: &written)
+                try pack.convertSongs(batch, sources: sources, japanese: japanese, written: &written)
                 let scenes = try pack.sceneSongs()
                 if pack.sharedScene || scenes.contains(where: \.isScene) {
                     try pack.saveScenes(scenes, facts: SceneFacts(base.files, facts), taken: &taken, written: &written)
@@ -157,17 +158,21 @@ private struct DevicePackage {
         }
     }
 
-    mutating func convertSongs(_ batch: AndroidBatch, japanese: [String:Set<Int>], written: inout Int) throws {
+    mutating func convertSongs(_ batch: AndroidBatch, sources: AndroidSources,
+                               japanese: [String:Set<Int>], written: inout Int) throws {
         let selected = try source["songs"].items.filter { try $0["status"].text == "ok" }
         let songs = Dictionary(uniqueKeysWithValues: input.tracks.map { ($0.pid, $0) })
         for (index, row) in selected.enumerated() {
             try AndroidWork.step("转制", index, selected.count, written)
             let id = try row["id"].text
             guard let item = songs[id] else { throw ModKitError("《\(input.files.title)》缺少 \(id)") }
-            let song = DeviceTrack(item: item)
+            let presentation = try row.get("rewrite").flatMap { try sources[$0.text]?.input }
+            let cover = presentation?.tracks.first { $0.pv == item.pv }
+            let song = DeviceTrack(item: cover.map { item.presented(by: $0) } ?? item)
             do {
                 let (entry, scene) = try autoreleasepool {
                     try song.convert(row, folder: input.folder, files: input.files, work: work,
+                                     sources: sources, presentation: presentation?.files,
                                      media: batch.work.appendingPathComponent("media")) { role, cos, _ in
                         try batch.binding(role, cos, japanese: japanese)
                     }
@@ -214,7 +219,7 @@ private struct DevicePackage {
             let charts = song.charts.map { ($0.source, $0.name.replacing(old, with: new, maxReplacements: 1)) }
             songs.append(SceneSong(id: id, original: original, slot: slot, rows: song.item.song, dropped: song.dropped,
                                    field: fields[original, default: [:]], movie: movie, movieOnly: song.movieOnly,
-                                   charts: charts))
+                                   charts: charts, lyricEdits: song.lyricEdits))
         }
         return songs
     }
@@ -226,7 +231,8 @@ private struct DeviceTrack {
     var original: Int { item.pv }
     var fields: SongFields { item.song }
 
-    func convert(_ row: JSON, folder: URL, files: DevicePackFiles, work: URL, media: URL,
+    func convert(_ row: JSON, folder: URL, files: DevicePackFiles, work: URL,
+                 sources: AndroidSources, presentation: DevicePackFiles?, media: URL,
                  imported: (String, Int, String) throws -> JSON?) throws -> (JSON, (song: DeviceSong, movie: Bool)?) {
         let slot = try row["slot"]
         let entries = fields.sorted { $0.key.utf8.lexicographicallyPrecedes($1.key.utf8) }
@@ -236,17 +242,16 @@ private struct DeviceTrack {
         do {
             let movies = work.appendingPathComponent("movies")
             let out = work.appendingPathComponent("ready/songs/" + id)
-            var (movie, notes) = try deviceBackground(item, files: files, out: movies.appendingPathComponent(id))
-            // 两份核过的旧歌表仍要先修非谱面字段（例如 3360 的另唱大小写）。按同一规则复查谱面。
-            let song = [dingzhen, doatz].contains(item.sourceHash) ? nil
-                : try DeviceSong(item, files: files, movie: movie != nil,
-                                 out: work.appendingPathComponent("converted/\(id)/pack"))
-            let job = try SongConversion(song?.item ?? item, slot: slot, root: work, bindings: refs.costumes,
-                                         relaxed: song?.sources ?? [:], originals: files.originals)
+            var (movie, notes) = try deviceBackground(item, files: presentation ?? files,
+                                                        out: movies.appendingPathComponent(id))
+            let song = try DeviceSong(item, files: files, movie: movie != nil,
+                                      out: work.appendingPathComponent("converted/\(id)/pack"),
+                                      selection: row["audio"].items, sources: sources, presentation: presentation)
+            let job = try SongConversion(song.item, slot: slot, root: work, bindings: refs.costumes,
+                                         relaxed: song.sources, originals: files.originals)
             if let movie {
                 charts = job.charts
-                let duration = try audioDuration(Data(contentsOf: job.audio, options: .alwaysMapped)).description
-                let report = try movie.info.merging(["ogg_duration": .string(duration)])
+                let report = try movie.info.merging(job.audioReport())
                 choice = try job.convert(movie: movie.file, report: report, out: out, source: true)
                 notes = try movieNotes(charts, movie.info)
             } else {
@@ -255,7 +260,7 @@ private struct DeviceTrack {
             }
             let pv = try row["pv"].merging(["base": .string(movie == nil ? "cover" : "movie"), "movie": .strings(notes)])
             background = [("pv", pv)]
-            scene = song.map { ($0, movie != nil) }
+            scene = (song, movie != nil)
         }
         let identity = try SongIdentity(["slot": slot, "key": .string("\(id)/pv-\(original)"), "charts": charts])
         try require(identity.revision == row["revision"].text, "应用时谱面修订与导入记录不同")

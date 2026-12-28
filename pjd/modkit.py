@@ -119,7 +119,18 @@ SONGS = {
         "button", "five", "limit", "updatedTable",
     )
 }
+VOICES = {
+    "media": {"AndroidVoiceTests/" + name for name in (
+        "above", "below", "waiting", "official", "invalidCover", "media", "baseChange", "alternates", "updatedAudio",
+        "rootOrder", "rootDependency", "officialBgm", "coverLyrics", "removedAudio",
+        "oldSelection", "oldBase", "oldRestore", "independentTrack",
+    )},
+    "lyrics": {"AndroidLyricTests/" + name for name in (
+        "lengths", "malformed", "empty", "clear", "zeroText", "tail", "middle", "merge", "overflow",
+    )},
+}
 EXTRA = {
+    *set.union(*VOICES.values()), "AndroidVoiceSamplesTests/realCover", "AndroidVoiceSamplesTests/timelines",
     *SONGS, "AndroidSongSamplesTests/inspectSources",
     *set.union(*UPDATE.values()),
     *set.union(*LIBRARY.values()), *IDENTITIES, "AndroidEdenTests/sourceIdentity",

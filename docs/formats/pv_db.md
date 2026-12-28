@@ -9,7 +9,7 @@
 - 原曲号 1 至 2147483647。前面补的零不影响曲号，`pv_065` 就是 65。
 - 必需的五个键：`song_name`、`song_name_reading`、`bpm`、`date`、`song_file_name`。
 - 难度依次是 `easy`、`normal`、`hard`、`extreme`。`difficulty.<档>.length` 是槽数，`difficulty.<档>.<槽>.` 下面有 `script_file_name`、`edition`、`script_format`、`version` 等。EX EXTREME 写成 `extreme` 里 `edition=1` 的一槽，可以独占第 0 槽。
-- 另唱写在 `another_song.<序号>.`，0 号是原唱。歌词写在 `lyric.<三位号>`。
+- 另唱写在 `another_song.<序号>.`，0 号是原唱。去掉缺失条目后按声明顺序压紧，`another_song.length` 包含原唱。歌词写在 `lyric.<三位号>`，以该主行及对应语言键的字节内容判断能否共号。
 
 【实，仅电脑】`Catalog.swift` 的 `parsePV` 在导入时跳过坏行并报告行号。同表内重复键取最后一行。跨根按[有效登记](../MODS.md)取首条，同号不拼接。写出的表由同一解析器严格回读。
 
@@ -21,7 +21,7 @@
 | --- | --- |
 | `rom_switch/rom/pv_db.txt` | 原版的完整副本加新行（`CatalogMerge.swift` 的 `extendPV`）。原有的行、注释、换行一个字节不动 |
 | `rom/script/pv_<号>_<档>.dsc` | 有第二槽时加 `_1`。表里的 `script_format` 按谱头改写成 `0x` 加 8 位小写十六进制 |
-| `rom/sound/song/pv_<号>.ogg` | 原文件，不转码 |
+| `rom/sound/song/pv_<号>.ogg` | 包内主音轨用原文件，不转码。另唱用 `_alt`、`_alt_2` 等后缀，同一原件可以供多条映射使用。官方音轨只在表里写原路径 |
 | `rom/movie/pv_<号>.mp4` | 换好封装的影片。即使里面是 WebM，也用这个名字 |
 | `rom_switch_dlc/dlc_patch/rom/dlc_patch_pv_db.txt` | 只有放 3D 的歌才写。写**整行**，`date` 比前面那份大 1，谱面名改成 `_3d.dsc`（`DeviceSceneLayer.swift` 的 `scenePV`） |
 

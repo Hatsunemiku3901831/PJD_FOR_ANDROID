@@ -35,10 +35,11 @@ struct AndroidChoice {
     let view: AndroidUpdate, original: AndroidOriginals
     let rule: String?, old: Int?
 
-    func messages(_ before: JSON, title: String, enabled: Bool, songs: [JSON]) throws -> [String] {
+    func messages(_ before: JSON, title: String, enabled: Bool, songs: [JSON], audio: AudioLibrary) throws -> [String] {
+        let owner = try before["id"].text
         func numbers(_ rows: [JSON]) throws -> Set<Int> {
             try Set(rows.compactMap { row in
-                guard try row["status"].text == "ok" else { return nil }
+                guard try audio.resolve(row, owner: owner)["status"].text == "ok" else { return nil }
                 return try row["original"].integer
             })
         }

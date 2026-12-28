@@ -91,6 +91,7 @@ struct SceneSong {
     let field: SongFields
     let movie: Bool, movieOnly: Bool
     let charts: [(source: String, name: String)]
+    var lyricEdits = [String: [Int: Int]]()
 
     var isScene: Bool {
         if movie && movieOnly { return false }
@@ -941,7 +942,9 @@ private extension SceneConversion {
         }
         var paths = Set<String>()
         for (source, target) in wanted where pack.files[source] != nil {
-            try output.put(target, pack.read(source))
+            let bytes = try pack.read(source)
+            let edits = target.hasSuffix("_3d.dsc") ? song.lyricEdits[source] : nil
+            try output.put(target, edits.map { remapLyrics(bytes, using: $0) } ?? bytes)
             paths.insert(target)
         }
         result.songs[song.id] = [

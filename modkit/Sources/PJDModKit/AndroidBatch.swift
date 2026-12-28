@@ -3,6 +3,7 @@ import Foundation
 // 有效包按方案次序打开。读取前按原件清单核对，缓存命中也不能掩盖丢失或截短的输入。
 struct AndroidPack {
     let doc: JSON, data: URL, files: JSON, input: AndroidInput
+    var mediaRoots = [String: (data: URL, files: JSON)]()
 
     init(_ doc: JSON, library: DeviceLibrary) throws {
         self.doc = doc
@@ -27,7 +28,8 @@ struct AndroidPack {
             try AndroidWork.propagate(error)
             throw ModKitError("《\(name)》的 \(checking) 不完整，请重新导入")
         }
-        input = try AndroidInput(view, name: doc["name"].text, originals: data, official: library.catalog.facts().paths)
+        input = try AndroidInput(view, name: doc["name"].text, originals: data,
+                                 official: library.catalog.facts().paths, selected: doc["songs"].items)
     }
 }
 

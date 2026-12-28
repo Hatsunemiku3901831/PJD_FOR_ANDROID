@@ -54,11 +54,14 @@ struct PickedCharts {
     var charts = [(source: String, name: String)](), sources = [String: String]()
     private(set) var notes = [String]()
     private(set) var supplied = false
+    private(set) var lyricEdits = [String: [Int: Int]]()
+    let lyrics: SongLyrics
 
     init(_ fields: inout SongFields, pv: Int, files: DevicePackFiles, movie: Bool, out: URL?) throws {
         let levels = [("easy", "简单"), ("normal", "普通"), ("hard", "困难"), ("extreme", "极限")]
         let declared = try levels.map { try ChartLevel($0.0, $0.1, in: &fields) }
         let name = try pvName(pv)
+        var accepted = [SourceChart]()
         for level in declared {
             let stem = "difficulty.\(level.name)."
             var editions = Set<Int>()
@@ -105,11 +108,8 @@ struct PickedCharts {
                 notes += chart.notices.map { label + $0 }
                 let slot = editions.count
                 let target = "rom/script/\(name)_\(level.name)" + (slot == 0 ? "" : "_\(slot)") + ".dsc"
-                if let out {
-                    let background = try backgroundChart(chart.view, movie: movie)
-                    try background.writeFile(out.appendingPathComponent(target))
-                    if sha256(background) != chart.revision { sources[target] = chart.revision }
-                } else {
+                accepted.append(chart)
+                if out == nil {
                     records.append((target, ["difficulty": .string(level.name), "edition": .int(edition),
                                              "path": .string(source), "revision": .string(chart.revision)]))
                 }
@@ -123,12 +123,24 @@ struct PickedCharts {
             }
             fields[stem + "length"] = String(editions.count)
         }
+        lyrics = SongLyrics(&fields, tracks: accepted.map(\.events))
+        notes += lyrics.notes
+        guard let out else { return }
+        for (entry, chart) in zip(charts, accepted) {
+            let changes = lyrics.changes(chart.events)
+            if !changes.isEmpty { lyricEdits[entry.source] = changes }
+            let view = remapLyrics(chart.view, using: changes)
+            let background = try backgroundChart(view, movie: movie)
+            try background.writeFile(out.appendingPathComponent(entry.name))
+            if sha256(background) != chart.revision { sources[entry.name] = chart.revision }
+        }
     }
 }
 
 private struct SourceChart {
     let view: Data, revision: String, header: Int
     let notices: [String]
+    let events: [LyricEvent]
 
     init(_ data: Data, path: String) throws {
         let raw = sha256(data)
@@ -141,5 +153,6 @@ private struct SourceChart {
         }
         header = result.header
         notices = result.notices
+        events = result.lyricEvents
     }
 }

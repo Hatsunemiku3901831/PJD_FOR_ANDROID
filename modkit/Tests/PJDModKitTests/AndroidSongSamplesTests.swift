@@ -2,11 +2,11 @@ import Foundation
 import Testing
 @testable import PJDModKit
 
-func inspectedPack(_ folder: URL) throws -> AndroidInput {
+func inspectedPack(_ folder: URL, official: [String: String] = [:]) throws -> AndroidInput {
     let config = try toml(Data(contentsOf: resolve([folder], "config.toml")))
     let index = try JSON.object(inventory(folder.path).map { ($0, [:]) })
     let view = try AndroidUpdate(folder: folder, config: config, index: index) { _ in folder }
-    return try AndroidInput(view, name: folder.lastPathComponent, originals: folder)
+    return try AndroidInput(view, name: folder.lastPathComponent, originals: folder, official: official)
 }
 
 struct AndroidSongSamplesTests {

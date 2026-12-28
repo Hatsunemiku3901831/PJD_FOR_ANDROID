@@ -14,7 +14,7 @@ extension DMLSong {
     }
 
     func imported(_ bindings: [String:Int]) throws -> (Data, Properties, [String:URL], [JSON]) {
-        let (data, names, changes) = try reviewedFields()
+        let (data, names, changes) = try audio == nil ? reviewedFields() : (fragment, [:], [])
         let (part, refs) = try extractSong(data, pv, pv, source: pid, bindings: bindings)
         let parsed = try parsePV(part, pid)
         let song = parsed.songs[pv]!
@@ -22,18 +22,18 @@ extension DMLSong {
         for (source, dest) in refs.sorted(by: { $0.key.utf8.lexicographicallyPrecedes($1.key.utf8) })
             where dest != song["movie_file_name"] {
             let name = names[dest] ?? source
-            files[dest] = try audioSources[name] ?? sourceFile(name)
+            if audio?.official[name] == nil { files[dest] = try audio?.files[name] ?? sourceFile(name) }
         }
-        if let expected = try repair("CHARTS") {
+        if audio == nil, let expected = try repair("CHARTS") {
             guard let ref = song["difficulty.extreme.0.script_file_name"], let chart = files[ref],
                   try digest(chart.path) == expected.text else {
                 throw ModKitError("\(pid): 歌词或场景对应的谱面版本已变更")
             }
         }
-        if sourceHash == doatz, pv == 3339, let track = song["another_song.1.song_file_name"], track.hasSuffix("_shikiura.ogg") {
+        if audio == nil, sourceHash == doatz, pv == 3339, let track = song["another_song.1.song_file_name"], track.hasSuffix("_shikiura.ogg") {
             try require(digest(files[track]!.path) == repairs["SHIKIURA"].text, "\(pid): 未核验的式浦。另唱文件")
         }
-        let art = sourceHash == doatz ? "rom/2D" : "rom/2d"
+        let art = audio == nil && sourceHash == doatz ? "rom/2D" : "rom/2d"
         files["cover"] = try sourceFile("\(art)/spr_sel_pv\(String(format: "%03d", pv)).farc")
         files["thumbs"] = try sourceFile("\(art)/spr_sel_pvtmb.farc")
         return (part, uniqueKeys(parsed.rows).map { ($0,song[$0]!) }, files, changes)

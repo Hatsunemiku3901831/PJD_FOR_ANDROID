@@ -5,7 +5,7 @@ modkit/Sources/CDigest/Digest.c	new	S1、K1	复用 liblzma 流式摘要，arm64 
 modkit/Sources/CDigest/include/CDigest.h	new	S1	隔离 liblzma 内部状态和 Swift 调用	否
 modkit/Sources/PJDModKit/AndroidPlatform.swift	new	S1、K1	接上摘要、匿名映射和无 Objective-C 的闭包，移除影片占位	否
 modkit/Sources/PJDModKit/Archive.swift	edit	S1、S2、K1、K2、K5	按解开字节预估空间，统一处理跳过目录、分卷、取消和写入失败	是
-modkit/Sources/PJDModKit/DeviceCovers.swift	edit	S1、K1、K12	保留内置小图，非苹果系统使用自绘斜切小图，从有效索引取跨根封面和小图	是
+modkit/Sources/PJDModKit/DeviceCovers.swift	edit	S1、K1、K12、K14	保留内置小图，非苹果系统使用自绘斜切小图，从有效索引取跨根封面和小图，统一转换时沿用按摘要核过的 Doatz 矩形校正	是
 modkit/Sources/PJDModKit/DeviceFormats.swift	edit	S1	仅在有 CryptoKit 时导入	是
 modkit/Sources/PJDModKit/DeviceInbox.swift	edit	S1	保留清单数据，隔开苹果文件协调和克隆	是
 modkit/Sources/PJDModKit/DeviceLibrary.swift	edit	S1、S2、K3、K2、K4、K5、K13、K6	管理整库方案，开库验证清单与登记，暂存改动和结果一次发布，换底只重查启用包并共用当前底的资源表，预览和应用合计每首歌的可见提示	是
@@ -59,21 +59,21 @@ modkit/Sources/CDigest/AndroidSHA256.h	new	K1	硬件支持时使用 arm64 SHA-2 
 modkit/Sources/PJDModKit/AndroidArchive.swift	new	K1	统一 ZIP 与 7z 的 bzip2 提示	否
 modkit/Sources/PJDModKit/AndroidCodePage.swift	new	K1	从内置单字节和双字节表解码文件名	否
 modkit/Sources/PJDModKit/AndroidCodePages.generated.swift	new	K1	由 Python 的 cp932 和 gbk 生成两张表	否
-modkit/Sources/PJDModKit/AndroidStill.swift	new	K1、K4、K6	生成静态背景和谱面，按转制来源核对图集和能力声明，静图转换前按原件摘要识别双结束谱	否
+modkit/Sources/PJDModKit/AndroidStill.swift	new	K1、K4、K6、K14	生成静态背景和谱面，按转制来源核对图集和能力声明，静图转换前按原件摘要识别双结束谱，允许官方音轨直接引用路径	否
 modkit/Sources/PJDModKit/AndroidThumbnail.swift	new	K1	按四个顶点和采样覆盖率绘制斜切小图	否
-modkit/Sources/PJDModKit/Catalog.swift	edit	K1、K4、K6	核对静态背景和影片，设备导入逐首报告越界原号，正式表严格回读，导入表单独跳过坏行、规范原号与重复键，保留正式表严格回读	否
+modkit/Sources/PJDModKit/Catalog.swift	edit	K1、K4、K6、K14	核对静态背景和影片，设备导入逐首报告越界原号，正式表严格回读，导入表单独跳过坏行、规范原号与重复键，保留正式表严格回读，区分坏歌词和空串，回读时写官方音轨原路径	否
 modkit/Sources/PJDModKit/ConvertSelection.swift	edit	K1	非苹果平台不生成静态影片	否
 modkit/Sources/PJDModKit/Covers.swift	edit	K1、K3	在没有共用小图的日版底上核对封面和静态图集	否
-modkit/Sources/PJDModKit/DSC.swift	edit	K1、K5、K6	从原始谱提取修订供导入清单和实际合表共用，按回退段判定时序，识别旧头，保留双结束和修尾的原谱身份	否
+modkit/Sources/PJDModKit/DSC.swift	edit	K1、K5、K6、K14	从原始谱提取修订供导入清单和实际合表共用，按回退段判定时序，识别旧头，保留双结束和修尾的原谱身份，逐条保留歌词指令的时点与原编号位置	否
 modkit/Sources/PJDModKit/DeviceCharts.swift	edit	K1、K6	按静图模式去掉 67 和 68，保留非常规歌词颜色及编号，不改变时间	否
-modkit/Sources/PJDModKit/DeviceImport.swift	edit	K1、K2、K4、K5、K6	按预览转换并在各内容根合并场次表的独有记录，复用逐行场景表，核对转换前后修订，更新影片状态时保留原谱面提示条数	否
+modkit/Sources/PJDModKit/DeviceImport.swift	edit	K1、K2、K4、K5、K6、K14	按预览转换并在各内容根合并场次表的独有记录，复用逐行场景表，核对转换前后修订，更新影片状态时保留原谱面提示条数，应用原包曲号与翻唱声明，对 3D 共用改号结果	否
 modkit/Sources/PJDModKit/DeviceLayer.swift	edit	K1、K3、K2、K5、K6	原件和缓存内的单曲资源可直接登进应用表，仍核对逻辑产物，按需共用当前底的资源表	否
 modkit/Sources/PJDModKit/DeviceSceneLayer.swift	edit	K1、K5	交出已选的场景路径，实际资源可由库直接挂载	否
-modkit/Sources/PJDModKit/DeviceSongFields.swift	edit	K1、K2、K5、K12、K6	预览与实际共用选谱和影片候选，按原件引用媒体，按有效索引读图，先选谱再按目标曲号改名，保留任意源文件名和共用谱	否
-modkit/Sources/PJDModKit/LoadPack.swift	edit	K1、K4、K5	核对包内原件索引、角色和摘要，回读时识别外部媒体引用	否
+modkit/Sources/PJDModKit/DeviceSongFields.swift	edit	K1、K2、K5、K12、K6、K14	预览与实际共用选谱和影片候选，按原件引用媒体，按有效索引读图，先选谱再按目标曲号改名，保留任意源文件名和共用谱，封面组装前完成选谱、歌词和另唱字段转换	否
+modkit/Sources/PJDModKit/LoadPack.swift	edit	K1、K4、K5、K14	核对包内原件索引、角色和摘要，回读时识别外部媒体引用，复核跨包原件、官方路径及媒体摘要	否
 modkit/Sources/PJDModKit/MergeInputs.swift	edit	K1、K3	核对静图引用，支持不含共用小图的日版底	否
-modkit/Sources/PJDModKit/PackChecks.swift	edit	K1、K4、K6	按静图标记检查背景谱，区分普通 DML 转制物与预制包的专用校验，应用时按同一套时序规则复查谱面	否
-modkit/Sources/PJDModKit/SongConversion.swift	edit	K1、K4、K5	单曲清单引用库内媒体的相对路径，独立转换仍生成完整成品	否
+modkit/Sources/PJDModKit/PackChecks.swift	edit	K1、K4、K6、K14	按静图标记检查背景谱，区分普通 DML 转制物与预制包的专用校验，应用时按同一套时序规则复查谱面，另唱记录区分官方路径和文件指纹	否
+modkit/Sources/PJDModKit/SongConversion.swift	edit	K1、K4、K5、K14	单曲清单引用库内媒体的相对路径，独立转换仍生成完整成品，外部音轨和影片记录所属包，官方音轨不复制	否
 modkit/Sources/PJDModKit/SongMerge.swift	edit	K1、K3、K4、K5	合并时按歌曲身份传入各自的原件数据位置	否
 modkit/Sources/pjdmod/MediaCommands.swift	edit	K1	隔离苹果专属媒体命令	否
 modkit/Tests/PJDModKitTests/AndroidArchiveTests.swift	new	K1	对照中日文文件名和四种压缩包、UTF-8 标志及 bzip2	否
@@ -112,7 +112,7 @@ native/runtime/nxnative/dm/host/hle_fs.c	插行	B3	在只读挂载、查找、�
 native/runtime/nxnative/dm/host/hle_misc.c	插行	B3	枚举同号追加内容时优先镜像，只计一次	可
 modkit/Sources/CKitSupport/include/CKitSupport.h	new	K2	声明回调类型和构建摘要入口	否
 modkit/Sources/CKitSupport/version.c	new	K2	由构建时的内核摘要返回版本字符串	否
-modkit/Sources/PJDModKit/AndroidBatch.swift	new	K2、K4、K5、K12、K6	保留本批已验输入，预览和写歌表共用推荐衣装选择，合并后的实物按来源目录核验，重开原件时按同一份底核对官方音轨	否
+modkit/Sources/PJDModKit/AndroidBatch.swift	new	K2、K4、K5、K12、K6、K14	保留本批已验输入，预览和写歌表共用推荐衣装选择，合并后的实物按来源目录核验，重开原件时按同一份底核对官方音轨，保留启用包的媒体原件清单，供跨包音轨核对	否
 modkit/Sources/PJDModKit/AndroidWork.swift	new	K2	同步回调、限频、检查取消，按写入目标的文件系统报告空间	否
 modkit/Sources/PJDModKit/AndroidWorkFixture.swift	new	K2	仅在调试版接受与固定清单和文件摘要一致的自制底	否
 modkit/Sources/PJDModKit/DeviceCostumes.swift	edit	K2、K5	跨根合并首个有效记录，原样衣装文件直指原件	否
@@ -125,8 +125,8 @@ modkit/include/pjd_kit.h	new	K2	用 C 声明内核的三个函数和回调的有
 modkit/include/pjd_kit.map	new	K2	限制动态库只导出三个 C 函数	否
 modkit/Sources/PJDModKit/AndroidLedger.swift	new	K4、K13	独立记录曲号、衣装号和物品号，旧两列与分号请求共用身份解析，编辑内读取本次暂存登记	否
 modkit/Sources/PJDModKit/AndroidNumbers.swift	new	K4、K13	固定号、三池分配回收和缺额，按完整 DML 歌曲身份还原包与原号，仅恢复时禁止回收	否
-modkit/Sources/PJDModKit/AndroidSongPlan.swift	new	K4、K5、K13	先按优先级挑有效原号胜者，再发号并列明被覆盖原因，按是否恢复传入回收规则	否
-modkit/Sources/PJDModKit/DML.swift	edit	K4、K5、K12、K6	不区分大小写读取配置，跨根同原号取首条有效记录，允许直接引用音轨，按合成后的登记顺序列歌，分根报告坏行、重复键与跳过的同号登记	否
+modkit/Sources/PJDModKit/AndroidSongPlan.swift	new	K4、K5、K13、K14	先按优先级挑有效原号胜者，再发号并列明被覆盖原因，按是否恢复传入回收规则，发号前重查音轨并按同号绑定翻唱	否
+modkit/Sources/PJDModKit/DML.swift	edit	K4、K5、K12、K6、K14	不区分大小写读取配置，跨根同原号取首条有效记录，允许直接引用音轨，按合成后的登记顺序列歌，分根报告坏行、重复键与跳过的同号登记，记录改写后的音频来源，应用时打开预览已经选定的登记	否
 modkit/Sources/PJDModKit/SongPlan.swift	edit	K4、K5	只收带配置的 DML 包，按有效根查找和列出嵌套包	否
 modkit/Tests/PJDModKitTests/AndroidEdenTests.swift	new	K4	真实包按配置和原号识别，生成身份及特殊整曲修订供独立核对	否
 modkit/Tests/PJDModKitTests/AndroidIdentityTests.swift	new	K4、K5、K6	对照应用结果和实际场景表核对身份、换号与保留，大包样本补齐五个必需字段	否
@@ -140,13 +140,13 @@ modkit/Sources/PJDModKit/ChineseFont.swift	edit	K4、K6	字体回读按转制来
 modkit/Tests/PJDModKitTests/AndroidEdenImportTests.swift	new	K4、K5	以最终结果目录的歌单复核固定号及身份	否
 modkit/Sources/PJDModKit/AndroidDelivery.swift	new	K5、K12、K6	按包内路径顺序判断更新，重导时重新判定上次收下序号之后的各份，给收件检查传入底的实装路径	否
 modkit/Sources/PJDModKit/AndroidInbox.swift	new	K5、K12	按实际大小写发现配置且每个目录只列一次，读取来源和预览，从更新后的原件读来源和预览	否
-modkit/Sources/PJDModKit/AndroidInput.swift	new	K5、K12、K6	列出原件及推荐衣装需求，按相同检查选择首条合格登记，从合成索引取得当前歌表和影片，逐行读歌表和场景表，按选谱、主音轨与五个必需字段给出逐歌结论，截短提示时保留原条数	否
-modkit/Sources/PJDModKit/AndroidIntake.swift	new	K5、K12、K13、K6	记录各身份的有序摘要和最后收下的位置，重导时按最终入选歌曲补缺号，提交时核对方案并按件修复原件，留显示名供坏包提示，仅向落盘记录加自身摘要，报告跳过的表行和实际插件	否
+modkit/Sources/PJDModKit/AndroidInput.swift	new	K5、K12、K6、K14	列出原件及推荐衣装需求，按相同检查选择首条合格登记，从合成索引取得当前歌表和影片，逐行读歌表和场景表，按选谱、主音轨与五个必需字段给出逐歌结论，截短提示时保留原条数，记录音轨声明并区分无谱翻唱、缺件和谱全坏，同号的多根登记保留候选，供变更方案后重选	否
+modkit/Sources/PJDModKit/AndroidIntake.swift	new	K5、K12、K13、K6、K14	记录各身份的有序摘要和最后收下的位置，重导时按最终入选歌曲补缺号，提交时核对方案并按件修复原件，留显示名供坏包提示，仅向落盘记录加自身摘要，报告跳过的表行和实际插件，暂存包同样参与跨包选歌，按最终结果更新报告	否
 modkit/Sources/PJDModKit/AndroidOriginals.swift	new	K5、K12	原件按摘要保存，影片逐项取较大值，归档和目录共用子包边界，合并后只计一次共用实物	否
-modkit/Sources/PJDModKit/AndroidPreview.swift	new	K5、K13	按统一计划计算清单和缓存键，选中状态相同复用转换，旧选择与当前列表共用合表流程	否
+modkit/Sources/PJDModKit/AndroidPreview.swift	new	K5、K13、K14	按统一计划计算清单和缓存键，选中状态相同复用转换，旧选择与当前列表共用合表流程，将当前启用的完整媒体来源交给转制	否
 modkit/Sources/PJDModKit/AndroidRoots.swift	new	K5、K12	按合成目录判根，报告跳过项，文字表只按显式普通根次序选取	否
-modkit/Sources/PJDModKit/DevicePackFiles.swift	edit	K5、K12、K6	各根登记与原件来源分开，原样文件留相对路径，目录与清单按相同文字表次序选件，为本包缺少的主音轨提供官方路径	否
-modkit/Sources/PJDModKit/DeviceScenes.swift	edit	K5、K6	查机关镜头归档成员再占键，动作按原下标选取和分号，逐根读模型、舞台与动画，按歌表原路径标记已用谱面	否
+modkit/Sources/PJDModKit/DevicePackFiles.swift	edit	K5、K12、K6、K14	各根登记与原件来源分开，原样文件留相对路径，目录与清单按相同文字表次序选件，为本包缺少的主音轨提供官方路径，按有效目录缓存音轨检查结果	否
+modkit/Sources/PJDModKit/DeviceScenes.swift	edit	K5、K6、K14	查机关镜头归档成员再占键，动作按原下标选取和分号，逐根读模型、舞台与动画，按歌表原路径标记已用谱面，沿用同一份歌词编号改写 3D 谱面	否
 modkit/Sources/PJDModKit/Readback.swift	edit	K5	从清单里的谱面计算身份修订，与最终回读共用	否
 modkit/Tests/PJDModKitTests/AndroidArchiveFixture.swift	new	K5	自制 ZIP、7z 和两种 RAR 小样本	否
 modkit/Tests/PJDModKitTests/AndroidCacheTests.swift	new	K5	实测内核版本和输入变更重转，截短原件时不替换旧结果	否
@@ -163,10 +163,10 @@ modkit/Sources/PJDModKit/AndroidAssembly.swift	new	K5、K13	普通资源按预�
 modkit/Sources/PJDModKit/AndroidPlans.swift	new	K5、K13	保存多套包次序与启用情况，处理复制、改名、切换和删除，提交时核对读取的方案	否
 modkit/Sources/PJDModKit/AndroidResult.swift	new	K5、K13	写单一结果清单、三张表和按字节排序的路径表，核实物与来源冲突，把暂存缓存写成最终路径，双向核对映射和清单	否
 modkit/Sources/PJDModKit/AndroidSelection.swift	new	K5	预览和应用共用普通资源优先次序和推荐衣装的匹配规则	否
-modkit/Sources/PJDModKit/AndroidSources.swift	new	K5	按方案提供有效文件与包内路径，换底从原件重查依赖	否
+modkit/Sources/PJDModKit/AndroidSources.swift	new	K5、K14	按方案提供有效文件与包内路径，换底重算官方音轨，保留翻唱和纯音轨供给包，按需补读未记录音轨的旧歌	否
 modkit/Sources/PJDModKit/DeviceOverlays.swift	edit	K5	独立生成衣装合表，交给单份应用结果	否
 modkit/Sources/PJDModKit/DeviceText.swift	edit	K5	显示网页来源、未发号与被盖住的歌曲，保留导入时刻原文	否
-modkit/Sources/PJDModKit/ImportFields.swift	edit	K5、K12	转制时直接使用原有的音轨文件定位，按索引读取已选中的旧件	否
+modkit/Sources/PJDModKit/ImportFields.swift	edit	K5、K12、K14	转制时直接使用原有的音轨文件定位，按索引读取已选中的旧件，按已解析的来源取音频，区分官方原路径与包文件	否
 modkit/Tests/PJDModKitTests/AndroidApplicationTests.swift	new	K5	从已发布结果核对换底、空方案、不复制大文件和失败撤回	否
 modkit/Tests/PJDModKitTests/AndroidAppliedFixture.swift	new	K5	供用例从已发布的结果指针与真实映射读取文件和字节数	否
 modkit/Tests/PJDModKitTests/AndroidPlanTests.swift	new	K5	覆盖方案命令及四类内容的统一次序，重导时核登记和成绩	否
@@ -179,7 +179,7 @@ modkit/Tests/PJDModKitTests/AndroidSceneRootTests.swift	new	K5	以双根动作�
 modkit/Tests/PJDModKitTests/DeviceCostumesTests.swift	edit	K5	核实两包生成的衣装归档改名冲突能点名双方并保留旧结果	否
 modkit/Tests/PJDModKitTests/AndroidSceneRegistrationTests.swift	new	K5	用七项自制场景核对缺件、同号让位、动作正文和整组连续编号	否
 modkit/Tests/PJDModKitTests/UpdateExpectations.swift	new	K12	增量更新三类文件八百一十九组独立期望与分支判据	否
-modkit/Sources/PJDModKit/AndroidStorage.swift	new	K12、K13	按身份归集各份摘要，核对实物，重导时读取在库内容并保留合并规则，单包记录丢失时允许完整重导	否
+modkit/Sources/PJDModKit/AndroidStorage.swift	new	K12、K13、K14	按身份归集各份摘要，核对实物，重导时读取在库内容并保留合并规则，单包记录丢失时允许完整重导，更新时按实际可用音轨核对少掉的歌	否
 modkit/Sources/PJDModKit/AndroidUpdate.swift	new	K12、K6	按影片候选、登记与歌表有效行判增量，分开记最新位置和旧有效件，移除合成后的重导比较	否
 modkit/Tests/PJDModKitTests/AndroidUpdateMatrixTests.swift	new	K12	逐步重开清单，核对八百一十九组的有效次序、分支和原件版本	否
 modkit/Tests/PJDModKitTests/AndroidUpdateTests.swift	new	K12、K13、K6	核查影片、更新、重导的谱面和登记、补号、末份拒收与重新接收、嵌套包、来源和损坏原件，改写旧记录后同步更新摘要，坏歌表行跳过后仍按 U05 收下并保持原号	否
@@ -193,7 +193,14 @@ modkit/Sources/PJDModKit/AndroidCache.swift	new	K13	保存应用前的有序候�
 modkit/Sources/PJDModKit/Audio.swift	edit	K6	按页校验单条 Vorbis 流、CRC 和时长，省去整曲解码	是
 modkit/Sources/pjdmod/ChartCommands.swift	edit	K6	命令行与内核共用回退段判定	是
 modkit/Tests/PJDModKitTests/DSCTests.swift	edit	K6	按事件检查空回退与演奏回退	是
-modkit/Sources/PJDModKit/AndroidCharts.swift	new	K6	按 I01 至 I14 选谱、压槽、计算原谱修订并逐张说明，按场景、谱面和影片的显示顺序共用五条提示上限	否
+modkit/Sources/PJDModKit/AndroidCharts.swift	new	K6、K14	按 I01 至 I14 选谱、压槽、计算原谱修订并逐张说明，按场景、谱面和影片的显示顺序共用五条提示上限，按入选档统一歌词编号，原谱摘要不动	否
 modkit/Sources/PJDModKit/AndroidPlugins.swift	new	K6	只按实际文件提示 PC 插件与 New Classics 专用内容	否
-modkit/Tests/PJDModKitTests/AndroidSongSamplesTests.swift	new	K6	读取自制歌及本机指定目录，导出逐歌验收数据	否
+modkit/Tests/PJDModKitTests/AndroidSongSamplesTests.swift	new	K6、K14	读取自制歌及本机指定目录，导出逐歌验收数据，允许本机输入带官方音轨清单	否
 modkit/Tests/PJDModKitTests/AndroidSongTests.swift	new	K6	自制异常歌表、主音轨、谱面和插件包，回读歌表与成绩键，核对应用前后和 3D 下的提示次序与剩余条数	否
+modkit/Sources/PJDModKit/AndroidAudioFields.swift	new	K14	按原声明顺序压紧另唱并记录共用原件和官方路径	否
+modkit/Tests/PJDModKitTests/AndroidLyricTests.swift	new	K14	自制歌词边界、合并顺序、颜色、时刻与成绩核对	否
+modkit/Sources/PJDModKit/AndroidLyrics.swift	new	K14	按入选谱整理正文、空值和缺句，只改歌词指令编号	否
+modkit/Sources/PJDModKit/AndroidMedia.swift	new	K14	按本包、启用顺序与官方查找媒体，核对音轨并更新提示	否
+modkit/Tests/PJDModKitTests/AndroidVoiceSamplesTests.swift	new	K14	逐首导出选中歌表和改写谱面，验证本机翻唱输入	否
+modkit/Tests/PJDModKitTests/AndroidVoiceTests.swift	new	K14	自制翻唱次序、借用、更新、换底和恢复核对，核对跨根借音、官方背景音乐排除、翻唱缺句、少歌报告和旧包重开	否
+modkit/Sources/PJDModKit/AndroidVoices.swift	new	K14	无谱翻唱绑定有效原歌并保留其成绩身份，翻唱用原谱和翻唱正文重算缺句	否

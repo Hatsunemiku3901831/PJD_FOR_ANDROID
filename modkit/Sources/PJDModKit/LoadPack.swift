@@ -24,7 +24,8 @@ func loadPack(_ root: URL, choice: JSON, bindings: [String:Int] = [:], checkMedi
     }
     guard let database = blobs["db"] else { throw ModKitError("\(pid): missing database") }
     let data = try Data(contentsOf: database)
-    let (part, names) = try extractSong(data, pv, slot, source: pid, bindings: bindings)
+    let official = try item.get("official")?.fields ?? [:]
+    let (part, names) = try extractSong(data, pv, slot, source: pid, bindings: bindings, official: official)
     let parsed = try parsePV(data, pid)
     try require(Set(parsed.songs.keys) == [pv], "\(pid): unrelated database content")
     let song = parsed.songs[pv]!
@@ -33,6 +34,12 @@ func loadPack(_ root: URL, choice: JSON, bindings: [String:Int] = [:], checkMedi
     let module = try review.method == reviewed["MODULE"].text
     try require(module ? !fixed.isEmpty : fixed.isSubset(of: bindings.keys), "\(pid): missing module binding")
     let alts = try alternateFiles(song)
+    for (alias, path) in official {
+        let key = String(path.lowercased().trimmingPrefix("rom/"))
+        try require((alias == song["song_file_name"] || alts.contains(alias)) && key.hasPrefix("sound/song/")
+                    && key.hasSuffix(".ogg") && originals?.input.files.official[key].map { "rom/" + $0 } == path,
+                    "\(pid) 官方音轨不符，\(path)")
+    }
     let wide = needsLongLyrics(song)
     guard case .array(let requestedFeatures) = try pack["requires"] else {
         throw ModKitError("\(pid): unimplemented capability")
@@ -57,7 +64,7 @@ func loadPack(_ root: URL, choice: JSON, bindings: [String:Int] = [:], checkMedi
         try require(safeFile(.string(name)) == (roles[ref] ?? "charts"), "\(pid): file role conflict")
     }
     let alternates = item.get("alternates") ?? [:]
-    try require(alternates.canonical() == audioInfo(song,files:blobs).canonical(), "\(pid): alternate fingerprint")
+    try require(alternates.canonical() == audioInfo(song, files: blobs, official: official).canonical(), "\(pid): alternate fingerprint")
     let controls = try [reviewed["HEADER"].text,reviewed["MODE"].text].contains(review.capability ?? "")
     let ordered = uniqueKeys(parsed.rows).map { ($0,song[$0]!) }
     let charts = try analyzeCharts(ordered, files: blobs, name: pid, longLyrics: wide, geometry: geometry,
@@ -123,14 +130,20 @@ private func declarations(_ root: URL, _ path: URL, _ pid: String, _ lock: Strin
         var fields: [(String, JSON)] = [("role", .string(role))]
         if let origin = declaration.get("origin") {
             let relative = try origin.text
-            guard let originals, role == "audio" || role == "movie", !relative.contains("\\"),
-                  let indexed = originals.files.get(relative),
+            let provider = try declaration.get("provider")?.text
+            let source = originals.flatMap { pack in
+                if let provider { return pack.mediaRoots[provider] }
+                return (data: pack.data, files: pack.files)
+            }
+            guard let source, role == "audio" || role == "movie", !relative.contains("\\"),
+                  let indexed = source.files.get(relative),
                   try indexed["bytes"].integer == declaration["bytes"].integer,
                   try indexed["sha256"].text == declaration["sha256"].text,
                   role != "movie" || indexed.get("movie") != nil else {
                 throw ModKitError("\(pid) 原件记录不符，\(relative)")
             }
-            file = URL(fileURLWithPath: try checkedFile(originals.data.path, relative))
+            file = URL(fileURLWithPath: try checkedFile(source.data.path, relative))
+            if let provider { fields.append(("provider", .string(provider))) }
             fields.append(("origin", origin))
         } else {
             file = path.appendingPathComponent(name)

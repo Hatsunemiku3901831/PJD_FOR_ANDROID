@@ -32,11 +32,12 @@ def check_ids(cfg):
         raise ValueError(f"缺少选谱或插件判据 {sorted(missing)}")
 
 
-def test(cfg, runner, out, cases, deadline):
+def test(cfg, runner, out, cases, deadline, *, request=None):
     report = out / "tests.xml"
     location = out.relative_to(cfg.root).as_posix()
     query = r"^PJDModKitTests\.(?:" + "|".join(map(re.escape, sorted(cases))) + r")\("
-    env = ("env", "PJD_SONG_CASE=" + location) if cases == {SAMPLE} else ()
+    variable = "PJD_SONG_CASE" if cases == {SAMPLE} else request
+    env = ("env", variable + "=" + location) if variable else ()
     command = wsl_command(cfg.tools, "timeout", "-k", "1s", "59s", *env, runner, "--testing-library",
                           "swift-testing", "--filter", query, "--xunit-output", location + "/tests.xml")
     with (out / "swift.log").open("wb") as stream:
@@ -128,16 +129,20 @@ def shard(cfg, runner, folder, name):
     print(f"{name} 通过，{elapsed:.1f} 秒，{out.relative_to(cfg.root)}", flush=True)
 
 
+def build_runner(cfg):
+    options = ("--build-tests", "--jobs", "6", "-Xswiftc", "-O")
+    modkit.swift(cfg, "build", *options, songs=True)
+    path = modkit.swift(cfg, "build", *options, "--show-bin-path", songs=True, capture=True)
+    return f"{path}/PJDModKitTests-test-runner"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("shard", nargs="?", choices=("fixtures", "samples"))
     args = parser.parse_args()
     cfg = config.load()
     targets = [args.shard] if args.shard else ["fixtures", "samples"]
-    options = ("--build-tests", "--jobs", "6", "-Xswiftc", "-O")
-    modkit.swift(cfg, "build", *options, songs=True)
-    path = modkit.swift(cfg, "build", *options, "--show-bin-path", songs=True, capture=True)
-    runner = f"{path}/PJDModKitTests-test-runner"
+    runner = build_runner(cfg)
     logs = cfg.logs / "songs" / str(time.time_ns())
     with ThreadPoolExecutor(max_workers=len(targets)) as pool:
         jobs = [pool.submit(shard, cfg, runner, logs, item) for item in targets]

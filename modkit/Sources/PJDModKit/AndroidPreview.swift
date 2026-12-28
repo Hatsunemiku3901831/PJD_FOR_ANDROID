@@ -16,10 +16,12 @@ struct AndroidPreview {
         let base = library.base
         plans = try library.plans()
         let rows = try restoring ?? library.orderedPackages(plans)
-        originals = try rows.filter { try $0["enabled"].boolean && $0.get("reason") == nil }
-        plan = try AndroidSongPlan(base: base, previous: library.ledger(), packs: rows, recycle: restoring == nil)
+        plan = try AndroidSongPlan(library: library, previous: library.ledger(), packs: rows,
+                                   storage: AndroidStorage(library), recycle: restoring == nil)
         selection = try AndroidSelection(plan, library: library)
         active = try selection.packs.filter { try $0["enabled"].boolean && $0.get("reason") == nil }
+        let participating = try Set(active.map { try $0["id"].text })
+        originals = try rows.filter { try participating.contains($0["id"].text) }
         let inputs: [JSON] = try active.map { pack in
             let selected: [JSON] = try pack["songs"].items.compactMap { song in
                 guard try song["status"].text == "ok" else { return nil }
@@ -59,7 +61,7 @@ struct AndroidPreview {
         let work = update.work.appendingPathComponent("assembled")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         let generated = DeviceLibrary(root: work, base: library.base, catalog: library.catalog)
-        try generated.convert(sources.packs, ledger: plan.ledger)
+        try generated.convert(sources, ledger: plan.ledger)
         let rows = try AndroidCache.save(generated, packs: originals)
         try AndroidWork.check()
         let staged = try update.move(work, to: "cache/" + key)

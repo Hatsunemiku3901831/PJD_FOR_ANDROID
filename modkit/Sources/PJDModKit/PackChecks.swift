@@ -103,8 +103,9 @@ func chartEnd(_ charts: JSON) throws -> Int {
     try charts.pairs.map { try $0.1["end_ticks"].integer }.max()!
 }
 
-package func audioInfo(_ song: SongFields, files: [String: URL]) throws -> JSON {
+package func audioInfo(_ song: SongFields, files: [String: URL], official: [String: String] = [:]) throws -> JSON {
     try .object(alternateFiles(song).map { name in
+        if let path = official[name] { return (name, ["official": .string(path)]) }
         guard let path = files[name] else { throw ModKitError("missing audio: \(name)") }
         let data = try Data(contentsOf: path)
         return (name, try ["sha256": .string(sha256(data)), "duration": .string(audioDuration(data).description)])

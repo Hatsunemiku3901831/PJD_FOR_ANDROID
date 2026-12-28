@@ -45,8 +45,7 @@ struct StillBackground {
     let image: URL, report: JSON
 
     init(_ job: SongConversion, folder: URL) throws {
-        let duration = try audioDuration(Data(contentsOf: job.audio, options: .alwaysMapped))
-        report = ["ogg_duration": .string(duration.description)]
+        report = try job.audioReport()
         group = stillGroup(job.item.pid)
         image = folder.appendingPathComponent("background.farc")
         let jacket = try Jacket(Data(contentsOf: job.cover))

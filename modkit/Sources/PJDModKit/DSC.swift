@@ -22,6 +22,7 @@ package struct DSCReport {
     package var approved: [String] = []
     var notices: [String] = []
     var unsupportedTarget: String?
+    var lyricEvents = [LyricEvent]()
 }
 
 package func inspectDSC(_ data: Data, _ declared: Int? = nil, source: String = "<dsc>",
@@ -37,7 +38,7 @@ package func inspectDSC(_ data: Data, _ declared: Int? = nil, source: String = "
     }
     let header = Int(UInt32(truncatingIfNeeded: words[0]))
     var review = [String](), flagged = Set<String>(), counts = [Int: Int]()
-    var lyrics = Set<Int>(), movies = [Int]()
+    var lyrics = Set<Int>(), movies = [Int](), lyricEvents = [LyricEvent]()
     var tick = 0, peak = 0, music: Int?, end: Int?, i = 0
     var retreat: Int?, visual = false, notices = [String](), unsupportedTarget: String?
 
@@ -106,6 +107,7 @@ package func inspectDSC(_ data: Data, _ declared: Int? = nil, source: String = "
             }
         case 24:
             let lyric = words[i+1], color = words[i+2]
+            lyricEvents.append(LyricEvent(tick: tick, offset: (i + 1) * 4, id: lyric))
             if lyric > 0 { lyrics.insert(lyric) }
             if lyric < -1 || color & 0xff000000 != 0xff000000 { flag("unobserved LYRIC index or color", "歌词编号或颜色不常见，保留原谱") }
         case 25: music = tick
@@ -129,7 +131,7 @@ package func inspectDSC(_ data: Data, _ declared: Int? = nil, source: String = "
     if movieOnly && !still && (movies.count != 1 || counts[68] == nil || movies[0] >= end) { flag(movieNotice) }
     return DSCReport(header: header, declaredFormat: declared, targets: counts[6] ?? 0, end: end, music: music,
                      movies: movies, lyrics: lyrics.sorted(), counts: counts, review: review, notices: notices,
-                     unsupportedTarget: unsupportedTarget)
+                     unsupportedTarget: unsupportedTarget, lyricEvents: lyricEvents)
 }
 
 private let revisions = try! dsc["_REVISED"].fields

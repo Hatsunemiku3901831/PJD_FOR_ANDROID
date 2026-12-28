@@ -6,18 +6,42 @@ struct DeviceSong {
     let movieOnly: Bool
     let charts: [(source: String, name: String)]
     let sources: [String: String]
+    let lyricEdits: [String: [Int: Int]]
     let notes: [String]
 
-    init(_ item: DMLSong, files: DevicePackFiles, movie: Bool, out: URL) throws {
+    init(_ item: DMLSong, files: DevicePackFiles, movie: Bool, out: URL, selection: [JSON]? = nil,
+         sources library: AndroidSources? = nil, presentation: DevicePackFiles? = nil) throws {
+        let (result, picked, dropped) = try Self.prepare(item, files: files, movie: movie, out: out,
+                                                        selection: selection, sources: library, presentation: presentation)
+        let name = try pvName(item.pv)
+        let cover = String(format: "2d/spr_sel_pv%03d.farc", item.pv)
+        let owner = library?.media(cover, preferring: presentation?.id ?? files.id)?.owner
+        let artFiles = owner.flatMap { library?[$0]?.input.files } ?? files
+        let checked = item.sourceHash == doatz && artFiles.id == (presentation ?? files).id
+        let art = try deviceArt(artFiles, pv: item.pv, doatzAt: checked ? out : nil)
+        try art.cover.writeFile(out.appendingPathComponent("rom/2d/spr_sel_\(name.replacing("_", with: "")).farc"))
+        try art.thumbs.writeFile(out.appendingPathComponent("rom/2d/spr_sel_pvtmb.farc"))
+        self.item = result
+        self.dropped = dropped
+        movieOnly = item.song["movie_pv_type"] == "ONLY"
+        charts = picked.charts
+        sources = picked.sources
+        lyricEdits = picked.lyricEdits
+        notes = songNotes(picked.notes)
+    }
+
+    // 歌表和谱面先独立转换，封面与小图由同一份结果接着组装。
+    static func prepare(_ item: DMLSong, files: DevicePackFiles, movie: Bool, out: URL, selection: [JSON]? = nil,
+                        sources library: AndroidSources? = nil, presentation: DevicePackFiles? = nil)
+        throws -> (DMLSong, PickedCharts, SongFields) {
         let name = try pvName(item.pv)
         var original = item.song
         let picked = try PickedCharts(&original, pv: item.pv, files: files, movie: movie, out: out)
         try require(!picked.charts.isEmpty, "没有可用谱面")
+        let audio = try SongAudio(&original, pv: name, files: files, selection: selection,
+                                  sources: library, presentation: presentation)
         var kept = SongFields(), dropped = SongFields()
-        for (key, var value) in original where !key.hasPrefix("difficulty.encore.") && !key.hasPrefix("movie_") {
-            if key.hasPrefix("lyric") {
-                while value.last == " " || value.last == "\t" { value.removeLast() }
-            }
+        for (key, value) in original where !key.hasPrefix("difficulty.encore.") && !key.hasPrefix("movie_") {
             // resource() also returns nil for accepted fields that need no rewriting.
             let accepted = key != "pre_play_script" && !key.hasPrefix("field.") && (try? resource(key, value, name, name, "") ?? "") != nil
             if accepted { kept[key] = value } else { dropped[key] = value }
@@ -25,30 +49,12 @@ struct DeviceSong {
         kept["movie_file_name"] = "rom/movie/\(name).mp4"
         kept["movie_surface"] = "FRONT"
         kept["movie_pv_type"] = "ONLY"
-        let art = try deviceArt(files, pv: item.pv)
-        try art.cover.writeFile(out.appendingPathComponent("rom/2d/spr_sel_\(name.replacing("_", with: "")).farc"))
-        try art.thumbs.writeFile(out.appendingPathComponent("rom/2d/spr_sel_pvtmb.farc"))
         let keys = kept.keys.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
         let fragment = Data(keys.map { "\(name).\($0)=\(kept[$0]!)\r\n" }.joined().utf8)
-        self.item = DMLSong(pid: item.pid, pv: item.pv, song: kept, config: item.config, roots: [out],
-                            sourceHash: item.sourceHash, fragment: fragment, keys: keys,
-                            audioSources: audioSources(kept, files: files))
-        self.dropped = dropped
-        movieOnly = item.song["movie_pv_type"] == "ONLY"
-        charts = picked.charts
-        sources = picked.sources
-        notes = songNotes(picked.notes)
+        let result = DMLSong(pid: item.pid, pv: item.pv, song: kept, config: item.config, roots: [out],
+                             sourceHash: item.sourceHash, fragment: fragment, keys: keys, audio: audio)
+        return (result, picked, dropped)
     }
-}
-
-// 谱面和封面在暂存区改写。音频直接交给歌曲转换器，不在暂存区复制。
-private func audioSources(_ song: SongFields, files: DevicePackFiles) -> [String: URL] {
-    var sources = [String: URL]()
-    for (key, path) in song where key == "song_file_name" ||
-        (key.hasPrefix("another_song.") && key.hasSuffix(".song_file_name")) {
-        sources[path] = files.files[path.dropFirst(4).lowercased()]?.url
-    }
-    return sources
 }
 
 // B08。判定增量和实际播放使用同一组原路径、同名 USM 和 MP4。

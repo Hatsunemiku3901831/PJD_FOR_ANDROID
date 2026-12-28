@@ -10,7 +10,8 @@ struct AndroidInput {
     let sceneFields: [Int: SongFields]
     let notes: [String]
 
-    init(_ view: AndroidUpdate, name: String, originals: URL, official: [String: String] = [:]) throws {
+    init(_ view: AndroidUpdate, name: String, originals: URL, official: [String: String] = [:],
+         selected: [JSON] = []) throws {
         folder = view.folder
         unnamed = view.config.get("id")?.truth != true && view.config.get("name")?.truth != true
         config = try view.config.get("name")?.truth == true ? view.config : view.config.merging(["name": .string(name)])
@@ -33,8 +34,12 @@ struct AndroidInput {
         }
         sceneFields = scenes
         if files.files["mod_pv_db.txt"] != nil {
+            var registrations = [Int: Int]()
+            for row in selected {
+                if let root = row.get("registration") { registrations[try row["original"].integer] = try root.integer }
+            }
             tracks = try songRegistrations(config, prefix: id, included: roots.includes, index: index,
-                                           report: { messages.append($0) }) { value in
+                                           selected: registrations, report: { messages.append($0) }) { value in
                 bad.append(["original": Int(value).map(JSON.int) ?? .string(value),
                             "status": .string("rejected"), "reason": .string("曲号 \(value) 用不了")])
             }.sorted { $0.pv < $1.pv }
@@ -56,21 +61,19 @@ struct AndroidInput {
 
     // R06。先找能独立生效的歌，其次留下无自带谱的有效行，全部无效才报告首份。
     static func firstValid(_ candidates: [DMLSong], files: DevicePackFiles, report: (String) -> Void) throws -> DMLSong {
-        var first = candidates[0], unbacked: DMLSong?, skipped = [String]()
-        for (i, var song) in candidates.enumerated() {
+        let rows = try candidates.map { item in
             try AndroidWork.check()
-            let row = try songRow(song, files: files)
-            song.inspection = row
-            let status = try row["status"].text
-            if status == "ok" {
-                songNotes(skipped).forEach(report)
-                return song
-            }
-            skipped.append(try "原号 \(song.pv) 第 \(i + 1) 份登记：\(row["reason"].text)")
-            if status == "unbacked" && unbacked == nil { unbacked = song }
-            if i == 0 { first = song }
+            return try songRow(item, files: files)
         }
-        return unbacked ?? first
+        let selected = try songRegistration(rows)
+        var song = candidates[selected]
+        let skipped = try rows.prefix(selected).enumerated().compactMap { i, row -> String? in
+            guard row.get("voice") == nil else { return nil }
+            return try "原号 \(song.pv) 第 \(i + 1) 份登记：\(row["reason"].text)"
+        }
+        songNotes(skipped).forEach(report)
+        song.inspection = try rows[selected].merging(["registrations": .array(rows)])
+        return song
     }
 
     private static func songRow(_ song: DMLSong, files: DevicePackFiles) throws -> JSON {
@@ -96,27 +99,9 @@ struct AndroidInput {
         }
         let picked = try PickedCharts(&fields, pv: item.pv, files: files, movie: false, out: nil)
         let charts = JSON.object(picked.records)
-        if picked.records.isEmpty {
-            let detail = picked.notes.isEmpty ? "" : "，" + songNotes(picked.notes).joined(separator: "；")
-            if picked.supplied { throw ModKitError("没有可用谱面" + detail) }
-            return ["status": .string("unbacked"), "reason": .string("没有自带谱" + detail)]
-        }
-        var chartNotes = picked.notes
-        let name = fields["song_file_name"]!, key = String(name.lowercased().trimmingPrefix("rom/"))
-        var official: String?
-        if let audio = files.files[key] {
-            do {
-                _ = try audioDuration(Data(contentsOf: audio.url, options: .alwaysMapped))
-            } catch let error as ModKitError {
-                try AndroidWork.propagate(error)
-                throw ModKitError("主音轨损坏，\(name)")
-            }
-        } else if let path = files.official[key], path.lowercased().hasSuffix(".ogg") {
-            official = "rom/" + path
-            chartNotes.append("使用原版主音轨")
-        } else {
-            throw ModKitError("没有找到主音轨 \(name)")
-        }
+        let unbacked = picked.records.isEmpty
+        let detail = !unbacked || picked.notes.isEmpty ? "" : "，" + songNotes(picked.notes).joined(separator: "；")
+        if unbacked && picked.supplied { throw ModKitError("没有可用谱面" + detail) }
         let needs = try costumeBindings(fields.sorted { $0.key < $1.key }, source: item.pid) { role, cos, _ in
             ["character": .string(role), "source": .int(cos)]
         }
@@ -129,15 +114,22 @@ struct AndroidInput {
                 if !notes.contains(message) { notes.append(message) }
             }
         }
-        var pv: JSON = ["base": .string(movie ? "movie" : "cover"),
-                        "charts": .strings(songNotes(chartNotes)), "movie": .strings(notes)]
-        if chartNotes.count > songNoteLimit {
-            pv = try pv.merging(["chartNoteCount": .int(chartNotes.count)])
+        let pv: JSON = ["base": .string(movie ? "movie" : "cover"), "movie": .strings(notes)]
+        // 登记有效后再认领音轨。被拒歌曲的文件仍可作为独立音轨供其他包使用。
+        let voice = try AudioLibrary.declaration(item.song, files: files, notes: picked.notes)
+        var row: JSON = ["voice": voice, "pv": pv]
+        if unbacked {
+            row = try row.merging(["status": .string("unbacked"), "reason": .string("没有自带谱" + detail)])
+        } else {
+            row = try row.merging(["charts": charts])
         }
-        var row: JSON = try ["status": .string("ok"), "charts": charts, "pv": pv,
-                             "revision": .string(SongIdentity.revision(of: charts))]
-        if let official { row = try row.merging(["officialAudio": .string(official)]) }
         if needs.truth { row = try row.merging(["needs": needs]) }
-        return row
+        return try AudioLibrary().resolve(row, owner: files.id)
     }
+}
+
+func songRegistration(_ rows: [JSON]) throws -> Int {
+    if let index = try rows.firstIndex(where: { try $0["status"].text == "ok" }) { return index }
+    let covers = try rows.indices.filter { try rows[$0]["status"].text == "unbacked" }
+    return covers.first(where: { rows[$0].get("audio") != nil }) ?? covers.first ?? 0
 }

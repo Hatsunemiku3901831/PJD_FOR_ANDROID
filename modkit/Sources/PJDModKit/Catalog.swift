@@ -110,13 +110,20 @@ private func pvRecord(_ row: Data, line: Int, location: String, only: Int?, impo
     guard let equal = field.firstIndex(of: 61), equal > field.startIndex,
           field[..<equal].allSatisfy({ (65...90).contains($0) || (97...122).contains($0)
               || (48...57).contains($0) || $0 == 46 || $0 == 95 }),
-          !field.contains(0), !field.contains(13) else { throw malformed }
+          !field.contains(13) else { throw malformed }
     let pv = try pvName(number)
     guard importing || row[..<dot].elementsEqual(pv.utf8) else {
         throw ModKitError("\(location): noncanonical PV id \(number)")
     }
     let key = String(decoding: field[..<equal], as: UTF8.self)
-    guard let value = String(data: field[(equal+1)...], encoding: .utf8) else {
+    let raw = field[(equal+1)...]
+    let value: String
+    if !raw.contains(0), let text = String(data: raw, encoding: .utf8) {
+        value = text
+    } else if importing && key.wholeMatch(of: #/lyric(?:_en|_cn|_ro)?\.[0-9]+/#) != nil {
+        // L02。坏值与空串、缺键分开。保留占位，让 S02 的重复键仍按末行判定。
+        value = "\0"
+    } else {
         throw ModKitError("\(location): invalid UTF-8")
     }
     return PVRow(number: number, key: key, value: value, eol: row[stop...], line: line)
@@ -199,7 +206,7 @@ package func alternateFiles(_ song: SongFields) throws -> [String] {
 }
 
 package func extractSong(_ data: Data, _ original: Int, _ runtime: Int, source: String = "<pv_db>",
-                         bindings: [String: Int] = [:]) throws -> (Data, [String: String]) {
+                         bindings: [String: Int] = [:], official: [String: String] = [:]) throws -> (Data, [String: String]) {
     let old = try pvName(original), new = try pvName(runtime)
     let parsed = try parsePV(data, source, only: original)
     var song = parsed.songs[original]!, result = Data(), refs = [String: String]()
@@ -210,8 +217,12 @@ package func extractSong(_ data: Data, _ original: Int, _ runtime: Int, source: 
             song[row.key] = value
         }
         if let dest = try resource(row.key, value, old, new, "\(source):\(row.line) \(old).\(row.key)") {
-            if !disabledScript(song, row.key) { refs[value] = dest }
-            value = dest
+            if let supplied = official[value] {
+                value = supplied
+            } else {
+                if !disabledScript(song, row.key) { refs[value] = dest }
+                value = dest
+            }
         }
         result.append(contentsOf: "\(new).\(row.key)=\(value)".utf8)
         result.append(row.eol)

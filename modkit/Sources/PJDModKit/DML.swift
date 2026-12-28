@@ -123,7 +123,7 @@ package struct DMLSong {
     package let pid: String, pv: Int
     package let song: SongFields
     let config: JSON, roots: [URL], sourceHash: String, fragment: Data, keys: [String]
-    var audioSources: [String: URL] = [:]
+    var audio: SongAudio?
     var inspection: JSON?
     var indexed: DevicePackFiles?
 }
@@ -161,7 +161,8 @@ package func discoverSongs(_ folder: URL, metadata: (JSON,String)? = nil, device
 
 // R06。先按根序收齐同号登记。仅有冲突时才需在列歌阶段读谱，普通文件沿用 R05 的整包索引。
 func songRegistrations(_ config: JSON, prefix: String, included: [URL],
-                       index: @autoclosure () throws -> DevicePackFiles, report: @escaping (String) -> Void = { _ in },
+                       index: @autoclosure () throws -> DevicePackFiles, selected: [Int: Int] = [:],
+                       report: @escaping (String) -> Void = { _ in },
                        invalidID: ((String) -> Void)?) throws -> [DMLSong] {
     let lookup = try index()
     let roots = try lookup.originals == nil ? AndroidRoots.content(included).map { $0.deletingLastPathComponent() } : []
@@ -190,6 +191,10 @@ func songRegistrations(_ config: JSON, prefix: String, included: [URL],
     }
     return try order.map { pv in
         let candidates = groups[pv]!
+        if let registration = selected[pv] {
+            try require(candidates.indices.contains(registration), "原号 \(pv) 的歌表登记已经变化")
+            return candidates[registration]
+        }
         guard candidates.count > 1 else { return candidates[0] }
         return try AndroidInput.firstValid(candidates, files: lookup, report: report)
     }

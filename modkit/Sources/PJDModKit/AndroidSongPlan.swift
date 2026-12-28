@@ -21,8 +21,12 @@ struct AndroidSongPlan {
     let numbers: AndroidNumberResult
     let packs: [JSON]
 
-    init(base: DeviceBase, previous: AndroidLedger, packs: [JSON], recycle: Bool = true) throws {
+    init(library: DeviceLibrary, previous: AndroidLedger, packs: [JSON], storage: AndroidStorage,
+         recycle: Bool = true) throws {
+        let base = library.base
         var ledger = previous
+        let occupied = Set(try base.doc["occupied"].items.map { try $0.integer })
+        let packs = try voiceSelection(packs.map(library.withSongMedia), occupied: occupied, storage: storage)
         var candidates = [AndroidNumber](), installed = Set<String>()
         // S06、S08。按原号选完整的一首，再给入选者发号。不同的包可能有同一个 Eden 歌曲身份。
         var winners = [Int: (pack: String, title: String)]()
@@ -37,7 +41,6 @@ struct AndroidSongPlan {
                 candidates.append(try AndroidNumber(id: row["id"].text, pack: owner, original: pv))
             }
         }
-        let occupied = Set(try base.doc["occupied"].items.map { try $0.integer })
         let result = try ledger.numberSongs(candidates, installed: installed, occupied: occupied,
                                             artSpace: base.doc["artSpace"].integer, recycle: recycle)
         self.ledger = ledger

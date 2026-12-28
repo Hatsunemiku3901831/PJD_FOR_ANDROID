@@ -10,7 +10,18 @@ package struct SongConversion {
     package let end: Int
 
     package var cover: URL { files["cover"]! }
-    package var audio: URL { files[song["song_file_name"]!]! }
+    package var audio: URL {
+        get throws {
+            guard let file = files[song["song_file_name"]!] else { throw ModKitError("官方主音轨不生成副本") }
+            return file
+        }
+    }
+
+    func audioReport() throws -> JSON {
+        if let path = item.audio?.official[song["song_file_name"]!] { return ["officialAudio": .string(path)] }
+        let duration = try audioDuration(Data(contentsOf: audio, options: .alwaysMapped))
+        return ["ogg_duration": .string(duration.description)]
+    }
 
     package init(_ item: DMLSong, slot: JSON, root: URL, bindings: [String:Int],
                  relaxed: [String: String]? = nil, originals: URL? = nil) throws {
@@ -30,7 +41,7 @@ package struct SongConversion {
         let folder = root.appendingPathComponent("converted/\(item.pid)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         revisions = try reviseCharts(&files, folder: folder)
-        if item.sourceHash == doatz { files["cover"] = try doatzRectangles(files["cover"]!, folder) }
+        if item.audio == nil && item.sourceHash == doatz { files["cover"] = try doatzRectangles(files["cover"]!, folder) }
         self.files = files
         wide = needsLongLyrics(song)
         let analysed = try analyzeCharts(entries, files: files, name: item.pid, longLyrics: wide,
@@ -43,7 +54,7 @@ package struct SongConversion {
         } else {
             charts = analysed
         }
-        alternates = try audioInfo(song, files: files)
+        alternates = try audioInfo(song, files: files, official: item.audio?.official ?? [:])
         end = try chartEnd(charts)
     }
 
@@ -59,11 +70,13 @@ package struct SongConversion {
         let audioName = song["song_file_name"]!
         let charts = still?.charts ?? self.charts, files = still?.files ?? self.files, part = still?.part ?? self.part
         var resources = [("db","database/song.txt"), ("cover","art/cover.farc"), ("thumbs","art/thumbs.farc"),
-                         (movieName,still == nil ? "movie/cover.mp4" : "art/background.farc"), (audioName,"audio/song.ogg")]
+                         (movieName,still == nil ? "movie/cover.mp4" : "art/background.farc")]
+        let official = item.audio?.official ?? [:]
+        if official[audioName] == nil { resources.append((audioName, "audio/song.ogg")) }
         for (i, chart) in try charts.pairs.enumerated() {
             resources.append((chart.0, "charts/chart_\(i+1).dsc"))
         }
-        for (i, alt) in try alternates.pairs.enumerated() {
+        for (i, alt) in try alternates.pairs.enumerated() where official[alt.0] == nil {
             resources.append((alt.0, "audio/alternate_\(i+1).ogg"))
         }
         var required = capabilities
@@ -85,6 +98,7 @@ package struct SongConversion {
             ("resources",.object(resources.map { ($0.0,.string($0.1)) })),
         ]
         if alternates.truth { row.append(("alternates",alternates)) }
+        if !official.isEmpty { row.append(("official", .fields(official))) }
         var declarations = [(String,JSON)]()
         for (key, relative) in resources {
             let role = try safeFile(.string(relative))
@@ -93,7 +107,9 @@ package struct SongConversion {
             var fields: [(String, JSON)] = [("role", .string(role))]
             if let originals, role == "audio" || role == "movie" {
                 file = key == movieName ? media : files[key]!
-                let prefix = originals.path + "/"
+                let provider = item.audio?.providers[file]
+                let prefix = (provider?.root ?? originals).path + "/"
+                if let provider { fields.append(("provider", .string(provider.id))) }
                 try require(file.path.utf8.starts(with: prefix.utf8), "\(item.pid) 的媒体不在包内，\(relative)")
                 fields.append(("origin", .string(String(file.path.dropFirst(prefix.count)))))
             } else {
