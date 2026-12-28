@@ -23,7 +23,7 @@ python -B tools/gate.py check index delta diff py doctor
 | 门 | 查什么 |
 | --- | --- |
 | `index` | 文档链接、篇幅、计划和任务卡对得上 |
-| `delta` | 从上游来的文件，改动登记了没有、超没超限 |
+| `delta` | 上游改动登记和限额 |
 | `diff` | 多余的空白改动。要先有一次提交 |
 | `py` | Python 用例 |
 | `doctor` | 本机设置、工具和 Python 依赖版本，见[安装说明](docs/SETUP.md) |
@@ -43,6 +43,7 @@ python -B tools/gate.py check index delta diff py doctor
 | `costumes`、`resources` | 核对[衣装和资源](docs/formats/costumes.md) |
 | `scenes` | 从[自制包](tests/SceneCases.tsv)和本机六包核对场景选择、引用实物、限额和峰值。单跑用 `python -B -m pjd.scenes fixtures`、`x` 或 `other` |
 | `art` | 核对封面、补图、方向和补字，见[贴图格式](docs/formats/texture.md) |
+| `core` | [素材库](docs/cards/media.md)、官方另唱和十轮开关 |
 | `movies` | 核对[影片规则](tests/MovieCases.tsv)、120 部影片的 K1 摘要和逐帧时间、载荷。单片用 `python -B -m pjd.movies --shard 1/6`，首次录基准见[影片卡](docs/cards/media.md) |
 | `eden` | 逐项比对本机 14 个 Eden 曲包的身份与号，独立复算 Doatz 七首歌的整曲修订 |
 | `kit` | 编译两端内核动态库，核对[三个导出函数](docs/formats/kernel.md)，用独立 C 程序对照命令行应答 |
@@ -54,7 +55,7 @@ python -B tools/gate.py check index delta diff py doctor
 
 ## 去哪里看
 
-先看[规格](docs/SPEC.md)：做成什么样、怎么分层、哪些不能变。再按任务看一两张入口卡，不用全读。
+先看[规格](docs/SPEC.md)，再按任务选入口卡。
 
 | 任务涉及 | 看哪里 |
 | --- | --- |

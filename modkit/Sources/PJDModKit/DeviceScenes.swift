@@ -16,6 +16,12 @@ func assignedFiles(_ input: AndroidInput, songs: [JSON], facts: @autoclosure () 
             paths.insert("rob/mothead_\(stem).bin")
         }
     }
+    if input.core != nil {
+        paths.formUnion(["mod_pv_db.txt", "mod_pv_field.txt", "pv_field.txt", "fontmap.farc"])
+        paths.formUnion(pack.keys.filter {
+            $0.hasPrefix("script/") || $0.hasPrefix("sound/song/") || $0.hasPrefix("lang2/") || $0.hasPrefix("2d/spr_fnt_")
+        })
+    }
     if !input.tracks.isEmpty { paths.insert("mod_pv_db.txt") }
     let rows = try Dictionary(songs.compactMap { row -> (String, JSON)? in
         guard row.get("charts") != nil else { return nil }

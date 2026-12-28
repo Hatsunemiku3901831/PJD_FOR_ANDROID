@@ -50,7 +50,11 @@ struct AndroidSceneSamplesTests {
         let facts = try SceneFacts(base.files, DeviceFacts(base.files))
         var materials = SampleSceneFiles(out: out)
         for row in selected { try materials.include(pack, row) }
-        try materials.write(pack, facts: facts, songs: selected)
+        let core = try request.get("core").map { try inspectedPack(URL(fileURLWithPath: $0.text)) }
+        if let core {
+            try #require(core.core != nil && core.tracks.isEmpty && core.sceneFields.isEmpty)
+        }
+        try materials.write(pack, facts: facts, songs: selected, core: core)
     }
 }
 
@@ -98,17 +102,25 @@ private struct SampleSceneFiles {
                                 lyricEdits: picked.lyricEdits, hasScene: picked.hasScene))
     }
 
-    mutating func write(_ input: AndroidInput, facts: SceneFacts, songs: [JSON]) throws {
+    mutating func write(_ input: AndroidInput, facts: SceneFacts, songs: [JSON], core: AndroidInput?) throws {
         let database = out.appendingPathComponent(databasePath)
         try propertyData(fields).writeFile(database)
         files[databasePath] = databasePath
         let ready = out.appendingPathComponent("ready")
-        let dir = ready.appendingPathComponent("scenes/" + input.id)
-        let view = try previewScenes(input.files, songs: scenes, facts: facts, taken: [])
-        let preview = try scenePlan([(input.id, input.files.title, view)])
-        let result = try convertScenes(input.files, songs: scenes, facts: facts, taken: [], out: dir,
-                                      step: { _, _, _, _ in })
-        let plan = try scenePlan([(input.id, input.files.title, result.part)])
+        let packs = [input] + (core.map { [$0] } ?? [])
+        func project(_ writing: Bool) throws -> SceneLayerPlan {
+            let requests = packs.map { pack in
+                let dir = ready.appendingPathComponent("scenes/" + pack.id)
+                return SceneRequest(pack.files, songs: pack.id == input.id ? scenes : [], out: writing ? dir : nil)
+            }
+            let result = try convertScenes(requests, facts: facts, step: { _, _, _, _ in })
+            return try scenePlan(packs.map { ($0.id, $0.files.title, result[$0.id]!.part) })
+        }
+        let preview = try project(false)
+        let plan = try project(true)
+        if let core {
+            try JSON.string(core.id).save(out.appendingPathComponent("provider.json").path)
+        }
         let layer = out.appendingPathComponent("layer")
         if !plan.songs.isEmpty {
             var references = SongFields()

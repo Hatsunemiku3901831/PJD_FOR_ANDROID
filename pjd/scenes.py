@@ -27,9 +27,10 @@ def wsl_path(cfg, path):
                                    timeout=10, encoding="utf-8").strip()
 
 
-def invoke(cfg, runner, folder, request=None):
+def invoke(cfg, runner, folder, request=None, *, cases=None):
     relative = folder.relative_to(cfg.root).as_posix()
-    cases = SAMPLE if request else modkit.SCENE_CASES
+    if cases is None:
+        cases = SAMPLE if request else modkit.SCENE_CASES
     query = r"^PJDModKitTests\.(?:" + "|".join(map(re.escape, sorted(cases))) + r")\("
     folder.mkdir(parents=True, exist_ok=True)
     if request:
@@ -67,6 +68,12 @@ def fingerprint(cfg, source, base):
     tests = cfg.root / "modkit/Tests/PJDModKitTests"
     for name in ("AndroidSceneTests.swift", "AndroidSceneSamplesTests.swift", "AndroidSongSamplesTests.swift"):
         digest.update((tests / name).read_bytes())
+    return source_fingerprint(source, digest)
+
+
+def source_fingerprint(source, digest=None):
+    if digest is None:
+        digest = hashlib.sha256()
     for file in sorted(source.rglob("*")):
         if file.is_file():
             digest.update(file.relative_to(source).as_posix().encode() + b"\0")
@@ -74,7 +81,7 @@ def fingerprint(cfg, source, base):
     return digest.hexdigest()
 
 
-def convert(cfg, runner, folder, source, target, base, wanted):
+def convert(cfg, runner, folder, source, target, base, wanted, *, provider=None):
     # 大量归档在同一内核进程中先写后读。先放 WSL 构建目录，完毕后整份移回本轮私有目录复核。
     root = runner.rsplit("/", 1)[0]
     tmp = subprocess.check_output(wsl_command(cfg.tools, "mktemp", "-d", root + "/scene.XXXXXXXXXX"),
@@ -83,8 +90,9 @@ def convert(cfg, runner, folder, source, target, base, wanted):
     target.resolve().relative_to((cfg.build / "scenes/samples").resolve())
     target.parent.mkdir(parents=True, exist_ok=True)
     relative = target.relative_to(cfg.root).as_posix()
-    request = dict(target=tmp, source=wsl_path(cfg, source), base=base.relative_to(cfg.root).as_posix(),
-                   numbers=sorted(wanted))
+    request = dict(target=tmp, source=source, base=base.relative_to(cfg.root).as_posix(), numbers=sorted(wanted))
+    if provider is not None:
+        request["core"] = provider
     try:
         stats = invoke(cfg, runner, folder, request)
     finally:
@@ -116,7 +124,7 @@ def sample(cfg, runner, logs, base, facts, title, expected, single=None):
         target = store / stats["folder"]
     else:
         target = store / str(time.time_ns())
-        stats = convert(cfg, runner, folder, source, target, base, wanted)
+        stats = convert(cfg, runner, folder, wsl_path(cfg, source), target, base, wanted)
     model.check(stats["rss"] <= 512 * 1024, f"{title} 内核峰值 {stats['rss']} KiB，超过 512 MiB")
     report, _, _ = scene_verify.declarations(target, facts, wanted)
     [part] = (target / "ready/scenes").glob("*/part.json")

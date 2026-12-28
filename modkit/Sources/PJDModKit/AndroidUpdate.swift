@@ -63,7 +63,8 @@ struct AndroidUpdate {
         }
         var roots = try AndroidRoots(folder, config: config, directories: directories)
         let ordered = files.values.sorted { $0.path.utf8.lexicographicallyPrecedes($1.path.utf8) }
-        let selected = AndroidRoots.selected(roots.includes) { root, name -> [(String, File)] in
+        let core = AndroidCore.matches(config)
+        let selected = AndroidRoots.selected(roots.includes, chinese: !core) { root, name -> [(String, File)] in
             let rel = root.path == folder.path ? "" : String(root.path.dropFirst(folder.path.count + 1)).lowercased() + "/"
             let dir = rel + name
             guard directories.contains(dir) else { return [] }
@@ -75,7 +76,8 @@ struct AndroidUpdate {
         }
         roots.notes += selected.notes
         self.roots = roots
-        active = selected.items.map { Hit(name: $0, file: $1) } + inherited
+        let hits = selected.items.map { Hit(name: $0, file: $1) } + inherited
+        active = core ? hits.filter { !$0.key.hasPrefix("lang2/") } : hits
     }
 
     var index: JSON {

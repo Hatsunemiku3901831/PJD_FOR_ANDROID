@@ -15,10 +15,11 @@ struct DeviceCatalog {
     let facts: () throws -> DeviceFacts
     let font: ChineseFont
     let sprites: SharedSprites
+    let coreVoices: [JSON]
 }
 
 extension DeviceCatalog {
-    init(_ base: DeviceBase, font: ChineseFont? = nil, sprites: SharedSprites = .jp) throws {
+    init(_ base: DeviceBase, font: ChineseFont? = nil, sprites: SharedSprites = .jp, coreVoices: [JSON]? = nil) throws {
         let inputs = base.inputs
         self.inputs = inputs
         manifest = try sha256(base.doc.stored)
@@ -34,6 +35,7 @@ extension DeviceCatalog {
         }
         self.font = try font ?? inputs.chineseFont()
         self.sprites = sprites
+        self.coreVoices = try coreVoices ?? voiceFiles(true)
     }
 
     func compose(_ root: URL, out: URL, choices: [JSON], bindings: JSON, labels: [String:String],

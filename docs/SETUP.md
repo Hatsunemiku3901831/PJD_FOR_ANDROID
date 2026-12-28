@@ -109,7 +109,7 @@ python -B tools/gate.py check modkit
 
 ### 电脑端的场景、衣装和资源检查
 
-【静】`scenes`、`costumes` 和 `resources` 共用 [scenes.py](../pjd/scenes.py) 中的 `BUILD_TESTS`，给 Swift 编译器传 `-Xswiftc -O`，给 C 编译器传 `-Xcc -O2`。用 `-v` 查看 `sha256.c` 的实际命令。若参数另放在 `@…resp`，按出现次序展开，最后一个优化选项应为 `-O2`。这些选项只用于电脑上的验收程序。
+【静】`scenes`、`core`、`costumes` 和 `resources` 共用 [scenes.py](../pjd/scenes.py) 中的 `BUILD_TESTS`，给 Swift 编译器传 `-Xswiftc -O`，给 C 编译器传 `-Xcc -O2`。用 `-v` 查看 `sha256.c` 的实际命令。若参数另放在 `@…resp`，按出现次序展开，最后一个优化选项应为 `-O2`。这些选项只用于电脑上的验收程序。
 
 【实，仅电脑】在同一份 1 GiB 自制文件上，三次 `pjdmod digest` 结果一致。本机调试版 45.9 MB/s，只优化 Swift 60.3 MB/s，两项都开 258.2 MB/s。实际时限包含合表、收包和文件读写，不能从摘要速度推算是否通过。
 
@@ -121,6 +121,8 @@ python -B tools/gate.py check costumes resources
 ```
 
 【静】上面的两门并行核对[衣装与资源](formats/costumes.md)。编译单独记时。每门从编译结束到独立核对完毕共 60 秒，包含造底、传入、收包、预览、应用、停用、读回和自制用例。每个真实样本库在本副本专属的 WSL 编译目录内临时新建。Windows 只读枚举完整样本目录，按原名通过未压缩的 tar 管道传入 WSL，不先筛歌或另存归档，传入耗时计在门内。Windows 上的 Python 通过 `\\wsl.localhost\` 读回清单、表和衣装件，逐行检查挂载路径与实物长度，不复制整库。每轮的 `request.json` 记下临时位置，`phases.json` 记录各段用时，只留本机。完整 X 的 846 件按 R08 排除忽略项后，应和库内清单的 810 件逐名、逐长度、逐摘要相符。换过封装的影片比较原件字段。另测的 Miku 衣装仅是该包的一个子集。
+
+【静】[Core 检查](../pjd/core.py)从空库开始。除了[自制用例](../tests/CoreCases.tsv)，还由独立 Python 直接读包核对[两个 Edit 包](../tests/CoreSamples.tsv)、官方另唱和加密归档分布。WSL 传入整包，源目录所有文件名和内容的摘要相同可复用输入，仍须实际收包和应用。四片分别用 `python -B -m pjd.core fixtures`、`edit`、`masochist`、`official`，末片还会在同一库启用两包，连续开关 Core 十轮。`core` 和 `scenes` 共用编译目录、底和无 Core 的场景缓存。同时点名时，门会自动等其他检查跑完再执行 `core`，其四片仍并行。
 
 ### 编译内核接口
 

@@ -5,6 +5,7 @@ struct AndroidInput {
     let folder: URL
     let config: JSON, id: String, roots: AndroidRoots, files: DevicePackFiles
     let tracks: [DMLSong]
+    let core: AndroidCore?
     let unnamed: Bool
     let invalid: [JSON]
     let sceneFields: [Int: SongFields]
@@ -23,6 +24,15 @@ struct AndroidInput {
         index.movieRecords = view.movieFiles.mapValues(\.row)
         files = index
         var bad = [JSON](), messages = [String]()
+        if AndroidCore.matches(view.config) {
+            core = try AndroidCore(index, notes: &messages)
+            tracks = []
+            invalid = []
+            sceneFields = [:]
+            notes = messages
+            return
+        }
+        core = nil
         var scenes = [Int: SongFields]()
         for file in index.registrations["mod_pv_field.txt"] ?? [] {
             let parsed = try parsePV(Data(contentsOf: file), file.lastPathComponent, report: { messages.append($0) })
@@ -44,7 +54,7 @@ struct AndroidInput {
             tracks = []
         }
         // P13。只取本包确有有效谱的行，mod_ 的所有根已先合完。
-        if config.get("name")?.pythonString != "Eden Project - Core", let tables = index.registrations["pv_field.txt"] {
+        if let tables = index.registrations["pv_field.txt"] {
             let own = Set(tracks.filter { track in
                 track.song.contains { key, path in
                     key.hasSuffix(".script_file_name") && index.files[MediaSource.key(path)] != nil
@@ -88,7 +98,7 @@ struct AndroidInput {
         return song
     }
 
-    private static func songRow(_ song: DMLSong, files: DevicePackFiles) throws -> JSON {
+    static func songRow(_ song: DMLSong, files: DevicePackFiles) throws -> JSON {
         let row: JSON = ["id": .string(song.pid), "original": .int(song.pv),
                          "title": .string(song.song["song_name"] ?? "")]
         do {

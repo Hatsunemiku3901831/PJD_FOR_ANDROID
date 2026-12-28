@@ -26,7 +26,15 @@ struct AndroidSongSamplesTests {
             let output = out.appendingPathComponent(name + ".json")
             do {
                 let pack = try inspectedPack(source)
-                let rows = try pack.songRows { _ in }
+                let rows: [JSON]
+                if pack.core != nil {
+                    // K6 仍逐号核实原始登记。K15 的入库断言另外要求零歌。
+                    let tracks = try songRegistrations(pack.config, prefix: pack.id, included: pack.roots.includes,
+                                                       index: pack.files, invalidID: nil)
+                    rows = try tracks.map { try AndroidInput.songRow($0, files: pack.files) }
+                } else {
+                    rows = try pack.songRows { _ in }
+                }
                 try JSON.array(rows).save(output.path)
             } catch {
                 try JSON.object([("error", .string(importReason(error)))]).save(output.path)

@@ -163,6 +163,7 @@ MOVIES = {
     )
 }
 EXTRA = {
+    *{"AndroidCoreTests/" + case for case in ("mini", "similar", "badPins", "toggle", "remove", "official")},
     *ART, *FONTS, "AndroidArtSamplesTests/covers",
     *MOVIES,
     *{"AndroidSceneCacheTests/" + case for case in ("catalog", "handItemNames", "shiftedNumbers", "privateOrigin",

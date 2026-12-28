@@ -62,6 +62,7 @@ extension DeviceLibrary {
         let audio = try files.audio.other(files)
         if audio.truth { doc = try doc.merging(["audio": audio]) }
         if !files.movieRecords.isEmpty { doc = try doc.merging(["movies": .bool(true)]) }
+        if input.core != nil { return try doc.merging(["kind": .string("素材库")]) }
         if !hasParts && !viable && !assigned.scene {
             let why = !songs.isEmpty ? "没有合格的歌曲" : files.costumes ? "没有合格的衣装" : "没有可以使用的文件"
             doc = try doc.merging(["reason": .string(why)])

@@ -38,6 +38,7 @@ GATES = {
     "voices": [*PYTHON, "-m", "pjd.voices"],
     "art": [*PYTHON, "-m", "pjd.art"],
     "scenes": [*PYTHON, "-m", "pjd.scenes"],
+    "core": [*PYTHON, "-m", "pjd.core"],
     "costumes": [*PYTHON, "-m", "pjd.modules", "costumes"],
     "resources": [*PYTHON, "-m", "pjd.modules", "resources"],
     "movies": [*PYTHON, "-m", "pjd.movies"],
@@ -45,7 +46,8 @@ GATES = {
     "work": [*PYTHON, "-m", "pjd.work"],
     "android": [*PYTHON, "tools/build.py", "apk"],
 }
-ALONE = {"native", "modkit-phone", "work"}
+# core 和 scenes 的首次运行会向同一个底和场景缓存目录发布。
+ALONE = {"native", "modkit-phone", "work", "core"}
 
 
 def main():
@@ -78,7 +80,7 @@ def passes(name, logs):
         limit = {"modkit": 300, "modkit-phone": 300, "generated": 120, "android": 180,
                  "base": 240, "kit": 300, "work": 720, "ids": 60, "eden": 60, "library": 180,
                  "update": 180, "cuts": 300, "songs": 180, "voices": 180, "art": 180,
-                 "scenes": 420, "movies": 180, "costumes": 180, "resources": 180}.get(name)
+                 "scenes": 420, "core": 420, "movies": 180, "costumes": 180, "resources": 180}.get(name)
         try:
             code = subprocess.run(GATES[name], cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, timeout=limit).returncode
         except subprocess.TimeoutExpired:

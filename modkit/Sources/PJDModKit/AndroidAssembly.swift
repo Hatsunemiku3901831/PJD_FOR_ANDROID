@@ -32,7 +32,10 @@ extension DeviceLibrary {
                 let id = try packs[i]["id"].text
                 notes[id, default: []].append("还有 \(composed.missing.count) 个字只能显示为方框：\(chars)")
             }
-            try result.generated(music, owner: owner)
+        }
+        try applyCore(sources, preview: preview, scenes: scenes, music: music, result: &result, notes: &notes)
+        if exists(music) {
+            try result.generated(music, owner: owners.isEmpty ? "素材库" : owners.joined(separator: "、"))
         }
         try AndroidWork.step("应用", 1, 4, 0)
         if !scenes.songs.isEmpty {

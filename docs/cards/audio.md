@@ -12,7 +12,8 @@
 - 【实，仅电脑】主音轨坏了或找不到，只拒这一首。X Song Pack 807 和 817 的文件末段全零，逐页校验未通过，其余 30 首收下。
 - 另唱：0 号是原唱，后面按次序加。缺一条只去掉那一条。【实】最多的一首有 7 条另唱（Eden 1138）。
 - 【静】游戏按文件头的采样率和两个输出声道播放，44.1 kHz 双声道不用改。（`IOS/docs/cards/audio.md`）
-- **给官方歌加另唱**，只收 `core-voices.tsv` 里核过摘要的 10 条，一共加给 7 首官方歌（K15）。加的时候不改原来的字段、谱面和成绩，别的改写不生效。
+- 【静】[Core 另唱](../../modkit/Sources/PJDModKit/AndroidCore.swift)在应用时取当前方案里启用的素材库，按[固定表](../../profiles/0100F3100DA46000/core-voices.tsv)逐项核原号、登记次序、文件名与 SHA-256。音频直接映射到库内原件。无效条目写明原因，其余按表序接在日版原有另唱后面。原唱保留 0 号。
+- 【实，仅电脑】本机 Core 为 65、219、221、265、268 各加一条另唱，257 加三条，724 加两条。日版歌表逐字节核对通过。自制包同时有三条错误登记和一条合格另唱时，原有另唱仍在，合格条目紧接在后。歌表只改受影响曲目的另唱和日期（加 1），保留原歌的谱、难度和成绩。停用或删除素材库再应用就恢复。
 - 【实，仅电脑】按歌表写的相对路径查找，先找声明所在包，再按总次序查其他启用包，最后查官方实装路径。不猜相似名。命中的主音轨损坏只拒本歌，另唱缺失或损坏只去掉该项。试听仍取主歌区间，`ex_song` 不并入手选列表。
 - 【实，仅电脑】不同曲号、大小写或多条共用一件都按原声明处理。包内音频直接引用实物，借用时复核供给包清单、大小和摘要。官方文件只写原路径。底改变时重查实装清单。
 - 【实，仅电脑】无自带谱的有效翻唱只作用于其下方的首个有效同号导入歌。名称、声音和画面声明取最上方有效翻唱。难度、版次、曲号、歌 id、成绩键、修订和场景所在包仍跟随原歌。原歌停用、删除或调序后重新判断，不动官方歌。
@@ -32,5 +33,5 @@
 
 | 类别 | 路径 |
 | --- | --- |
-| 内核 | `modkit/Sources/PJDModKit/` 的 `Audio.swift`、`CoreAudio.swift`、`VoiceRows.swift`、`AndroidMedia.swift`、`AndroidVoices.swift`、`AndroidAudioFields.swift` |
+| 内核 | `modkit/Sources/PJDModKit/` 的 `Audio.swift`、`CoreAudio.swift`、`VoiceRows.swift`、`AndroidCore.swift`、`AndroidMedia.swift`、`AndroidVoices.swift`、`AndroidAudioFields.swift` |
 | 规则表 | `profiles/0100F3100DA46000/core-voices.tsv` |
