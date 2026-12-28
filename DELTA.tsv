@@ -30,7 +30,7 @@ modkit/Vendor/CArchive/config.h	edit	S1	关闭非苹果平台的 bz2、iconv 和
 modkit/Vendor/CArchive/include/android_lf.h	new	S1	核对安卓 arm64 的文件偏移类型	是
 modkit/Vendor/CArchive/include/localcharset.h	new	S1	让 Linux 解包使用与 Bionic 相同的 UTF-8 文件名	是
 native/runtime/nxnative/dm/android/ext_menu.h	新增	B1、B6	声明游戏页可选的菜单标签和动作，接入行过滤	可
-native/runtime/nxnative/dm/android/front_android.c	插行	B1、B2、B5、B7	分派可选菜单动作，采用应用指定的模块目录，正式版不读外部环境文件，接入触控布局、键盘和输入释放	可
+native/runtime/nxnative/dm/android/front_android.c	插行	B1、B2、B5、B7、B10	分派可选菜单动作，采用应用指定的模块目录，正式版不读外部环境文件，有扩展布局表时接入触控布局、键盘和输入释放	可
 native/runtime/nxnative/dm/android/build.py	插行	B2	宿主和附带库都按 16 KiB 公共页对齐	可
 native/runtime/nxnative/dm/android/ext_launch.h	新增	B2、B7	使用应用指定的模块目录，独占环境的测试会话跳过外部环境文件	可
 native/runtime/nxnative/dm/android/gfx_vk_core.c	插行	B4	读入描述符池容量，建池和余量判断共用，记录开池数	可
@@ -43,7 +43,7 @@ native/runtime/nxnative/dm/host/ext_unity.c	新增	B1	有扩展源码清单时�
 native/runtime/nxnative/dm/host/hle.c	插行	B1	识别和分派可写观察门	可
 native/runtime/nxnative/dm/host/main.c	插行	B1	模块装好后调用可选的会话入口	可
 native/runtime/nxnative/dm/tools/ext_hooks.py	新增	B1	核对外部观察点并生成独立门记录	可
-native/runtime/nxnative/dm/tools/patch_nso.py	插行	B1、S3	挂入外部观察点，在生成位置记录原指令来源	可
+native/runtime/nxnative/dm/tools/patch_nso.py	插行	B1、S3、B10	挂入外部观察点，按需记录原指令来源，允许上游独立调用编码函数	可
 native/runtime/nxnative/dm/tools/ext_recipe.py	新增	S3	记录原位写入和搬移的来源，检查外部改写登记	可
 profiles/v589824/0100F3100DA46000/game.tsv	修改	B2	日版 1.0.9 安卓名称、语言与着色器版本	否
 profiles/v589824/0100F3100DA46000/display.tsv	新增	B2	原生 720p 显示档	否
@@ -108,7 +108,7 @@ native/runtime/nxnative/dm/host/ext_aoc.h	新增	B3	目录和镜像共用追加�
 native/runtime/nxnative/dm/host/ext_overlay.h	新增	B3	接入按路径表和目录优先级查找文件的扩展	可
 native/runtime/nxnative/dm/host/ext_romdir.h	新增	B3	接入扩展目录快照和关闭操作	可
 native/runtime/nxnative/dm/host/ext_romfs.h	新增	B3	接入只读镜像索引和分段读取	可
-native/runtime/nxnative/dm/host/hle_fs.c	插行	B3	在只读挂载、查找、读文件和枚举目录时调用通用扩展	可
+native/runtime/nxnative/dm/host/hle_fs.c	插行	B3、B10	新挂载时初始化附表，在只读挂载、查找、读文件和枚举目录时调用通用扩展	可
 native/runtime/nxnative/dm/host/hle_misc.c	插行	B3	枚举同号追加内容时优先镜像，只计一次	可
 modkit/Sources/CKitSupport/include/CKitSupport.h	new	K2	声明回调类型和构建摘要入口	否
 modkit/Sources/CKitSupport/version.c	new	K2	由构建时的内核摘要返回版本字符串	否

@@ -12,6 +12,7 @@ it is an ancestor of HEAD, so a fresh clone can run every command without a side
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,36 @@ ROOT = Path(__file__).resolve().parents[1]
 COMMANDS = {"take": (3, 3), "check": (3, 3), "thin": (2, 2), "delta": (0, 0)}
 AUTHOR = {"GIT_AUTHOR_NAME": "upstream", "GIT_AUTHOR_EMAIL": "upstream@localhost",
           "GIT_COMMITTER_NAME": "upstream", "GIT_COMMITTER_EMAIL": "upstream@localhost"}
+
+# 只列应用和脚本据以判断的格式。时间、画面和影片的前缀由宏拼出，分开核对。
+DM = "native/runtime/nxnative/dm"
+RUNTIME_LOGS = {
+    "android/front_android.c": ('"%s/log.txt"',),
+    "host/dm.h": ('"[dm] %9.3fs "', 'LOG("FATAL "'),
+    "host/crash.c": ('LOG("[RED] watchdog:', 'fprintf(stderr, "[dm] CRASH sig=%d"'),
+    "android/gfx_vk.h": ('LOG("[vk] " __VA_ARGS__)',),
+    "android/gfx_vk_present.c": ('VKLOG("replay up to present %llu: ', 'presents shown %llu,'),
+    "android/ext_descriptor_pool.h": ('VKLOG("[memory] lazy=%s image_blocks=%s compact=%d sets=%u"',
+                                      'VKLOG("[memory] descriptor_pool total=%u slot=%d slot_pools=%d"'),
+    "host/hle_hid.c": ('LOG("DM_CTL: press ', 'LOG("DM_CTL: env %s=%s"'),
+    "host/hle_fs.c": ('LOG("fs mount %s: → %s%s%s"', 'LOG("save commit #%d:', '"swapped with three plain renames"'),
+    "host/hle_movie.c": ('LOG("[movie] " fmt,', 'MD_TRACE(d, 3, "Stop")'),
+    "android/movie_avc.c": ('LOG("[movie] AVC: output ',),
+    "host/hle_audio.c": ('LOG("audio %s"', '"suspended (background', '"resumed (foreground'),
+    "gfx/nvn/hle_nvn.c": ('LOG("[nvn] on-screen up to frame ', 'LOG("[nvn] graphics suspended',
+                         'LOG("[nvn] graphics resumed', 'LOG("[longframe] %s"', 'dm_longframe_note(b)',
+                         '"frame %llu (%.2f s) whole frame %.1f ms'),
+}
+PLAY_LOGS = {
+    "native/session/session.c": ('"[play] session autoplay=%s delay=%s test=%s isolated=%d pid=%d"',
+                                 '"[play] controls autoplay=%s delay=%s"'),
+    "features/play-events/native/events.c": (
+        '"[play] begin"', '"[play] return"', '"[play] order %s"',
+        '"[play] select pv=%d difficulty=%d edition=%d index=%d total=%d sort=%d"',
+        '"[play] result pv=%d difficulty=%d edition=%d grade=%d notes=%d cool=%d fine=%d safe=%d ',
+        'sad=%d worst=%d combo=%d score=%d achievement=%d kinds=%llx',
+    ),
+}
 
 
 def main():
@@ -58,10 +89,45 @@ def check(name, clone, revision):
         snapshot, commit, count = build(name, row, clone, revision, env)
         done = run("merge-tree", "--write-tree", "--name-only", "--messages", "--allow-unrelated-histories",
                    "HEAD", snapshot, env=env)
-    print(f"{name}: {count} files at {commit[:12]}")
-    if done.returncode:
-        raise SystemExit(done.stdout.decode().split("\n", 1)[1])
+        tree, _, conflicts = done.stdout.decode().partition("\n")
+        print(f"{name}: {count} files at {commit[:12]}")
+        errors = [conflicts or done.stderr.decode(errors="replace")] if done.returncode else []
+        if name == "nx2android" and tree:
+            def read(path):
+                return git("cat-file", "blob", f"{tree}:{path}", env=env)
+
+            errors.extend(runtime_issues(read))
+        if errors:
+            print("\n".join(errors), file=sys.stderr)
+            raise SystemExit(done.returncode or 2)
     print("PASS merges without conflicts")
+
+
+def runtime_issues(read):
+    """试合读临时树，合入后的用例读工作树。只认登记表首列，不算注释里提到的开关。"""
+    registered = {row.split("\t", 1)[0] for row in read(f"{DM}/settings.tsv").splitlines() if "\t" in row}
+    for path, names in runtime_settings():
+        for name in sorted(names - registered):
+            yield f"settings.tsv 缺少 {name}，来自 {path.relative_to(ROOT).as_posix()}"
+    logs = {f"{DM}/{path}": markers for path, markers in RUNTIME_LOGS.items()}
+    logs["native/ext/input_log.h"] = ('LOG("[input] sample ns=%llu buttons=0x%x ',)
+    if (ROOT / "pjd/play_device.py").is_file():
+        logs.update(PLAY_LOGS)
+    for path, messages in logs.items():
+        source = read(path)
+        for message in messages:
+            if message not in source:
+                yield f"{path} 缺少日志 {message}"
+
+
+def runtime_settings():
+    for variant in ("main", "debug", "release"):
+        for path in sorted((ROOT / "android/app/src" / variant).rglob("*")):
+            if path.suffix in (".kt", ".java", ".c", ".cpp"):
+                yield path, set(re.findall(r'"(DM_[A-Z0-9_]+)"', path.read_text("utf-8")))
+    for path in sorted((ROOT / "profiles").rglob("android.tsv")):
+        yield path, {item.split("=", 1)[0] for line in path.read_text("utf-8").splitlines()
+                     if line.startswith("env\t") for item in line.split()[1:] if item.startswith("DM_")}
 
 
 def thin(name, clone):
@@ -126,6 +192,8 @@ def over_limits(name, files, limits):
 
 def build(name, row, clone, revision, env=None):
     commit = git("rev-parse", revision + "^{commit}", cwd=clone).strip()
+    if "commit" in row:
+        require_descendant(clone, row["commit"], commit)
     placed = [entry for line in git("ls-tree", "-r", "-z", commit, cwd=clone).split("\0")[:-1]
               if (entry := place(line, row))]
     parent = row.get("snapshot")
@@ -143,6 +211,21 @@ def build(name, row, clone, revision, env=None):
             wanted = git("rev-list", "--objects", snapshot, *(["^" + parent] if parent else []), env=env)
             git("pack-objects", "-q", objects(ROOT) + "/pack/pack", feed=wanted, env=env)
     return snapshot, commit, len(placed)
+
+
+def require_descendant(clone, old, new):
+    """快照以上一次快照为父。候选若缺基线，Git 会把漏掉的上游改动当作回退。"""
+    result = run("merge-base", "--is-ancestor", old, new, cwd=clone)
+    if result.returncode == 0:
+        return
+    if result.returncode == 1:
+        left, right = git("rev-list", "--left-right", "--count", f"{old}...{new}", cwd=clone).split()
+        raise SystemExit(f"候选不含当前基线。基线 {old[:12]} 独有 {left} 个提交，候选 {new[:12]} 独有 {right} 个提交。"
+                         "请先在临时克隆里以 main 为第一父合入候选，再用合并后的提交号。")
+    error = result.stderr.decode(errors="replace").strip()
+    if run("cat-file", "-e", old + "^{commit}", cwd=clone).returncode:
+        raise SystemExit(f"上游副本缺少旧提交 {old}，请补全历史。\n{error}")
+    raise SystemExit(error)
 
 
 def place(line, row):

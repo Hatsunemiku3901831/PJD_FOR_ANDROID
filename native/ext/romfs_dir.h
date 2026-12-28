@@ -55,7 +55,7 @@ static int ext_by_name(const void *a, const void *b) {
 }
 
 static size_t ext_children(ext_names *names, const ext_mount *mount, const char *key) {
-    // 散目录保留原来的收集次序和上限。覆盖优先级仍由 ext_lookup 决定。
+    // 散目录保留原来的收集次序。覆盖优先级仍由 ext_lookup 决定。
     for (size_t i = mount->layers; i; i--) {
         const ext_root *root = &mount->roots[i - 1];
         if (root->map) ext_map_children(names, root->map, key);
@@ -78,13 +78,8 @@ static size_t ext_children(ext_names *names, const ext_mount *mount, const char 
         else names->items[n++] = item;
     }
     names->count = n;
-    if (!mount->image && !mount->has_map) {
+    if (!mount->image && !mount->has_map)
         qsort(names->items, n, sizeof *names->items, ext_by_order);
-        if (n > 2048) {
-            LOG("[RED] fs overlay: dropped %zu names in %s (2048 maximum)", n - 2048, key);
-            return 2048;
-        }
-    }
     return n;
 }
 

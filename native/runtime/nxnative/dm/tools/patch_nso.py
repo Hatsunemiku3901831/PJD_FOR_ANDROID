@@ -109,7 +109,7 @@ patch = bytearray(); fix = []; gates = []; stats = {}
 def stat(k): stats[k] = stats.get(k, 0) + 1
 def here(): return PATCH_OFF + len(patch)
 def emit(w, kind=None):
-    if trace: trace.emitted += 4
+    if trace := globals().get('trace'): trace.emitted += 4
     if kind: fix.append((len(patch), kind))
     patch.extend(struct.pack('<I', w & 0xFFFFFFFF))
 
@@ -416,7 +416,7 @@ def site_window(seg):
         else:
             assert m not in ('adr', 'adrp', 'b', 'bl', 'br', 'blr', 'ret') and not (m == 'ldr' and '[' not in x.op_str), hex(x.address)
         words.append(w)
-    if trace: trace.window(here(), seg)
+    if trace := globals().get('trace'): trace.window(here(), seg)
     for w in words: emit(w)
     for t in [hi] + ex_targets:   # fall-through first
         emit(STRX(S, T)); emit(LDP(S, T, 31, -16)); emit(B(here(), t)); emit(NOP)

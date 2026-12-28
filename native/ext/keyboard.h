@@ -21,7 +21,7 @@ static inline void ext_note_controller(int device) {
 #endif
 }
 
-static int ext_keyboard(AInputEvent *event, int source, int code, int down) {
+static inline int ext_keyboard(AInputEvent *event, int source, int code, int down) {
     if (!dm_session_key || (source & AINPUT_SOURCE_KEYBOARD) != AINPUT_SOURCE_KEYBOARD ||
         (source & AINPUT_SOURCE_GAMEPAD) == AINPUT_SOURCE_GAMEPAD || atomic_load(&g_menu)) return 0;
     pthread_mutex_lock(&g_slot_mu);

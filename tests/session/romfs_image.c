@@ -11,7 +11,7 @@ uint64_t now_ns(void) { return 0; }
 void dm_guest_write_prepare(void *addr, size_t len) { (void)addr; (void)len; }
 
 static const char *expected_error;
-static int root_warning, name_warning, missing_target;
+static int root_warning, missing_target;
 
 static void test_log(const char *fmt, ...) {
     char line[4096];
@@ -20,7 +20,6 @@ static void test_log(const char *fmt, ...) {
     va_end(args);
     fprintf(stderr, "%s\n", line);
     if (strstr(line, "DM_ROMFS_OVERLAY: dropped 1 roots")) root_warning++;
-    if (strstr(line, "fs overlay: dropped 3 names")) name_warning++;
     if (strstr(line, "gone")) missing_target++;
 }
 
@@ -454,21 +453,41 @@ static void directory_warnings(void) {
         strcat(overlays, ":"); strcat(overlays, dir);
     }
     mount_map("roots", overlays);
-    uint64_t h; int64_t n;
+    uint64_t h;
     CHECK(h_fs_OpenDirectory(&h, "roots:/data", DIRMODE_FILE) == RES_OK);
     h_fs_CloseDirectory(h);
     CHECK(root_warning == 1);
     CHECK(!mkdir("work/oldroot", 0700) && !mkdir("work/oldroot/bulk", 0700));
     for (int i = 0; i < 2051; i++) {
         char name[48]; snprintf(name, sizeof name, "work/oldroot/bulk/%04d", i);
-        put(name, "", 0);
+        put(name, "x", 1);
     }
     mount_map("legacy", "work/oldroot");
-    CHECK(h_fs_OpenDirectory(&h, "legacy:/bulk", DIRMODE_FILE) == RES_OK);
-    CHECK(h_fs_DirCount(&n, h) == RES_OK && n == 2048);
-    h_fs_CloseDirectory(h);
-    CHECK(name_warning == 1);
+    check_many("legacy:/bulk", 2051);
     setenv("DM_ROMFS", "fixture.img", 1);
+}
+
+// 与上游 t_fs.c 一样模拟重挂。旧槽的覆盖和镜像不能跟进存档，别的挂载仍要能读。
+static void reuse_mount_slot(void) {
+    int slot = g_nmnt;
+    uint64_t h;
+    setenv("DM_ROMFS", "fixture.img", 1);
+    mount_map("previous", "work/merge.map:work/first");
+    text_file("previous:/data/key", "first");
+    text_file("previous:/data/sub/leaf", "leaf");
+    g_nmnt = slot;
+    setenv("DM_SAVE", "work/reuse", 1);
+    CHECK(h_fs_MountSave("save", NULL) == RES_OK);
+    CHECK(h_fs_OpenFile(&h, "save:/data/key", MODE_READ) == RES_PATH_NOT_FOUND);
+    CHECK(h_fs_OpenFile(&h, "save:/data/sub/leaf", MODE_READ) == RES_PATH_NOT_FOUND);
+    CHECK(h_fs_CreateFile("save:/record", 2) == RES_OK);
+    CHECK(h_fs_OpenFile(&h, "save:/record", MODE_WRITE) == RES_OK);
+    CHECK(h_fs_WriteFile(h, 0, "ok", 2, NULL) == RES_OK);
+    h_fs_CloseFile(h);
+    text_file("save:/record", "ok");
+    text_file("merged:/data/key", "first");
+    text_file("rom:/data/sub/leaf", "leaf");
+    shared_fd("fixture.img");
 }
 
 static void addons(void) {
@@ -540,6 +559,7 @@ int main(void) {
     maps();
     large_directories();
     directory_warnings();
+    reuse_mount_slot();
     addons();
     invalid_mounts();
     CHECK(!rm_tree("work"));
