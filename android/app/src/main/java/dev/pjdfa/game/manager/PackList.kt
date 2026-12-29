@@ -15,10 +15,18 @@ import dev.pjdfa.game.R
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+// 最多可同时看见多少行，取第一行只剩 1 像素、后面每行刚露头的情况。
+internal fun sparePackRows(height: Int, rowHeight: Int, divider: Int, visible: Int, total: Int): Int {
+    val peak = 1 + (height + rowHeight - 2) / (rowHeight + divider)
+    return (minOf(peak, total) - visible).coerceAtLeast(0)
+}
+
 internal class PackList(
     context: Context, header: View, private val session: LibrarySession, private val open: (String) -> Unit,
 ) : ListView(context) {
     private val rows = Rows()
+    private val rowHeight = context.dp(82)
+    private var spares: ArrayDeque<PackRow>? = null
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val edge = context.dp(52)
     private var pressed: PackRow? = null
@@ -41,6 +49,19 @@ internal class PackList(
         rows.packs = packs
         rows.editable = session.canEdit
         rows.notifyDataSetChanged()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        // 页头滚出后，屏幕能多放几行。首屏画完再备好空行，只在系统没有回收行时取用。
+        if (spares != null || firstVisiblePosition != 0 || childCount == 0) return
+        val visible = childCount - headerViewsCount
+        val extra = sparePackRows(height, rowHeight, dividerHeight, visible, rows.count)
+        if (extra > 0) {
+            val ready = ArrayDeque<PackRow>(extra)
+            spares = ready
+            post { repeat(extra) { ready.addLast(PackRow()) } }
+        }
     }
 
     // 在列表层持有触点与浮起的副本。原行滚出屏幕交还复用池，拖动仍能继续。
@@ -151,7 +172,7 @@ internal class PackList(
         override fun getItem(position: Int) = packs[position]
         override fun getItemId(position: Int) = position.toLong()
         override fun getView(position: Int, recycled: View?, parent: ViewGroup): View {
-            val row = recycled as? PackRow ?: PackRow()
+            val row = recycled as? PackRow ?: spares?.removeFirstOrNull() ?: PackRow()
             val drag = lift
             row.alpha = if (drag?.target == position) 0f else 1f
             val index = if (drag == null) position else dragSource(drag.start, drag.target, position)
@@ -173,7 +194,9 @@ internal class PackList(
 
         init {
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = context.dp(82)
+            // 两层横排都垂直居中。跳过对权重子项的基线预量，直接按分到的宽度测量。
+            isBaselineAligned = false
+            minimumHeight = rowHeight
             background = context.press(PANEL, 0)
             setPadding(0, context.dp(7), context.dp(5), context.dp(7))
             handle.gravity = Gravity.CENTER
@@ -186,7 +209,7 @@ internal class PackList(
             handle.setOnClickListener { menu(handle, pack) }
             place(handle, 48, 56)
             val body = context.column()
-            val primary = context.row()
+            val primary = context.row().apply { isBaselineAligned = false }
             primary.place(title, 0, weight = 1f)
             primary.place(size, WRAP_CONTENT, left = 6)
             body.place(primary)
