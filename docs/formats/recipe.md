@@ -45,3 +45,4 @@
 - [生成器](../../pjd/recipe_build.py)用[套用器](../../pjd/recipe.py)重建，再同上游直接输出逐字节比较。[独立检查](../../pjd/recipe_check.py)只看配方和输入，对全部模块检查同位置字、连续两字、连续三字和观察门的来源。按 4 字节边界比较，仅零字和 AArch64 NOP（`0xd503201f`）截断序列。两字匹配逐项列出，三字及以上或同位置匹配均失败。
 - 【静】[插件装载器](../../pjd/features.py)将版本名单里登记的照抄区间拆成上述来源片段，先与原址逐字节核对。漏标的连续三字在插件表行报错。成品检查仍对五个模块交叉核对，不依赖这份登记。各插件的启用时机见[运行层卡](../cards/host.md)。
 - `python -B tools/gate.py check recipe` 对每个模块编制一次配方，核对重建结果和指令来源。整组限时 180 秒，单次改写限时 120 秒。
+- 【静】[安卓套用器](../../android/app/src/main/java/dev/pjdfa/game/Recipe.kt)先核对 `game/exefs/` 下所有模块，再在 `generated.tmp/mods/` 写齐并校验，最后整体替换 `generated/mods/`。工作进程尚未接入。仅电脑可先跑 `recipe generated` 两道门，再跑 `android`，让 [JVM 用例](../../android/app/src/test/java/dev/pjdfa/game/RecipeTest.kt)逐字节比对 15 件输出。缺少本机输入时跳过此用例。
