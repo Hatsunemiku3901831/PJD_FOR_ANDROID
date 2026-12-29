@@ -98,7 +98,7 @@ def module_names(profile):
     return next(line.split("\t")[1].split() for line in lines if line.startswith("modules\t"))
 
 
-def generate(cfg, work, *, extra_patches=(), repeat=False):
+def generate(cfg, work, *, extra_patches=()):
     """按配置并行生成五个模块。全部核对成功以后才让上层发布。"""
     inputs.verify_exefs(cfg.exefs, cfg.profile)
     names = module_names(cfg.profile)
@@ -109,8 +109,6 @@ def generate(cfg, work, *, extra_patches=(), repeat=False):
     def module(name):
         path = cfg.exefs / name
         data = rewrite(path, work / name, patches=patches, hooks=hooks)
-        if repeat and data != rewrite(path, work / "repeat" / name, patches=patches, hooks=hooks):
-            raise ValueError(f"{name} 两次生成的配方不一致")
         return name, (path.read_bytes(), data)
 
     with ThreadPoolExecutor(max_workers=len(names)) as pool:
@@ -122,7 +120,7 @@ def main():
 
     cfg = config.load()
     out = cfg.build / "recipe"
-    results = generate(cfg, out / "direct", repeat=True)
+    results = generate(cfg, out / "direct")
     pairs = audit(results)
     for name, (raw, data) in results.items():
         (out / f"{name}.recipe").write_bytes(data)

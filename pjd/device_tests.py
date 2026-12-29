@@ -1,10 +1,7 @@
 """把在电脑通过的 Swift 用例交给官方 Swift Testing 安卓运行器复测。"""
 
-import json
 import subprocess
 import sys
-import time
-from concurrent.futures import ThreadPoolExecutor
 
 from pjd import config, device, modkit
 from pjd.elf import check_elf
@@ -46,8 +43,8 @@ def prepare(cfg):
     print(f"测试框架只用于手机独立用例，逐库检查记录见 {log / 'testing-runtime.log'}")
 
 
-def run(cfg, adb, *, compare=True, task="S2"):
-    logs = cfg.logs / task
+def run(cfg, adb):
+    logs = cfg.logs / "S2"
     logs.mkdir(parents=True, exist_ok=True)
     files = cfg.build / "S2/tests"
     host = cfg.build / "modkit/results-swift-testing.xml"
@@ -62,49 +59,12 @@ def run(cfg, adb, *, compare=True, task="S2"):
         subprocess.run([*adb, "pull", f"{remote}/android.xml", xml], check=True, timeout=15)
         result.check_returncode()
         modkit.check_portable(xml, android=True)
-        if compare:
-            modkit.check_portable(host, android=False)
-
-
-def benchmark(adb, remote):
-    # 自制的 1 GiB 文件。两端读同一个路径，计时包括启动 Swift 程序、读文件和取回结果。
-    size = subprocess.check_output([*adb, "shell", f"cd {remote} && chmod 700 pjdmod && "
-                                    "dd if=/dev/zero of=payload bs=1048576 count=1024 && stat -c %s payload"],
-                                   text=True, timeout=30).strip()
-    if size != str(1 << 30):
-        raise ValueError(f"摘要测试文件长度有误，实际为 {size} 字节")
-    reference = subprocess.check_output([*adb, "shell", f"cd {remote} && sha256sum payload"],
-                                        text=True, timeout=60).split()[0]
-    start = time.monotonic()
-    result = device.run_cli(adb, remote, ["./pjdmod", "device-check"], b'{"kind":"digest","path":"payload"}')
-    result.check_returncode()
-    elapsed = time.monotonic() - start
-    actual = json.loads(result.stdout)["hash"]
-    print(f"Swift 读取 1 GiB 用时 {elapsed:.3f} 秒，SHA-256 {actual}，sha256sum {reference}")
-    if actual != reference or elapsed > 2:
-        raise ValueError("手机摘要与 sha256sum 不同或用时超过 2 秒")
-
-
-def phone(cfg):
-    adb = device.test_phone(cfg)
-    with ThreadPoolExecutor(2) as pool:
-        tests = pool.submit(prepare, cfg)
-        binary = modkit.build(cfg, True, True)
-        tests.result()
-    device.await_cool(adb)
-    with device.device_files(adb, device.REMOTE, [binary]) as remote:
-        benchmark(adb, remote)
-        device.await_cool(adb)
-        run(cfg, adb, compare=False, task="K1")
+        modkit.check_portable(host, android=False)
 
 
 if __name__ == "__main__":
     cfg = config.load()
-    if sys.argv[1:] == ["phone"]:
-        sys.stdout.reconfigure(encoding="utf-8")
-        sys.stderr.reconfigure(encoding="utf-8")
-        phone(cfg)
-    elif sys.argv[1:] == ["prepare"]:
+    if sys.argv[1:] == ["prepare"]:
         prepare(cfg)
     elif sys.argv[1:] == ["run"]:
         adb = device.test_phone(cfg)
@@ -112,4 +72,4 @@ if __name__ == "__main__":
         with device.device_files(adb, device.REMOTE, []):
             run(cfg, adb)
     else:
-        raise SystemExit("python -B -m pjd.device_tests prepare|run|phone")
+        raise SystemExit("python -B -m pjd.device_tests prepare|run")

@@ -44,19 +44,10 @@ private func debugImport(_ request: JSON, trap: Bool) throws -> JSON {
     }
 }
 
-let debugCommands: [String: Operation] = {
-    var commands: [String: Operation] = [
-        "debug-wait": { try debugImport($0, trap: false) },
-        "debug-trap": { try debugImport($0, trap: true) },
-    ]
-    #if PJD_CUTS
-    commands["debug-cut"] = { request in
-        try request.library.cutFixture(request.output, makeBase: request["makeBase"].boolean)
-        return [:]
-    }
-    #endif
-    return commands
-}()
+let debugCommands: [String: Operation] = [
+    "debug-wait": { try debugImport($0, trap: false) },
+    "debug-trap": { try debugImport($0, trap: true) },
+]
 #else
 let debugCommands: [String: Operation] = [:]
 #endif

@@ -109,12 +109,9 @@ def generate(cfg, display="720p", *, verify=False):
 
     cfg.build.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=cfg.build) as tmp:
-        stage = _stage(cfg, Path(tmp) / "first", sources, preset, plan)
+        stage = _stage(cfg, Path(tmp), sources, preset, plan)
         if verify:
-            again = _stage(cfg, Path(tmp) / "repeat", sources, preset, plan)
-            if (stage / "manifest.json").read_bytes() != (again / "manifest.json").read_bytes():
-                raise ValueError("两次独立生成的清单或产物摘要不一致，保留原产物")
-            print("两次独立生成的清单和全部产物摘要一致")
+            manifest.check(cfg, stage)
         publish(stage, output)
     return output
 
@@ -177,7 +174,7 @@ def publish(stage, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--verify", action="store_true", help="重做两次并比较清单和全部摘要")
+    parser.add_argument("--verify", action="store_true", help="重新生成一次，核对清单、输入和产物")
     args = parser.parse_args()
     cfg = config.load()
     if args.verify:

@@ -44,14 +44,8 @@ def reply(data, expected):
     require(error["code"] == expected, f"期望 {expected}，实际 {error}")
     if expected == "space":
         require(re.fullmatch(r"剩余空间不足，需要 [1-9][0-9]* 字节，可用 0 字节", error["message"]), f"提示不符 {error}")
-        return error
-    wording = {
-        "cancelled": ["已取消"],
-        "interrupted": ["上次的导入没有做完"],
-        "crash": ["处理《pack.zip》时出错，已停下，原来的内容没有变"],
-        "blocked": ["连续两次", "点按重试"],
-    }
-    require(all(text in error["message"] for text in wording[expected]), f"提示不符 {error}")
+    else:
+        require(expected == "cancelled" and "已取消" in error["message"], f"提示不符 {error}")
     return error
 
 

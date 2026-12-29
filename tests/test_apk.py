@@ -1,6 +1,7 @@
 import io
 import tempfile
 import unittest
+from argparse import Namespace
 import zipfile
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -121,7 +122,7 @@ class ApkTests(unittest.TestCase):
             config.load(self.root)
         load = config.load
         with patch.object(config, "load", side_effect=lambda **kw: load(self.root, **kw)), patch.object(apk, "build") as build:
-            apk.run(None)
+            apk.run(Namespace(release=False))
         cfg, = build.call_args.args
         self.assertIsNone(cfg.game_root)
         self.assertIsNone(cfg.exefs)

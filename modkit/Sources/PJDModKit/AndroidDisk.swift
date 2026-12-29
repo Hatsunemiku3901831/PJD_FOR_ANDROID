@@ -182,25 +182,3 @@ extension DeviceUpdate {
         try require(AndroidDisk.finish(root), "方案已经改变，本次操作未生效")
     }
 }
-
-#if PJD_CUTS
-// 只编进电脑端的中断试验。自制底走实际的写文件、校验、落盘和目录发布。
-extension DeviceLibrary {
-    package func cutFixture(_ out: URL, makeBase: Bool) throws {
-        if makeBase {
-            try cleanStagedBases(out)
-            let doc = base.doc
-            let inputs = try doc["files"].pairs.map { name, _ in (name, try Data(contentsOf: base.files.appendingPathComponent(name))) }
-            try publishBase(out.appendingPathComponent("sample")) { staged in
-                try DeviceBase.write(staged, sources: inputs, occupied: Set(doc["occupied"].items.map { try $0.integer }),
-                                     romfs: doc["romfs"].strings, kit: doc["kit"].text, images: doc["images"].text)
-            }
-        } else {
-            var book = try ledger()
-            let song = AndroidNumber(id: "mods-new-01234567-102", pack: "mods-new-01234567", original: 102)
-            _ = try book.assign(.song, order: [983], candidates: [song], installed: [song.pack])
-            try edit { try book.save(to: &$0) }
-        }
-    }
-}
-#endif

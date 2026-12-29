@@ -1,4 +1,4 @@
-"""一首歌或一段验收歌单。仅使用目标调试包的独立测试区。"""
+"""演奏一首歌。仅使用目标调试包的独立测试区。"""
 
 import csv
 import json
@@ -23,6 +23,19 @@ class Song:
     mode: str = "judge"
     delay_ms: int = 0
     trial: refresh.Trial | None = None
+    smoke: bool = False
+
+
+class SmokeGame(Game):
+    functional = True
+
+    def cool(self, *, first=False, trigger=None):
+        battery, thermal = trigger or self.reading()
+        if self.overheated(battery, thermal):
+            raise StopSegment(f"到达功能热停线 {battery} °C，热状态 {thermal}")
+
+    def new_recorder(self):
+        return refresh.Temperature(self)
 
 
 @dataclass
@@ -45,16 +58,11 @@ def commands(sub):
     single.add_argument("--seconds", type=float, help="歌单以外的曲长，单位秒")
     single.add_argument("--mode", choices=("judge", "input", "off"), required=True, help="判定、输入或两种都关")
     single.add_argument("--delay-ms", type=int, choices=(0, 60), default=0, help="输入模式统一延迟")
-    single.set_defaults(stage=None, inputs=False)
-    batch = sub.add_parser("accept", help="按顺序用判定模式跑阶段歌单")
-    batch.add_argument("stage", type=int)
-    batch.add_argument("--first", type=int, default=1, help="从第几首开始，含该首")
-    batch.add_argument("--last", type=int, help="在第几首停止，含该首")
-    batch.add_argument("--inputs", action="store_true", help="另跑输入、延迟对照和关闭两种模式的四场测试")
-    for command in (single, batch):
-        command.add_argument("--frames", type=int, choices=(60, 120), help="帧率验收，只查温度、不采内存")
-        command.add_argument("--card", required=True, help="本次日志所属卡号")
-        command.set_defaults(run=run)
+    meter = single.add_mutually_exclusive_group()
+    meter.add_argument("--frames", type=int, choices=(60, 120), help="帧率验收，只查温度、不采内存")
+    meter.add_argument("--smoke", action="store_true", help="短验，不候温、不采内存，按默认 60 帧验收")
+    single.add_argument("--card", required=True, help="本次日志所属卡号")
+    single.set_defaults(run=run)
 
 
 def table(path):
@@ -62,30 +70,21 @@ def table(path):
         return list(csv.DictReader(stream, delimiter="\t"))
 
 
-def playlist(args, profile):
+def selected_song(args, profile):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", args.card):
         raise ValueError("无效的卡号")
-    rows = table(profile / ("play-input.tsv" if args.inputs else "accept.tsv"))
-    if args.stage is None:
-        if args.pv < 1 or (args.delay_ms and args.mode != "input"):
-            raise ValueError("曲号必须为正数，只有输入模式可以调整延迟")
-        seconds = args.seconds
-        if seconds is None:
-            seconds = next((float(r["seconds"]) for r in rows if int(r["pv"]) == args.pv), None)
-        if seconds is None or not math.isfinite(seconds) or seconds <= 0:
-            raise ValueError("请用 --seconds 指定该曲目的实际时长")
-        return [(1, Song(args.pv, args.difficulty, seconds, mode=args.mode, delay_ms=args.delay_ms))]
-    if not any(int(r["stage"]) == args.stage for r in rows):
-        raise ValueError(f"没有阶段 {args.stage} 的歌单")
-    if args.inputs and (args.first != 1 or args.last is not None):
-        raise ValueError("输入与延迟对照必须整组运行")
-    songs = [Song(int(r["pv"]), r["difficulty"], float(r["seconds"]), r["reason"],
-                  r.get("mode", "judge"), int(r.get("delay_ms", 0)))
-             for r in rows if int(r["stage"]) <= args.stage]
-    last = len(songs) if args.last is None else args.last
-    if not 1 <= args.first <= last <= len(songs):
-        raise ValueError(f"阶段歌单范围应在 1 到 {len(songs)} 之间")
-    return list(enumerate(songs[args.first - 1:last], args.first))
+    if args.pv < 1 or (args.delay_ms and args.mode != "input"):
+        raise ValueError("曲号必须为正数，只有输入模式可以调整延迟")
+    seconds = args.seconds
+    if seconds is None:
+        rows = table(profile / "accept.tsv")
+        seconds = next((float(r["seconds"]) for r in rows if int(r["pv"]) == args.pv), None)
+    if seconds is None or not math.isfinite(seconds) or seconds <= 0:
+        raise ValueError("请用 --seconds 指定该曲目的实际时长")
+    if args.frames and args.mode != "judge":
+        raise ValueError("帧率验收只接受判定模式")
+    trial = refresh.Trial(args.frames) if args.frames else None
+    return Song(args.pv, args.difficulty, seconds, mode=args.mode, delay_ms=args.delay_ms, trial=trial, smoke=args.smoke)
 
 
 def result_fields(log, song):
@@ -199,8 +198,10 @@ def attempt(target, folder, song, scores, end, group, *, allow_unlock=False):
                 provenance=getattr(target, "provenance", None))
     start, wall = target.active_now(), time.monotonic()
     deadline = min(end, start + data["limit_s"])
-    game = (refresh.MeasuredGame(target, folder, data, deadline, song.trial) if song.trial
-            else Game(target, folder, data, deadline))
+    if song.trial:
+        game = refresh.MeasuredGame(target, folder, data, deadline, song.trial)
+    else:
+        game = (SmokeGame if song.smoke else Game)(target, folder, data, deadline)
     try:
         if start >= end:
             raise StopSegment("阶段有效时限已到")
@@ -224,7 +225,9 @@ def attempt(target, folder, song, scores, end, group, *, allow_unlock=False):
                 game.back()
                 log = game.read_log()
                 data.update(frame_metrics(log))
-                if song.trial:
+                if song.smoke:
+                    refresh.check_song(log, data, refresh.Trial(60))
+                elif song.trial:
                     refresh.check_song(log, data, song.trial)
                     if song.trial.meter == "timing":
                         game.read_capture(log)
@@ -297,7 +300,7 @@ def play_one(target, folder, song, scores, end, group=None):
             row = attempt(target, folder / "unlocked", song, scores, end, group)
             attempts.append("unlocked")
             cooling_count += row["cooling_count"]
-    if row.get("heat_interrupted") and not row.get("stop_segment"):
+    if not song.smoke and row.get("heat_interrupted") and not row.get("stop_segment"):
         # 热中断的游戏已经停止。只重打一场，第二次中断保留未过结果。
         row = attempt(target, folder / "retry", song, scores, end, group)
         attempts.append("retry")
@@ -323,19 +326,13 @@ def verified_target(cfg):
 
 def run(args):
     cfg = config.load(require_inputs=False)
-    songs = playlist(args, cfg.profile)
+    song = selected_song(args, cfg.profile)
     scores = {(int(r["pv"]), r["difficulty"]): Benchmark(int(r["notes"]), int(r["score"]),
                                                           int(r["max_mib"]) if r["max_mib"] != "-" else None)
               for r in table(cfg.profile / "play-check.tsv")}
-    if args.frames:
-        if args.inputs or any(song.mode != "judge" for _, song in songs):
-            raise ValueError("帧率验收只接受判定模式")
-        songs = [(i, replace(song, trial=refresh.Trial(args.frames))) for i, song in songs]
+    if args.frames or args.smoke:
         scores = {key: replace(item, max_mib=None) for key, item in scores.items()}
-    prefix = "play" if args.stage is None else f"accept-{args.stage}"
-    if args.inputs:
-        prefix += "-inputs"
-    root = cfg.logs / args.card / f"{prefix}-{time.time_ns()}"
+    root = cfg.logs / args.card / f"play-{time.time_ns()}"
     root.mkdir(parents=True)
     print(f"演奏记录 {root}", flush=True)
     try:
@@ -343,54 +340,9 @@ def run(args):
     except ERRORS as error:
         write_result(root, {"failure": str(error), "stop_segment": True})
         raise
-    group = Group() if args.inputs else None
-    start, wall = target.active_now(), time.monotonic()
-    end = start + (900 if args.inputs else 4500) if args.stage is not None else math.inf
-    rows = []
-    try:
-        for index, song in songs:
-            if group:
-                group.last = index == songs[-1][0]
-            folder = root / f"{index:02d}-{song.pv}-{song.difficulty}"
-            row = play_one(target, folder, song, scores, end, group)
-            if group and song.delay_ms and not row["failure"]:
-                compare_delay(row, rows)
-                write_result(folder, row)
-            rows.append(row)
-            if args.stage is None:
-                write_result(root, row)
-            else:
-                sessions = {(r.get("pid"), r.get("started")) for r in rows}
-                same = (len(sessions) == 1 and None not in next(iter(sessions))
-                        and all(len(r["attempts"]) == 1 for r in rows))
-                # 分段汇总还要计入写单场记录和比较延迟的用时。
-                measured = target.active_now()
-                elapsed = timings(target, start, wall, measured=measured)
-                if measured > end and not row.get("stop_segment"):
-                    row["stop_segment"] = True
-                    row["failure"] = row["failure"] or "阶段有效时间超时"
-                    write_result(folder, row)
-                result = dict(songs=rows, same_process=same, provenance=row["provenance"], active_raw_s=measured - start,
-                              cooling_count=sum(r["total"]["cooling_count"] for r in rows), **elapsed)
-                write_result(root, result)
-            outcome = row["failure"] or f"COOL {row['cool']}/{row['notes']}，分数 {row['score']}"
-            print(f"{index} 曲号 {song.pv} {song.difficulty}，{song.mode} 延迟 {song.delay_ms} 毫秒，{outcome}", flush=True)
-            if row.get("stop_segment") or (args.frames and row["failure"]):
-                break
-    finally:
-        if group and group.previous and group.previous.owned:
-            group.previous.stop()
-    if any(item["failure"] for item in rows):
+    row = play_one(target, root / f"01-{song.pv}-{song.difficulty}", song, scores, math.inf)
+    write_result(root, row)
+    outcome = row["failure"] or f"COOL {row['cool']}/{row['notes']}，分数 {row['score']}，平均 {row['fps']} 帧"
+    print(f"曲号 {song.pv} {song.difficulty}，{song.mode} 延迟 {song.delay_ms} 毫秒，{outcome}", flush=True)
+    if row["failure"]:
         raise SystemExit(1)
-
-
-def compare_delay(late, rows):
-    normal = next((r for r in rows if r["pv"] == late["pv"] and r["difficulty"] == late["difficulty"]
-                   and r["mode"] == "input" and r["delay_ms"] == 0 and not r["failure"]), None)
-    if not normal or normal["notes"] != late["notes"]:
-        late["failure"] = "没有同曲同谱且音符数一致的准时输入记录"
-        return
-    late["cool_reduction"] = normal["cool"] - late["cool"]
-    late["cool_drop_percent"] = round(100 * late["cool_reduction"] / normal["notes"], 2)
-    if late["cool_reduction"] <= 0:
-        late["failure"] = "晚 60 毫秒后 COOL 未减少"

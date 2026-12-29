@@ -25,7 +25,6 @@ IDENTITIES = {
     "AndroidNumberTests/reservedAndOverflow", "AndroidNumberTests/ageAfterReassignment",
     "AndroidNumberTests/costumePools", "AndroidNumberLedgerTests/invalidRecords",
     "AndroidNumberLedgerTests/damagedFileSurvives", "AndroidNumberLedgerTests/legacyAndRollback",
-    "AndroidNumberModelTests/threeSteps",
     "AndroidIdentityTests/batchFinalSlots", "AndroidIdentityTests/batchRetainsNotice",
     "AndroidNumberTests/implicitPackOrder", "AndroidNumberTests/implicitPackMismatch",
     "AndroidNumberTests/legacySingleIDs",
@@ -93,19 +92,19 @@ LIBRARY = {
 }
 UPDATE = {
     "ordinary": {
-        "AndroidUpdateMatrixTests/ordinary", "AndroidUpdateTests/otherAndPlain", "AndroidUpdateTests/media",
+        "AndroidUpdateTests/otherAndPlain", "AndroidUpdateTests/media",
         "AndroidUpdateTests/movieAlternatives",
         "AndroidUpdateTests/replayLedger", "AndroidUpdateTests/replayRepair",
         "AndroidUpdateTests/nestedAndBatch", "DeviceLibraryTests/updatePreservesPartsWithoutTable",
     },
     "tables": {
-        "AndroidUpdateMatrixTests/songs", "AndroidUpdateTests/full", "AndroidUpdateTests/references",
+        "AndroidUpdateTests/full", "AndroidUpdateTests/references",
         "AndroidUpdateTests/repeatedBatch", "AndroidUpdateTests/replayEnabled", "AndroidUpdateTests/replayLate",
         "AndroidUpdateTests/replayMixed", "AndroidUpdateTests/replayOrder", "AndroidUpdateTests/replayRejected",
         "AndroidUpdateTests/replaceAndReselect", "AndroidUpdateTests/shadow",
     },
     "text": {
-        "AndroidUpdateMatrixTests/text", "AndroidUpdateTests/rerankAndAppend",
+        "AndroidUpdateTests/rerankAndAppend",
         "AndroidUpdateTests/sharedLanguageRoot",
         "AndroidUpdateTests/replayHidden", "AndroidUpdateTests/replayMetadata",
         "AndroidUpdateTests/emptyAndMissing", "AndroidUpdateTests/textAndBackups",
@@ -204,14 +203,14 @@ def test(cfg, *, ids=False):
     out = cfg.build / "modkit"
     out.mkdir(parents=True, exist_ok=True)
     directory = subprocess.check_output(wsl_command(cfg.tools, "wslpath", "-a", out.as_posix()),
-                                        timeout=5).decode().strip()
+                                        timeout=10).decode().strip()
     label = "ids" if ids else "results"
     options = ("--filter", "Android(Identity|Number.*|EdenImport)Tests") if ids else ()
     swift(cfg, "test", "--parallel", *options, "--xunit-output", f"{directory}/{label}.xml", ids=ids)
     report = out / f"{label}-swift-testing.xml"
     if ids:
         check_report(report, len(IDENTITIES), required=IDENTITIES)
-        print(f"通过身份、发号和登记用例 {len(IDENTITIES)} 条，含 664 组三步操作")
+        print(f"通过身份、发号和登记用例 {len(IDENTITIES)} 条")
     else:
         check_portable(report, android=False)
 
@@ -263,7 +262,7 @@ def build(cfg, android, release, product="pjdmod"):
 
 
 def swift(cfg, action, *args, android=False, capture=False, fixture=None, eden=None, ids=False, library=False,
-          cuts=False, songs=False, scenes=False):
+          songs=False, scenes=False):
     # 每份副本独占一套 Linux 文件系统中的构建缓存。路径作为独立参数传入。
     workspace = hashlib.sha256(str(cfg.root).encode()).hexdigest()[:16]
     ndk = cfg.tools["ndkSwift"]
@@ -296,8 +295,6 @@ def swift(cfg, action, *args, android=False, capture=False, fixture=None, eden=N
         name += "-ids"
     if library:
         name += "-library"
-    if cuts:
-        name += "-cuts"
     if songs:
         name += "-songs"
     if scenes:

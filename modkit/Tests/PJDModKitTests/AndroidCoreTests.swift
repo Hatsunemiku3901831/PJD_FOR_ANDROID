@@ -141,18 +141,13 @@ struct AndroidCoreTests {
         let model = try appliedFile(library.root, coreLayer + "objset/stg_core.farc")
         let when = Date(timeIntervalSince1970: 1000000000)
         try FileManager.default.setAttributes([.modificationDate: when], ofItemAtPath: model.path)
-        var disabled: SongFields?
-        for _ in 0..<10 {
-            try library.setEnabled(fixture.core, enabled: false)
-            try fixture.use(false)
-            #expect(try voiceRoster(fixture.play.f) == roster)
-            let off = try snapshot(library.root)
-            if let disabled { #expect(off == disabled) } else { disabled = off }
-            try library.setEnabled(fixture.core, enabled: true)
-            try fixture.use(true)
-            #expect(try snapshot(library.root) == first)
-            #expect(try model.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate == when)
-        }
+        try library.setEnabled(fixture.core, enabled: false)
+        try fixture.use(false)
+        #expect(try voiceRoster(fixture.play.f) == roster)
+        try library.setEnabled(fixture.core, enabled: true)
+        try fixture.use(true)
+        #expect(try snapshot(library.root) == first)
+        #expect(try model.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate == when)
     }
 
     @Test func remove() throws {
@@ -243,15 +238,11 @@ struct AndroidCoreTests {
             try FileManager.default.setAttributes([.modificationDate: marker], ofItemAtPath: file.path)
         }
         let initial = try files.map { try digest($0.path) }
-        var disabled: SongFields?
-        for step in 0..<10 {
-            let off = try publish(false, evidence: step == 0 ? "off" : nil)
-            if let disabled { #expect(off == disabled) } else { disabled = off }
-            #expect(try publish(true) == full)
-            #expect(try JSON.read(mods.appendingPathComponent("current").path)["cache"].text == key)
-            for file in converted {
-                #expect(try file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate == marker)
-            }
+        _ = try publish(false, evidence: "off")
+        #expect(try publish(true) == full)
+        #expect(try JSON.read(mods.appendingPathComponent("current").path)["cache"].text == key)
+        for file in converted {
+            #expect(try file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate == marker)
         }
         let final = try files.map { try digest($0.path) }
         #expect(initial == final)

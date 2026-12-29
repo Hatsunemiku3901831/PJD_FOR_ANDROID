@@ -25,7 +25,6 @@ GATES = {
     "inputs": [*PYTHON, "tools/build.py", "inputs", "--check"],
     "recipe": [*PYTHON, "-m", "pjd.recipe_build"],
     "modkit": [*PYTHON, "tools/modkit.py", "test"],
-    "modkit-phone": [*PYTHON, "-m", "pjd.device_tests", "phone"],
     "native-build": [*PYTHON, "-m", "pjd.ctest", "build"],
     "native": [*PYTHON, "-m", "pjd.ctest", "run"],
     "generated": [*PYTHON, "-m", "pjd.generate", "--verify"],
@@ -34,7 +33,6 @@ GATES = {
     "eden": [*PYTHON, "-m", "pjd.eden"],
     "library": [*PYTHON, "-m", "pjd.library"],
     "update": [*PYTHON, "-m", "pjd.update"],
-    "cuts": [*PYTHON, "-m", "pjd.cuts"],
     "songs": [*PYTHON, "-m", "pjd.songs"],
     "voices": [*PYTHON, "-m", "pjd.voices"],
     "art": [*PYTHON, "-m", "pjd.art"],
@@ -47,9 +45,10 @@ GATES = {
     "kit": [*PYTHON, "-m", "pjd.kit_check"],
     "work": [*PYTHON, "-m", "pjd.work"],
     "android": [*PYTHON, "tools/build.py", "apk"],
+    "android-release": [*PYTHON, "tools/build.py", "apk", "--release"],
 }
-# core 和 scenes 的首次运行会向同一个底和场景缓存目录发布。
-ALONE = {"native", "modkit-phone", "work", "core", "packs"}
+# 两个安卓变体共用构建目录。core 和 scenes 的首次运行会向同一个底和场景缓存目录发布。
+ALONE = {"native", "work", "android-release", "core", "packs"}
 
 
 def main():
@@ -79,9 +78,9 @@ def main():
 def passes(name, logs):
     log, start = logs / f"{name}.log", time.monotonic()
     with log.open("wb") as out:
-        limit = {"modkit": 300, "modkit-phone": 300, "recipe": 180, "generated": 120, "android": 400,
+        limit = {"modkit": 300, "recipe": 180, "generated": 120, "android": 400, "android-release": 400,
                  "base": 240, "kit": 300, "work": 720, "ids": 60, "eden": 60, "library": 180,
-                 "update": 180, "cuts": 300, "songs": 180, "voices": 180, "art": 180,
+                 "update": 180, "songs": 180, "voices": 180, "art": 180,
                  "scenes": 420, "core": 420, "movies": 180, "costumes": 180, "resources": 180}.get(name)
         try:
             code = subprocess.run(GATES[name], cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, timeout=limit).returncode

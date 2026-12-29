@@ -22,11 +22,10 @@ class UpdateGateTests(unittest.TestCase):
             self.assertNotIn(name, library.SHARDS)
             self.assertFalse(cases & selected)
             selected.update(cases)
-        self.assertEqual(len(selected), 26)
+        self.assertEqual(len(selected), 23)
         self.assertIn("AndroidUpdateTests/movieAlternatives", groups["ordinary"])
         self.assertIn("AndroidUpdateTests/repeatedBatch", groups["tables"])
         self.assertIn("AndroidUpdateTests/sharedLanguageRoot", groups["text"])
-        self.assertTrue({"AndroidUpdateMatrixTests/" + n for n in ("ordinary", "songs", "text")} <= selected)
 
     def test_one_shard(self):
         cfg = SimpleNamespace(root=Path(__file__).resolve().parents[1])

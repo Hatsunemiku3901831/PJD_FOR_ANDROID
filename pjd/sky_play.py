@@ -3,7 +3,7 @@
 import re
 import zlib
 
-from pjd import play, play_device as device, refresh, score_check
+from pjd import play, play_device as device, score_check
 from pjd.manager_probe import ROOT
 from pjd.score_phone import DATABASE
 from pjd.sky_reference import KEY, MOVED, SLOT
@@ -26,14 +26,7 @@ class LibraryGame(device.Game):
         super().rpc(operation, args)
 
 
-class SkyGame(LibraryGame):
-    def cool(self, *, first=False, trigger=None):
-        battery, thermal = trigger or self.reading()
-        require(not self.overheated(battery, thermal), f"到达功能热停线 {battery} °C，热状态 {thermal}")
-
-    def new_recorder(self):
-        return refresh.Temperature(self)
-
+class SkyGame(play.SmokeGame, LibraryGame):
     def inspect(self, slot, official):
         with self.target.stage("启动并核选曲", 180):
             self.launch("judge", 0)

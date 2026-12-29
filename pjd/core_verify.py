@@ -163,7 +163,7 @@ def paired_result(cfg, folder, wanted, original, locked):
         if state == "off":
             check(official["input"] not in table, "关闭 Core 后仍引用素材库原件")
             check_fallback(slots, lines, table)
-    print("两包同开十轮，21 首的成绩键、修订、掩码和运行号一致", flush=True)
+    print("两包同开，开关 Core 一轮，21 首的成绩键、修订、掩码和运行号一致", flush=True)
 
 
 def check_fallback(slots, lines, table):

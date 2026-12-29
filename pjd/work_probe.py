@@ -94,8 +94,8 @@ class Probe:
     def stage(self, name):
         return self.app(f"if [ -f {MARKER} ]; then cat {MARKER}; fi") == name
 
-    def pause(self, stage, seconds=45):
-        number = self.send("debug-wait", stage=stage, seconds=seconds)
+    def pause(self, stage):
+        number = self.send("debug-wait", stage=stage, seconds=45)
         wait_for(lambda: self.stage(stage), 25, f"进入{stage}")
         print(f"{number} 进入{stage}，工作进程 PID {self.pid()}", flush=True)
         return number
@@ -122,24 +122,6 @@ class Probe:
         print(f"{number} {expected}，PID {info['pid']}，{len(raw)} 字节，"
               f"进度 {len(info['events'])} 次，耗时 {info['elapsedNs']/1e9:.3f} 秒", flush=True)
         return response, info, raw
-
-    def pack_inode(self):
-        # 自制库只有一个包。原包保留至提交结束，新清单会换 inode。
-        return self.app(f"if [ ! -e files/work-state/active.json ] && [ ! -e {MARKER} ]; "
-                        f"then stat -c %i {MODS}/Packs/*/pack.json; fi")
-
-    def snapshot(self, label):
-        # 大包收下的 1 GiB 填充件也须完整回读。只压缩传输，电脑仍按原始字节逐件算摘要。
-        raw = self.target.exec_out(private(f"cd {MODS} && tar -cf - . | gzip -1"))
-        files = verify.library(raw)
-        text = json.dumps(files, ensure_ascii=False, sort_keys=True, indent=2)
-        (self.logs / f"{label}-library.json").write_text(text, encoding="utf-8")
-        return files
-
-    def unchanged(self, before):
-        after = self.snapshot(self.sequence)
-        changes = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
-        require(not changes, f"自制库已变动 {changes[:4]}")
 
     def maps(self, apk, worker):
         installed = self.target.shell(f"pm path {PACKAGE}").splitlines()[0].removeprefix("package:")

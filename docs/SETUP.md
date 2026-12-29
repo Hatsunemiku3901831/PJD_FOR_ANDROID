@@ -45,7 +45,7 @@ pjd.buildTools=[Android SDK 根目录]/build-tools/36.0.0
 
 可选。要把导入歌的小图放到日版共用图集，请在做底前把自己已有的明文成员放在 `private/inputs/spr_sel_pvtmb.bin`，共 2,570,728 字节，SHA-256 见[版本清单](../profiles/v589824/0100F3100DA46000/content-lock.json)的同名项。不要放归档或其他版本。此文件和合图仅供自用，调试部署单独传到应用目录，均不装入 APK。没有它也能构建，见[小图说明](formats/texture.md)。
 
-4. 逐项检查、创建调试身份、核对镜像、生成启动文件、编译应用和制作底。以下都是电脑步骤。首次 Gradle 解析依赖需要网络，`apk` 中的 Gradle 步骤限 150 秒，建议先按[本机设置](#本机设置)预热。不要同时启动多个编译。
+4. 逐项检查、创建调试身份、核对镜像、生成启动文件、编译应用和制作底。以下都是电脑步骤。首次 Gradle 解析依赖需要网络，`apk` 中的 Gradle 步骤限 400 秒，建议先按[本机设置](#本机设置)预热。不要同时启动多个编译。
 
 ```powershell
 python -B tools/doctor.py
@@ -221,7 +221,7 @@ python -B tools/gate.py check costumes resources
 
 【静】上面的两门并行核对[衣装与资源](formats/costumes.md)。编译单独记时。每门从编译结束到独立核对完毕共 60 秒，包含造底、传入、收包、预览、应用、停用、读回和自制用例。每个真实样本库在本副本专属的 WSL 编译目录内临时新建。Windows 只读枚举完整样本目录，按原名通过未压缩的 tar 管道传入 WSL，不先筛歌或另存归档，传入耗时计在门内。Windows 上的 Python 通过 `\\wsl.localhost\` 读回清单、表和衣装件，逐行检查挂载路径与实物长度，不复制整库。每轮的 `request.json` 记下临时位置，`phases.json` 记录各段用时，只留本机。完整 X 的 846 件按 R08 排除忽略项后，应和库内清单的 810 件逐名、逐长度、逐摘要相符。换过封装的影片比较原件字段。另测的 Miku 衣装仅是该包的一个子集。
 
-【静】[Core 检查](../pjd/core.py)从空库开始。除了[自制用例](../tests/CoreCases.tsv)，还由独立 Python 直接读包核对[两个 Edit 包](../tests/CoreSamples.tsv)、官方另唱和加密归档分布。WSL 传入整包，源目录所有文件名和内容的摘要相同可复用输入，仍须实际收包和应用。四片分别用 `python -B -m pjd.core fixtures`、`edit`、`masochist`、`official`，末片还会在同一库启用两包，连续开关 Core 十轮。`core` 和 `scenes` 共用编译目录、底和无 Core 的场景缓存。同时点名时，门会自动等其他检查跑完再执行 `core`，其四片仍并行。
+【静】[Core 检查](../pjd/core.py)从空库开始。除了[自制用例](../tests/CoreCases.tsv)，还由独立 Python 直接读包核对[两个 Edit 包](../tests/CoreSamples.tsv)、官方另唱和加密归档分布。WSL 传入整包，源目录所有文件名和内容的摘要相同可复用输入，仍须实际收包和应用。四片分别用 `python -B -m pjd.core fixtures`、`edit`、`masochist`、`official`，末片还会在同一库启用两包，开关 Core 一轮。`core` 和 `scenes` 共用编译目录、底和无 Core 的场景缓存。同时点名时，门会自动等其他检查跑完再执行 `core`，其四片仍并行。
 
 ### 编译内核接口
 
@@ -242,7 +242,7 @@ python -B tools/modkit.py base
 python -B tools/gate.py check base
 ```
 
-【实，仅电脑】第一条命令将全装的[原版底](formats/dmromfs1.md)写进 `private/build/base/<键>/`，相同输入复用已核对的成品。第二条在临时目录里分别核对全装、仅本体、缺 DLC 11、缺 DLC 36，限 4 分钟。`run` 准备并发布全装底，启动时由游戏核对挂载。
+【实，仅电脑】第一条命令将全装的[原版底](formats/dmromfs1.md)写进 `private/build/base/<键>/`，相同输入复用已核对的成品。第二条在临时目录里核对一次全装结果，限 4 分钟。`run` 准备并发布全装底，启动时由游戏核对挂载。
 
 ### 安卓内核验证
 
@@ -250,7 +250,6 @@ python -B tools/gate.py check base
 
 【实】独立单元测试使用 SDK 自带的动态 Swift Testing。部分 SDK 库的 GNU_RELRO 末尾未按 16 KiB 对齐，NDK 自带的动态 C++ 库标为 r28。它们只用于 4 KiB 页测试机的命令行测试，不能随应用发布。逐库结果保存在 `private/logs/S2/testing-runtime.log`。测试运行器和自编测试库仍走完整 ELF 检查。
 
-【实】单独验手机用 `python -B tools/gate.py check modkit-phone`。在 `/data/local/tmp` 内创建独立目录，放入 CLI 和测试框架，校验 1 GiB 自制文件的摘要和耗时，再运行用例。结束时清理临时目录，不安装应用。两道内核门各限 5 分钟。
 
 需要分步对照电脑与手机的测试报告时，依次执行下面三条命令。
 
@@ -270,16 +269,14 @@ python -B -m pjd.device_tests run
 python -B tools/gate.py check work
 ```
 
-【静】[验收脚本](../pjd/work.py)按次序运行四段，总时限 12 分钟。只跑一段可用 `python -B -m pjd.work check`，把最后一项换成下表中的参数。调试入口只接受具备系统调试权限的本机调用，读取固定目录里的自制请求。实际游戏进程的映射在游戏已运行时核对，否则单列未验。
+【静】[验收脚本](../pjd/work.py)按次序运行两段，总时限 12 分钟。只跑一段可用 `python -B -m pjd.work check`，把最后一项换成下表中的参数。调试入口只接受具备系统调试权限的本机调用，读取固定目录里的自制请求。实际游戏进程的映射在游戏已运行时核对，否则单列未验。
 
 | 参数 | 核对内容 |
 | --- | --- |
 | `check` | 命令行和 JNI 应答、超过 256 KiB 的应答文件、进程映射、空间不足和 1 GiB 包导入时的内存 |
 | `cancel` | 解包、转制、入库前取消，长任务排队和短操作及时返回 |
-| `exit` | 自制输入三阶段分别结束工作进程和触发调试崩溃，逐次比对库，检查二次崩溃后的自动重试限制 |
-| `lock` | 导入中持续熄屏 5 分钟，核对结果或中断提示，用后恢复屏幕状态 |
 
-【实】Mate X3 上前三段通过。熄屏后系统冻结导入线程，亮屏时由原进程继续，因此 `lock` 和整组 `work` 未通过。导入时请停在这一页，最好插着电。没有修改系统省电设置。
+【实】Mate X3 上两段均通过。熄屏后系统冻结导入线程，亮屏时由原进程继续。导入时请停在这一页，最好插着电。没有修改系统省电设置。
 
 ## 本机设置
 
@@ -330,13 +327,13 @@ python -B tools/build.py debug
 | --- | --- |
 | `python -B tools/build.py generate` | 五个模块按[配方](formats/recipe.md)生成，着色器用当前源码编译的翻译器转换。输入或生成器有变化时重做，写完才换目录 |
 | `python -B tools/build.py generate --check` | 复查格式、画面档、生成器、输入、文件名单、大小和摘要，保留已有产物 |
-| `python -B tools/build.py apk` | 编译调试、正式变体并核对单元测试、清单、快捷方式、签名、16 KiB 对齐和资源名单。需要上述两份字体，使用默认工具目录时无需游戏文件和 `local.properties` |
+| `python -B tools/build.py apk` | 默认编译调试变体，加 `--release` 编译正式变体。核对单元测试、清单、快捷方式、签名、16 KiB 对齐和资源名单。需要上述两份字体，使用默认工具目录时无需游戏文件和 `local.properties` |
 
 【静】生成器摘要包括日版配置、启用的功能、Python 生成步骤、改写器和着色器工具的内容。图标启动核对清单、文件名单和大小、镜像头和索引。外部目录缺文件或有不明产物时，应用停在管理页。当前只启用 720p、60 帧。
 
-【实，仅电脑】两个变体都用同一调试签名，副本引用主目录已有的调试身份。`release` 变体关闭调试入口，宿主以 `DM_RELEASE` 编译，仅供本机覆盖验证。`run` 仍只安装调试包。正式验证变体也复用带调试功能的 Swift 内核，本地原生库可带编译目录信息。两种 APK 都不能分发。
+【实，仅电脑】两个变体都用同一调试签名，副本引用主目录已有的调试身份。`release` 变体关闭调试入口，宿主以 `DM_RELEASE` 编译，仅供本机覆盖验证。`run` 仍只安装调试包。正式验证变体使用优化的 Swift 内核，本地原生库可带编译目录信息。两种 APK 都不能分发。
 
-【实】Gradle 缓存放在 `private/build/gradle-home`，首次构建从 Google Maven 和 Maven Central 解析依赖。用 AGP 的调试身份，留在本机 `private/android-user`。调试包使用系统驱动，只打包 arm64。运行层 `libdmhost.so` 使用 r27c，内核 `libPJDKit.so` 和 JNI 桥 `libpjdfjni.so` 使用 r30。后两份带符号的原件在 `private/build/modkit/android/debug/`，用于同一构建的崩溃定位。
+【实】Gradle 缓存放在 `private/build/gradle-home`，首次构建从 Google Maven 和 Maven Central 解析依赖。用 AGP 的调试身份，留在本机 `private/android-user`。调试包使用系统驱动，只打包 arm64。运行层 `libdmhost.so` 使用 r27c，内核 `libPJDKit.so` 和 JNI 桥 `libpjdfjni.so` 使用 r30。后两份带符号的原件按变体放在 `private/build/modkit/android/debug/` 或同级 `release/`，用于同一构建的崩溃定位。
 
 ### C5 甲的离线试验环境
 

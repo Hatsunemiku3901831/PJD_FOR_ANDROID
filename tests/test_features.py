@@ -395,7 +395,7 @@ class Fixture(Case):
     def test_verified_compressed_main_to_recipe(self):
         self.install(compressed(self.raw))
         self.write("hooks.tsv", self.row + "\nobserve\tdemo\t20\t3858\td503201f\t扩展")
-        result = recipe_build.generate(self.cfg, self.root / "work", repeat=True)
+        result = recipe_build.generate(self.cfg, self.root / "work")
         raw, data = result["main"]
         patched, _, gates = recipe.apply(raw, data)
         self.assertEqual(patched[16:20].hex(), "40008052")

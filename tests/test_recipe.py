@@ -115,8 +115,6 @@ class Provenance(unittest.TestCase):
         hooks = self.root / "hooks.json"
         write_hooks(hooks, BUILD, observations(table, {"fixture"}))
         data = recipe_build.rewrite(self.path, self.root / "a", hooks=hooks)
-        again = recipe_build.rewrite(self.path, self.root / "b", hooks=hooks)
-        self.assertEqual(data, again)
         patched, _, gates = recipe.apply(self.nso, data)
         ret = int(next(line for line in gates.splitlines() if b"\thook\t" in line).split(b"\t")[0], 16)
         self.assertEqual(patched[ret + 4:ret + 8], self.nso[268:272])

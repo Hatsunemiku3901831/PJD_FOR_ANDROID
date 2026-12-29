@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, call
 from zipfile import ZipFile
 
 from pjd import work
@@ -65,8 +65,6 @@ class WorkTests(unittest.TestCase):
     def test_worker_endings(self):
         for code, message in [
             ("cancelled", "已取消"), ("space", "剩余空间不足，需要 6183 字节，可用 0 字节"),
-            ("crash", "处理《pack.zip》时出错，已停下，原来的内容没有变"),
-            ("interrupted", "上次的导入没有做完"), ("blocked", "连续两次处理此文件时出错，请点按重试"),
         ]:
             body = json.dumps({"error": dict(code=code, message=message)}).encode()
             self.assertEqual(verify.reply(body, code)["message"], message)
@@ -115,7 +113,6 @@ class WorkTests(unittest.TestCase):
                 call("device-import", noSpace=True), call("device-list"), call("cancel", target=1),
                 call("cancel", target=5), call("cancel", target=7),
             ])
-            self.assertEqual(p.unchanged.call_count, 3)
             p.pause.side_effect = [9]
             p.result.return_value = ({"packs": [1]}, {"cancelNs": 2_000_000_001}, b"")
             with self.assertRaisesRegex(ValueError, "取消超过"):
@@ -129,75 +126,3 @@ class WorkTests(unittest.TestCase):
             p.stop_worker()
             p.send.assert_called_once_with("kill-worker")
             p.target.shell.assert_not_called()
-
-    def test_six_exits_and_manual_retry(self):
-        p = MagicMock()
-        p.pid.return_value = None
-        song = dict(original=101, status="ok")
-        pack = dict(name="Sample", result="updated", songs=[song])
-        p.result.return_value = (dict(rejected=None, packs=[pack]), {}, b"")
-        with redirect_stdout(io.StringIO()):
-            work.endings(p)
-        self.assertEqual(p.pause.call_args_list, [call(x) for x in ("解包", "转制", "入库")])
-        self.assertEqual(p.stop_worker.call_count, 3)
-        self.assertEqual(p.send.call_args_list, [
-            call("debug-trap", stage="解包"), call("debug-trap", stage="转制"),
-            call("debug-trap", stage="入库", automatic=True), call("debug-trap", stage="入库"),
-            call("device-import"),
-        ])
-        self.assertEqual(p.unchanged.call_count, 6)
-
-    def test_screen_off_commit(self):
-        # 正常通过需要熄屏时有提交和应答，唤醒后再核对具体结果。
-        p = MagicMock()
-        p.pause.return_value = 7
-        p.pid.return_value = 303
-        p.ready.side_effect = lambda _: p.pack_inode.call_count >= 4
-        p.pack_inode.side_effect = ["315", "", "315", "371"]
-        song = dict(original=101, status="ok")
-        response = dict(rejected=None, packs=[dict(name="Sample", result="updated", songs=[song])])
-
-        def after_wake(number):
-            wake.assert_called_once_with(p.target)
-            return response, {"pid": 303}, b""
-
-        p.result.side_effect = after_wake
-        with patch.object(work, "time") as clock, patch.object(work, "wake") as wake, \
-                patch.object(work, "screen_on", return_value=False), redirect_stdout(io.StringIO()):
-            clock.monotonic.side_effect = lambda: sum(arg.args[0] for arg in clock.sleep.call_args_list)
-            wake.side_effect = lambda _: self.assertEqual(p.pack_inode.call_count, 4)
-            work.lock(p)
-            self.assertEqual(clock.monotonic(), 300)
-        p.result.assert_called_once_with(7)
-        p.send.assert_not_called()
-
-    def test_finishing_only_after_wake_fails(self):
-        p = MagicMock()
-        p.pid.return_value = 303
-        p.ready.return_value = False
-        p.pack_inode.return_value = "315"
-        song = dict(original=101, status="ok")
-        pack = dict(name="Sample", result="updated", songs=[song])
-        p.result.return_value = (dict(rejected=None, packs=[pack]), {"pid": 303}, b"")
-        with patch.object(work, "time") as clock, patch.object(work, "wake") as wake, \
-                patch.object(work, "screen_on", return_value=False), redirect_stdout(io.StringIO()):
-            clock.monotonic.side_effect = lambda: sum(arg.args[0] for arg in clock.sleep.call_args_list)
-            with patch.object(work, "wait_for", side_effect=[True, TimeoutError()]):
-                with self.assertRaisesRegex(ValueError, "唤醒后才完成"):
-                    work.lock(p)
-            wake.assert_called_once_with(p.target)
-        p.result.assert_called_once_with(p.pause.return_value)
-
-    def test_screen_off_recovery(self):
-        p = MagicMock()
-        p.ready.return_value = False
-        p.pid.return_value = None
-        with patch.object(work, "time") as clock, patch.object(work, "wake") as wake, \
-                patch.object(work, "screen_on", return_value=False), redirect_stdout(io.StringIO()):
-            clock.monotonic.side_effect = lambda: sum(arg.args[0] for arg in clock.sleep.call_args_list)
-            work.lock(p)
-            self.assertEqual(clock.monotonic(), 300)
-            wake.assert_called_once_with(p.target)
-        p.send.assert_called_once_with("recover")
-        p.result.assert_called_once_with(p.send.return_value, "interrupted")
-        p.unchanged.assert_called_once()

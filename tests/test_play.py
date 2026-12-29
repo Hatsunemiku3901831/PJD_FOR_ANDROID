@@ -1,7 +1,6 @@
 """假 adb 只在内存中响应命令。虚拟时间推进到各个看门狗的期限。"""
 
 import argparse
-import io
 import json
 import math
 import re
@@ -9,7 +8,6 @@ import shlex
 import subprocess
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -538,7 +536,6 @@ class Watchdog(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             fake, group = FakeAdb(""), play.Group()
             target = phone.Phone("fake-adb", "test-serial", None)
-            rows = []
             with patch("subprocess.run", fake.run), patch("time.sleep", fake.sleep), patch(
                     "time.monotonic", lambda: fake.now):
                 for n, (mode, delay) in enumerate((("input", 0), ("input", 60), ("input", 0), ("off", 0))):
@@ -557,73 +554,10 @@ class Watchdog(unittest.TestCase):
                             self.assertEqual((data["cooling_count"], data["cooling_s"]), (1, 1800))
                             self.assertEqual((data["start_battery_c"], data["start_thermal"]), (38, 2))
                             self.assertEqual(data["cooling"][0]["phase"], "选曲")
-                        play.compare_delay(data, rows)
-                        self.assertEqual(data["cool_reduction"], 4)
                     if mode == "off":
                         self.assertFalse(data["all_cool"])
-                    rows.append(data)
             self.assertEqual(fake.launches, 1)
             self.assertFalse(fake.running)
-
-    def batch(self, fake, seconds=30):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            cfg = argparse.Namespace(profile=root, logs=root)
-            modes = (("input", 0), ("input", 60), ("input", 0), ("off", 0))
-            rows = [f"1\t135\tHard\t{mode}\t{delay}\t{seconds}\t自制\n" for mode, delay in modes]
-            (root / "play-input.tsv").write_text("stage\tpv\tdifficulty\tmode\tdelay_ms\tseconds\treason\n" + "".join(rows),
-                                                encoding="utf-8")
-            (root / "play-check.tsv").write_text("pv\tdifficulty\tnotes\tscore\tmax_mib\n", encoding="utf-8")
-            args = argparse.Namespace(card="B8", stage=1, inputs=True, first=1, last=None, frames=None)
-            target = phone.Phone("fake-adb", "test-serial", None)
-            with (patch.object(play.config, "load", return_value=cfg), patch.object(play, "verified_target", return_value=target),
-                  patch("subprocess.run", fake.run), patch("time.sleep", fake.sleep), patch("time.monotonic", lambda: fake.now),
-                  redirect_stdout(io.StringIO())):
-                try:
-                    play.run(args)
-                    status = 0
-                except SystemExit as error:
-                    status = error.code
-            summary, = root.glob("B8/*/result.json")
-            return status, json.loads(summary.read_text("utf-8"))
-
-    def test_stage_counts_each_cooling_and_restart(self):
-        class Restart(FakeAdb):
-            def answer(self, cmd):
-                if "--es op play" in cmd:
-                    self.started = 122 + self.launches  # 重启仍报告 PID 17，第二次启动时间为 123。
-                return super().answer(cmd)
-
-        fake = Restart("heat-once")
-        fake.hot_until = 21
-        status, result = self.batch(fake)
-        self.assertEqual((status, fake.launches, result["cooling_s"]), (0, 2, 60))
-        first = result["songs"][0]
-        self.assertEqual((first["attempts"], first["cooling_count"], first["samples"]), (["first", "retry"], 1, 4))
-        self.assertEqual((result["cooling_count"], result["same_process"]), (2, False))
-        unlocked = self.execute("hot-result", song=play.Song(135, "Extreme", 30))
-        self.assertEqual((unlocked["cooling_count"], unlocked["total"]["cooling_count"]), (1, 2))
-
-    def test_final_player_check_cannot_pass_after_the_deadline(self):
-        class LastCheck(FakeAdb):
-            def answer(self, cmd):
-                if cmd == f"run-as {PACKAGE} cat files/test/session":
-                    self.now += 3.9
-                if "sha256sum" in cmd and self.read_hashes == 7:
-                    self.now += .1004
-                was = getattr(self, "phase", "")
-                result = super().answer(cmd)
-                if was == "选曲" and self.phase == "演奏":
-                    self.begin += 220  # 假设备再过 4 秒给结算，四场共 896 秒。
-                return result
-
-        fake = LastCheck("")
-        status, result = self.batch(fake, 224)
-        self.assertAlmostEqual(fake.now, 900.0004)
-        self.assertEqual((result["effective_s"], fake.read_hashes), (900, 8))
-        self.assertEqual(status, 1)
-        self.assertIn("超时", result["songs"][-1]["failure"])
-        self.assertTrue(result["songs"][-1]["stop_segment"])
 
     def test_player_hash_difference_cannot_pass(self):
         data = self.execute("changed")
@@ -681,17 +615,15 @@ class PlayRules(unittest.TestCase):
             with self.assertRaises(ValueError):
                 play_device.position(broken)
 
-    def test_playlist_range_and_single_duration(self):
+    def test_single_duration(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "accept.tsv").write_text("stage\tpv\tdifficulty\treason\tseconds\n1\t135\tHard\t自制\t30\n"
                                             "1\t136\tNormal\t自制\t22.4\n", "utf-8")
             parser = argparse.ArgumentParser()
             play.commands(parser.add_subparsers())
-            args = parser.parse_args(["accept", "1", "--card", "B8", "--first", "2"])
-            self.assertEqual(play.playlist(args, root)[0], (2, play.Song(136, "Normal", 22.4, "自制")))
             args = parser.parse_args(["play", "135", "Extreme", "--card", "B8", "--mode", "judge"])
-            self.assertEqual(play.playlist(args, root)[0][1].seconds, 30)
+            self.assertEqual(play.selected_song(args, root).seconds, 30)
             args.card = "../work"
             with self.assertRaisesRegex(ValueError, "卡号"):
-                play.playlist(args, root)
+                play.selected_song(args, root)

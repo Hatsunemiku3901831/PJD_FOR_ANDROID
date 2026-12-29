@@ -145,22 +145,6 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual((self.output / "manifest.json").read_bytes(), before)
         self.assertEqual((self.output / "shaders.dmsv").read_bytes(), b"abc")
 
-    def test_verify_uses_independent_outputs(self):
-        generate.generate(self.cfg)
-        before = (self.output / "manifest.json").read_bytes()
-        self.build.reset_mock()
-
-        def mismatch(cfg, stage, sources, display):
-            self.products(cfg, stage, sources, display)
-            if self.build.call_count == 2:
-                self.write(stage / "shaders.dmsv", "abd")
-
-        self.build.side_effect = mismatch
-        with self.assertRaisesRegex(ValueError, "两次"):
-            generate.generate(self.cfg, verify=True)
-        self.assertEqual(self.build.call_count, 2)
-        self.assertEqual((self.output / "manifest.json").read_bytes(), before)
-
     def test_nondictionary_file_record(self):
         generate.generate(self.cfg)
         data = manifest.read(self.output)

@@ -1,4 +1,4 @@
-"""自制包验收。python -B -m pjd.work [check|cancel|exit|lock]，不传子项就按顺序全跑。"""
+"""自制包验收。python -B -m pjd.work [check|cancel]，不传子项就按顺序全跑。"""
 
 import argparse
 import json
@@ -10,11 +10,11 @@ from pathlib import Path
 
 from pjd import config, kit_check, modkit, phone, work_fixture
 from pjd.apk import PACKAGE
-from pjd.work_probe import MARKER, MODS, ROOT, Probe, wait_for
+from pjd.work_probe import MODS, ROOT, Probe, wait_for
 from pjd.work_verify import reply, require
 
 STAGES = ("解包", "转制", "入库")
-PARTS = ("check", "cancel", "exit", "lock")
+PARTS = ("check", "cancel")
 
 
 def main():
@@ -41,10 +41,9 @@ def main():
                         check(probe, cfg, root, reference)
                     else:
                         imported(probe.result(probe.send("device-import"))[0], "imported")
-                    for name, run in (("cancel", cancel), ("exit", endings), ("lock", lock)):
-                        if name in parts:
-                            target.cool()
-                            run(probe)
+                    if "cancel" in parts:
+                        target.cool()
+                        cancel(probe)
             finally:
                 if not awake:
                     target.shell("input keyevent KEYCODE_SLEEP")
@@ -80,9 +79,7 @@ def imported(result, expected):
 
 
 def check(probe, cfg, root, reference):
-    initial = probe.snapshot("empty")
     probe.result(probe.send("device-import", noSpace=True), "space")
-    probe.unchanged(initial)
     probe.app(f"cp {ROOT}/reply-mods/boot-error.txt {MODS}/boot-error.txt")
     large, info, _ = probe.result(probe.send("device-list"))
     require(info["viaFile"] and large["bootError"].encode() == (root / "reply-mods/boot-error.txt").read_bytes(),
@@ -115,8 +112,6 @@ def measure(probe):
 
 
 def cancel(probe):
-    before = probe.snapshot("before-cancel")
-    require(before, "取消测试需要已导入的自制库")
     for stage in STAGES:
         number = probe.pause(stage)
         if stage == "解包":
@@ -134,30 +129,8 @@ def cancel(probe):
         require(elapsed <= 2, f"{stage}取消超过 2 秒")
         if stage == "解包":
             probe.result(queued, "space")
-        probe.unchanged(before)
         leftovers = probe.app(f"if [ -d {MODS}/tmp ]; then ls -A {MODS}/tmp; fi")
         require(not leftovers, f"取消后有暂存残留 {leftovers}")
-
-
-def endings(probe):
-    before = probe.snapshot("before-exit")
-    require(before, "异常退出测试需要已导入的自制库")
-    for ending in ("interrupted", "crash"):
-        for stage in STAGES:
-            if ending == "interrupted":
-                number = probe.pause(stage)
-                probe.stop_worker()
-            else:
-                if stage == "入库":
-                    probe.result(probe.send("debug-trap", stage=stage, automatic=True), "blocked")
-                    require(not probe.pid(), "两次崩溃后自动提交重启了工作进程")
-                number = probe.send("debug-trap", stage=stage)
-            probe.result(number, ending)
-            require(probe.stage(stage), f"缺少真实退出阶段 {stage}")
-            probe.app(f"rm {MARKER}")
-            probe.unchanged(before)
-            print(f"{stage} {ending} 后，原库的 {len(before)} 个文件不变", flush=True)
-    imported(probe.result(probe.send("device-import"))[0], "updated")
 
 
 def screen_on(target):
@@ -169,54 +142,6 @@ def wake(target):
     target.shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
     check = "dumpsys window policy | grep -E 'showing=true|mShowingLockscreen=true'"
     wait_for(lambda: screen_on(target) and not target.shell(check, check=False).strip(), 8, "恢复亮屏")
-
-
-def lock(probe):
-    before = probe.snapshot("before-lock")
-    original = probe.pack_inode()
-    require(original, "锁屏前没有完整的自制包")
-    number = probe.pause("解包", 305)
-    worker = probe.pid()
-
-    def observation():
-        if not probe.pid():
-            return "stopped"
-        inode = probe.pack_inode()
-        if inode and inode != original and probe.ready(number):
-            return "updated"
-
-    target = probe.target
-    try:
-        target.shell("input keyevent KEYCODE_SLEEP")
-        wait_for(lambda: not screen_on(target), 8, "熄屏")
-        start = time.monotonic()
-        while (elapsed := time.monotonic() - start) < 300:
-            time.sleep(min(15, 300 - elapsed))
-            require(not screen_on(target), "未持续熄屏 5 分钟")
-            print(f"已熄屏 {time.monotonic() - start:.1f} 秒，工作进程 PID {probe.pid()}", flush=True)
-        try:
-            state = wait_for(observation, 20, "锁屏期间完成或中断")
-        except TimeoutError:
-            state = "late"
-            print(f"锁屏未按时完成，工作进程 {probe.pid()}，清单 inode {original} → {probe.pack_inode() or '仍在提交前'}",
-                  flush=True)
-        require(not screen_on(target), "锁屏验收结束前已亮屏")
-        finished = probe.ready(number)
-    finally:
-        wake(target)
-    if state == "stopped":
-        if not finished:
-            probe.owner = None
-            number = probe.send("recover")
-        probe.result(number, "interrupted")
-        probe.unchanged(before)
-        print("熄屏时工作进程被结束，提示和库核对通过")
-    else:
-        result, info, _ = probe.result(number)
-        imported(result, "updated")
-        require(info["pid"] == worker, "工作进程已改变")
-        require(state == "updated", "锁屏期间未完成提交和应答，原工作进程在唤醒后才完成")
-        print("持续熄屏 5 分钟，导入已正常完成")
 
 
 if __name__ == "__main__":

@@ -19,11 +19,10 @@ PACKAGE = "dev.pjdfa.game"
 ABI = "arm64-v8a"
 NDK = TOOLS["ndkRuntime"].version
 WORK_LIBRARIES = {"libPJDKit.so", "libpjdfjni.so"}
-VARIANTS = ("debug", "release")
 
 
 def run(args):
-    return build(config.load(require_inputs=False))
+    return build(config.load(require_inputs=False), release=args.release)
 
 
 def debug_key(args):
@@ -44,39 +43,36 @@ def debug_key(args):
     print("已创建本机调试身份，保存在 private/android-user/，仅供本地构建")
 
 
-def build(cfg):
+def build(cfg, *, release=False):
+    variant = "release" if release else "debug"
     output = cfg.build / "android"
     assets = runtime.app_assets(cfg.profile)
-    prepare(cfg, output, assets)
-    gradle(cfg)
-    packages = output / "app/outputs/apk"
-    signatures = set()
-    for variant in VARIANTS:
-        apk = packages / variant / f"app-{variant}.apk"
-        signatures.add(inspect_apk(cfg, apk, assets, variant))
-        print(f"{variant} 通过核验 {apk}，{apk.stat().st_size} 字节")
-    if len(signatures) != 1:
+    prepare(cfg, output, assets, variant)
+    gradle(cfg, variant)
+    apk = output / "app/outputs/apk" / variant / f"app-{variant}.apk"
+    cert = inspect_apk(cfg, apk, assets, variant)
+    debug = output / "app/outputs/apk/debug/app-debug.apk"
+    if release and debug.is_file() and certificate(cfg, debug) != cert:
         raise ValueError("本机两个验证包的签名不同，无法覆盖安装")
-    print("两个变体调试签名一致")
-    return packages / "debug/app-debug.apk"
+    print(f"{variant} 通过核验 {apk}，{apk.stat().st_size} 字节")
+    return apk
 
 
-def prepare(cfg, output, assets):
+def prepare(cfg, output, assets, variant):
     from pjd import kit_android
 
-    for variant in VARIANTS:
-        host = runtime.build_host(cfg, cfg.profile, output / "host" / variant,
-                                  release=variant == "release", adrenotools=True)
-        if (b"env.txt:" in host.read_bytes()) != (variant == "debug"):
-            raise ValueError(f"{variant} 宿主的外部环境文件入口有误")
-        # 随上游一起核对可选的小库。当前走系统驱动，只打包运行层。
-        for library in sorted(host.parent.glob("*.so")):
-            if library != host:
-                check_elf(library, NDK)
-                print(f"附带库 {library.name} 通过 NDK 和 16 KiB 检查")
-        jni = output / "jni" / variant / ABI
-        copy_changed(host, jni / host.name)
-        kit_android.prepare(cfg, jni, release=variant == "release")
+    host = runtime.build_host(cfg, cfg.profile, output / "host" / variant,
+                              release=variant == "release", adrenotools=True)
+    if (b"env.txt:" in host.read_bytes()) != (variant == "debug"):
+        raise ValueError(f"{variant} 宿主的外部环境文件入口有误")
+    # 随上游一起核对可选的小库。当前走系统驱动，只打包运行层。
+    for library in sorted(host.parent.glob("*.so")):
+        if library != host:
+            check_elf(library, NDK)
+            print(f"附带库 {library.name} 通过 NDK 和 16 KiB 检查")
+    jni = output / "jni" / variant / ABI
+    copy_changed(host, jni / host.name)
+    kit_android.prepare(cfg, jni, release=variant == "release")
     for name, source in assets.items():
         copy_changed(source, output / "assets" / name)
 
@@ -88,12 +84,12 @@ def copy_changed(source, target):
     shutil.copyfile(source, target)
 
 
-def gradle(cfg):
+def gradle(cfg, variant):
     env = dict(os.environ, JAVA_HOME=str(cfg.tools["jdk"]), ANDROID_HOME=str(cfg.tools["platform"].parents[1]),
                GRADLE_USER_HOME=str(cfg.build / "gradle-home"), ANDROID_USER_HOME=str(cfg.root / "private/android-user"))
+    task = variant.capitalize()
     command = [cfg.executable("gradle"), "--console=plain", f"-PpjdKernel={modkit.kernel_digest(cfg)}",
-               ":app:assembleDebug", ":app:testDebugUnitTest",
-               ":app:assembleRelease", ":app:testReleaseUnitTest"]
+               f":app:assemble{task}", f":app:test{task}UnitTest"]
     if cfg.main != cfg.root:
         store = cfg.main / "private/android-user/debug.keystore"
         if not store.is_file():
@@ -118,10 +114,16 @@ def inspect_apk(cfg, apk, assets, variant):
     print(f"AAPT2 已核对歌姬计划A {PACKAGE}，主进程、:work、:game，SDK 31/36，游戏分类和返回键")
     check_contents(apk, assets, cfg.build / "android/jni", variant)
     subprocess.run([tools / "zipalign.exe", "-c", "-P", "16", "4", apk], check=True, timeout=10)
+    cert = certificate(cfg, apk)
+    print("APK 按 16 KiB 对齐，调试签名验证通过")
+    return cert
+
+
+def certificate(cfg, apk):
+    tools = cfg.tools["buildTools"]
     signature = subprocess.check_output([cfg.tools["jdk"] / "bin/java.exe", "-jar", tools / "lib/apksigner.jar",
                                          "verify", "--print-certs", apk], timeout=15)
     cert, = [line for line in signature.splitlines() if b"certificate SHA-256 digest:" in line]
-    print("APK 按 16 KiB 对齐，调试签名验证通过")
     return cert
 
 
