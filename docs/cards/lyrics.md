@@ -32,7 +32,10 @@
 - 【实】日版的字库贴图归档是加密的，本项目不解密。字表 `fontmap.farc` 没有加密。所以补字分两半：
   - **内核（K7）**只写字表 `fontmap.farc` 的完整副本，和 `tables/font.tsv`，里面是从哪一格拷到哪一格。
   - **宿主（C8）**等游戏把字库贴图上传完，在显卡上把 40×40 的格子从一张图集拷到另一张。做法照 PJDIOS 的 `features/zh-hans/native/JP108.inc`，那份是苹果的写法，要重写；它按摘要认四张图集，日版 1.0.9 的摘要 C8 要重核。
-- 图集里都没有的字，用许可清楚的开源字体在构建时画好点阵，不用系统字体。
+- 【实，仅电脑】[字形名单](../../features/zh-hans/glyphs.txt)取 Unicode 17.0 的 8105 条 kTGH，扣除日版表 15、17、18 已有的字，再加入 ↗、█、嚕、樑、啰、阇。另保留 PJDIOS 的 EXTRA 里已有的「嫲」，以兼容已有的补字表。1343 个字形中，196 个超出 16 位，只保留点阵，不能写入当前 FMH3 和 TSV。U+200B 只登记宽度 0。
+- 【实，仅电脑】[构建](../../pjd/glyphs.py)用思源黑体 SC 常规、粗体各画 1343 格，每格 40×40。白色 BC3 颜色面，透明度量化为八级，行从下向上。包长 4,297,600 字节。独立[解码](../../pjd/glyph_check.py)核对 2686 格的方向、边界和墨迹，抽样拼图在 `private/logs/C8/glyphs.png`。
+- 【静】会话读 [font.tsv](../formats/tables.md)，没有层或空表时跳过。显卡回放在一次上传完成后调用弱符号 `ext_texture_uploaded`，无实现时不做事。只给整张单级 4096×4096 BC3 计算摘要。按值记纹理描述，配对时重新查存储，不持有宿主贴图指针。改写后整批放一道屏障。
+- 【静】调试包在启动前有 `files/test/check-font` 时，每个字重回读一次。目标格逐字节比对源压缩块和自带点阵，遮去写入区域后比对目标整图的 SHA-256。只记录摘要和检查结果。回读会等待队列完成，测时、测内存时移走标志并重启。
 - 四组各 270 格，歌名、衣装名先于歌词。放不下的显示方框，不拒歌。
 - 【静】PJDIOS 按“Eden 144 首加简中”的成品取字，换成原版做底以后，要按实际导入的歌取字。
 
@@ -52,4 +55,5 @@
 | --- | --- |
 | 插件 | `features/` 的 `long-lyrics`、`zh-hans` |
 | 内核 | `modkit/Sources/PJDModKit/` 的 `ChineseFont.swift`、`Localization.swift`、`AndroidLyrics.swift` |
-| 读 `font.tsv` 的 C 代码 | `native/devmods/nvn/PJDFontTable.h` |
+| 读 `font.tsv` 和上传后补字 | `native/devmods/nvn/PJDFontTable.h`、`native/session/font*`、[自制用例](../../tests/session/font.c) |
+| 名单、BC3 和独立回读 | `pjd/glyph_list.py`、`pjd/glyphs.py`、`pjd/glyph_check.py`、[自制用例](../../tests/test_glyphs.py)、[试验层和日志](../../pjd/font_probe.py) |

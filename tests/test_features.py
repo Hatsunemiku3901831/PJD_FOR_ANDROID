@@ -23,7 +23,7 @@ DEVICE = (
     "achievement-display chart-unlock device-names edit-motion-stop high-frame-rate keyboard long-lyrics "
     "module-id motion-step song-id song-limit touch-pad wide-sprites zh-hans"
 ).split()
-DEFAULT = "achievement-display chart-unlock device-names dlc-patch edit-motion-stop long-lyrics play-events song-limit wide-sprites".split()
+DEFAULT = "achievement-display chart-unlock device-names dlc-patch edit-motion-stop long-lyrics play-events song-limit wide-sprites zh-hans".split()
 CUTS = [
     0x886DFC, 0x886E70, 0x1888E0, 0x2010A4, 0x201360, 0x201384, 0x424320, 0x424354, 0x4243F0,
     0x1DD124, 0x614E1C, 0x6150D4, 0x618D6C, 0x618E00, 0x61C3A8, 0x61C41C, 0x61C43C, 0x61C480,

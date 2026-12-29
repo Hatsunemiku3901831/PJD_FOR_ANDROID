@@ -256,7 +256,11 @@ modkit/Tests/PJDModKitTests/ArtTests.swift	edit	K10	核封面改名及目录长�
 modkit/Sources/PJDModKit/AndroidSceneStudy.swift	new	K10	在进程内按原件清单与底和内核版本保留上一批场景分析值，不存号段、别名或归档正文	否
 modkit/Sources/PJDModKit/AndroidCore.swift	new	K15	仅按核过的另唱记录改日版歌表和日期，按表序压紧	否
 modkit/Tests/PJDModKitTests/AndroidCoreTests.swift	new	K15	核对素材库、自带谱、另唱、同开与十轮连续应用	否
-profiles/v589824/0100F3100DA46000/features.json	new	C1	安卓启用名单及改写照抄来源，C2 加入成绩、歌词、难度、衣装名，C7 加入宽表和补丁目录	否
+profiles/v589824/0100F3100DA46000/features.json	new	C1	安卓启用名单及改写照抄来源，C2 加入成绩、歌词、难度、衣装名，C7 加入宽表和补丁目录，C8 加入补字	否
 profiles/v589824/0100F3100DA46000/official-charts.tsv	new	C2	全部官方号的极限及 EX 极限标记，独立于玩家装的 DLC	否
 native/devmods/host/PJDRoster.h	edit	C2	运行号拒绝非规范前导零，和写表约定一致	是
+native/runtime/nxnative/dm/android/gfx_vk_exec_copies.inc	插行	C8	上传完成后调用可选贴图回调	可
+features/zh-hans/glyphs.txt	new	C8	安卓离线字形名单，保留上游已有字形	否
+features/zh-hans/OFL.txt	new	C8	字形包的字体许可	否
+features/zh-hans/Unicode.txt	new	C8	规范汉字码位来源许可	否
 features/song-limit/feature.json	edit	C2	登记安卓恢复上次选曲观察门，避免换号后读取不存在的成绩	是

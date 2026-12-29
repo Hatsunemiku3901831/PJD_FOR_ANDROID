@@ -8,7 +8,8 @@
     "chart-unlock",
     "device-names",
     "wide-sprites",
-    "dlc-patch"
+    "dlc-patch",
+    "zh-hans"
   ],
   "copies": [
     {"feature": "high-frame-rate", "cut": "0x2010a4", "start": 16, "source": "0x2010b0", "size": 20}

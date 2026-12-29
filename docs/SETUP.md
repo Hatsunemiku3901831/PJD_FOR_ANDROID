@@ -42,6 +42,8 @@ python -B tools/gate.py check index delta diff py doctor
 - 新装的放 `%LOCALAPPDATA%\PJD_FOR_ANDROID`。
 - [版本表](../android/gradle/libs.versions.toml) 固定 AGP 8.10.1、Kotlin 2.2.0 和 Compose BOM 2025.05.01。Wrapper JAR 的实测 SHA-256 为 `2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046`。
 
+【实，仅电脑】编译 APK 前，按[来源和摘要](../THIRD-PARTY.md)把 `SourceHanSansSC-Regular.otf`、`SourceHanSansSC-Bold.otf` 放在 `private/lab/C8/`，副本也可从主目录读取。运行 `python -B -m pjd.glyphs` 生成补字点阵，`python -B -m pjd.glyph_check` 解码核对。构建离线读已登记名单，无需游戏字表和 Unihan。只有复核名单时才另放同表列出的 `Unihan.zip`，执行 `python -B -m pjd.glyph_list private/lab/C8/Unihan.zip`，需要已核的日版镜像。
+
 Python 依赖：`lz4`、`capstone`、`pillow`、`fonttools`、`pyyaml`、`backports.zstd`，这台电脑都有。版本见[依赖表](../requirements.txt)。
 
 ## 从哪里下载

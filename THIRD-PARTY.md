@@ -15,6 +15,16 @@
 | [SQLite 官方合并源码 3.55.0](https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip) | [sqlite3.c](native/third_party/sqlite/sqlite3.c)、[sqlite3.h](native/third_party/sqlite/sqlite3.h) | 公有领域，原声明保留在源码中 | 【实】保留原件空白及文本差异，构建时逐件核 SHA3-256，C 文件为 `0ec0baba5c3f7d2a1b50193495f90d4336bf218d7d10ee29af0c7dedf16d3156` |
 | PJDIOS `ba4bea40bd6b` | [成绩](tests/extension/test.c)、[歌词](tests/lyric_runtime/test_observer.c)、[升级](tests/upgrade/test.c)、[衣装名](tests/devmods/names.c)、[表格](tests/devmods/tables.c)，[难度核对](pjd/scores.py)参照 `pjdios/chart_access.py` | MIT，全文见下 | 【实】五份 C 用例按原路径导入，输入由本项目自制 |
 
+## 简中补字
+
+【网】[思源黑体 SC 2.005R](https://github.com/adobe-fonts/source-han-sans/releases/tag/2.005R) 由 Adobe 发布，许可 [SIL OFL 1.1](features/zh-hans/OFL.txt)，保留字体名称 Source。构建产物名为 `glyphs.bc3`，继续按 OFL 1.1 分发。【网】[Unihan 17.0.0](https://www.unicode.org/Public/17.0.0/ucd/) 按 [Unicode License V3](features/zh-hans/Unicode.txt) 使用，只取 kTGH 2013 码位求差集。两份许可与字形包一起放在 `assets/font/`。OTF 和 Unihan 原件不进 APK。
+
+| 电脑上的输入 | 【实】SHA-256 |
+| --- | --- |
+| [SourceHanSansSC-Regular.otf](https://raw.githubusercontent.com/adobe-fonts/source-han-sans/2.005R/OTF/SimplifiedChinese/SourceHanSansSC-Regular.otf) | `f1d8611151880c6c336aabeac4640ef434fa13cbfbf1ffe82d0a71b2a5637256` |
+| [SourceHanSansSC-Bold.otf](https://raw.githubusercontent.com/adobe-fonts/source-han-sans/2.005R/OTF/SimplifiedChinese/SourceHanSansSC-Bold.otf) | `df2b90f5bcc6d01dfc964cec5f6d535d6b6aebd26ed7fd79a9c1b3f2112fcb6b` |
+| [Unihan.zip](https://www.unicode.org/Public/17.0.0/ucd/Unihan.zip) | `f7a48b2b545acfaa77b2d607ae28747404ce02baefee16396c5d2d7a8ef34b5e` |
+
 ## 电脑端
 
 | 来源 | 用在哪里 | 许可 | 状态 |

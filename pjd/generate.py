@@ -15,7 +15,9 @@ from pjd import config, features, manifest, recipe, recipe_build, recipe_check, 
 
 def input_headers(profile, out):
     """宿主构建使用输入表和演奏布局，模块和着色器的发布目录不含宿主头文件。"""
-    tables = {"ext_overlay_table.h": _overlay(profile / "overlay.tsv"),
+    from pjd import glyphs
+    tables = {"font_glyphs.h": glyphs.header(),
+              "ext_overlay_table.h": _overlay(profile / "overlay.tsv"),
               "play_layout.h": (profile / "play_layout.h").read_text("utf-8"),
               "PJDKeyMap.h": _keyboard(profile.parents[1] / profile.name / "keyboard.tsv")}
     out.mkdir(parents=True, exist_ok=True)

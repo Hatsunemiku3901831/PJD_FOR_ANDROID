@@ -9,7 +9,7 @@ from pathlib import Path
 from pjd import config, romfs_image, runtime, score_check
 
 REMOTE = "/data/local/tmp/pjdfa-native"
-PROGRAMS = ("observe", "menu", "menu-action", "romfs_image", "input", "descriptor_pool", "autoplay")
+PROGRAMS = ("observe", "menu", "menu-action", "romfs_image", "input", "descriptor_pool", "autoplay", "font")
 FIXTURES = ("fixture.img", "many.img", "files.map")
 
 
@@ -31,7 +31,10 @@ def build(cfg, out):
     cc = [cfg.executable("ndkRuntime"), "--target=aarch64-linux-android31", "-O2", "-ffixed-x18",
           "-D_GNU_SOURCE", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
           "-I", dm / "android/compat/include", "-I", dm / "host", "-I", generated]
-    subprocess.run([*cc, "-I", cfg.root / "native/session", session / "observe.c", session / "observe.S",
+    gfx = ["-I", dm / "android",
+           "-I", dm / "gfx/nvn", "-I", dm / "gfx/nvn/include", "-I", dm / "gfx/tex",
+           "-I", dm / "third_party/vulkan-headers/include"]
+    subprocess.run([*cc, *gfx, "-I", cfg.root / "native/session", session / "observe.c", session / "observe.S",
                     out / "gen/entry.elf.S", dm / "host/hle.c", dm / "host/hle_bigstack.c",
                     dm / "host/ext_unity.c", "-o", out / "observe"], check=True, timeout=30)
     for name, flags in (("menu", []), ("menu-action", ["-DWITH_ACTION"])):
@@ -47,10 +50,10 @@ def build(cfg, out):
     subprocess.run([*cc, "-include", "darwin_compat.h", "-I", zstd, session / "romfs_image.c",
                     compat / "darwin_compat.c", zstd / "zstddeclib.c", "-o", out / "romfs_image"],
                    check=True, timeout=30)
-    subprocess.run([*cc, "-DDM_ANDROID=1", "-include", "darwin_compat.h", "-I", dm / "android",
-                    "-I", dm / "gfx/nvn", "-I", dm / "gfx/nvn/include", "-I", dm / "gfx/tex",
-                    "-I", dm / "third_party/vulkan-headers/include", session / "descriptor_pool.c",
+    subprocess.run([*cc, "-DDM_ANDROID=1", "-include", "darwin_compat.h", *gfx, session / "descriptor_pool.c",
                     "-lm", "-o", out / "descriptor_pool"], check=True, timeout=30)
+    subprocess.run([*cc, "-DDM_ANDROID=1", "-include", "darwin_compat.h", *gfx, session / "font.c",
+                    compat / "sha256.c", "-o", out / "font"], check=True, timeout=30)
     romfs_fixtures(out)
     scores = out / "scores-test"
     scores.mkdir(exist_ok=True)

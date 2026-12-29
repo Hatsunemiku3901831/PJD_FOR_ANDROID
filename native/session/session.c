@@ -1,4 +1,5 @@
 #include "pjd_host.h"
+#include "font.h"
 #include "../../features/autoplay/native/autoplay.h"
 #include <limits.h>
 #include <stdio.h>
@@ -54,6 +55,7 @@ void dm_session_start(void) {
     play_path("DM_SAVE", data, isolated, "save");
     play_path("PJD_RECORDS", data, isolated, "records.sqlite3");
     play_path("PJD_SESSION", data, isolated, "session");
+    pjd_font_start(getenv("PJD_LAYER"));
     PlayBegin begin = NULL;
 #ifndef DM_RELEASE
     const char *script = getenv("PJD_SCRIPTED_PLAY");

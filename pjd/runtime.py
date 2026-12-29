@@ -18,7 +18,7 @@ SCORE_SOURCES = (ROOT / "features/long-lyrics/native/lyrics.c", ROOT / "features
 SQLITE = ROOT / "native/third_party/sqlite"
 HOST_SOURCES = (ROOT / "native/ext/hooks.c", ROOT / "native/session/pjd_host.c",
                 ROOT / "native/session/keyboard.c", ROOT / "native/session/play_state.c", *PLAY_SOURCES,
-                *SCORE_SOURCES, ROOT / "native/session/scores.c")
+                ROOT / "native/session/font.c", *SCORE_SOURCES, ROOT / "native/session/scores.c")
 
 
 def shader_inventory(path, report):
@@ -41,7 +41,8 @@ def app_assets(profile):
         sys.path[:] = previous
     theme = android_profile.theme(profile.name)
     layouts = ["theme.tsv", *(f"{name}.png" for name in android_profile.LAYOUTS)]
-    return ui_font_assets() | {f"overlay/{name}": theme / name for name in layouts}
+    from pjd import glyphs
+    return glyphs.assets() | ui_font_assets() | {f"overlay/{name}": theme / name for name in layouts}
 
 
 def build_host(config, profile, out, sources=(), *, release=False, adrenotools=False):

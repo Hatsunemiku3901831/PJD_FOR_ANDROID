@@ -92,6 +92,8 @@ static void copy_b2t(const p_copy_b2t *c, int to_texture) {
     else { vkCmdCopyImageToBuffer(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, b, 1, &r);
         void vk_gpu_wrote(uint64_t a, uint64_t n); vk_gpu_wrote(c->src, span); vk_readback_unknown(); }
     vk_img_barrier_all(cb);
+    extern void ext_texture_uploaded(vkimg_t *, const tex_t *, const VkBufferImageCopy *, uint64_t, uint64_t) __attribute__((weak));
+    if (to_texture && ext_texture_uploaded) ext_texture_uploaded(im, c->tex, &r, c->src, span);
 }
 // Scaled copies of depth and stencil: Adreno blits no depth-stencil format (Pokémon Legends: Arceus copies its 1920x1080 D24S8 depth to a 480x270 one, which stayed unwritten), so each
 // aspect goes image → buffer, through dm/android/shaders/depthscale.comp (the nearest texel), buffer → image. Two device buffers kept from copy to copy, grown when a region needs more
