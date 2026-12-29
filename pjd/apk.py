@@ -98,7 +98,7 @@ def gradle(cfg):
         if not store.is_file():
             raise ValueError("请先在主目录完成调试包构建，副本使用主目录的调试签名")
         command.append(f"-PpjdDebugStore={store}")
-    subprocess.run(command, cwd=cfg.root / "android", env=env, check=True, timeout=150)
+    subprocess.run(command, cwd=cfg.root / "android", env=env, check=True, timeout=400)
 
 
 def inspect_apk(cfg, apk, assets, variant):
