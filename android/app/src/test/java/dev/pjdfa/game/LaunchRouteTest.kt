@@ -13,6 +13,15 @@ class LaunchRouteTest {
     private val crashed = LaunchCheck(ready, first)
     private val mod = LaunchCheck(ready, modError = "无法挂载 MOD 结果。")
 
+    @Test fun resumeDownloadOnColdOpenOnly() {
+        for (entry in listOf(Entry.ICON, Entry.RECENTS)) {
+            assertEquals(Manage(), route(entry, false, pendingDownload = true))
+            assertEquals(Resume, route(entry, true, pendingDownload = true))
+        }
+        assertEquals(ConfirmImport, route(Entry.SHARE, true, pendingDownload = true))
+        assertEquals(Inspect, route(Entry.RETRY, false, pendingDownload = true))
+    }
+
     @Test fun runningGameComesFirstEvenWhenTheFilesHaveChanged() {
         for (check in listOf(null, ok, crashed, mod, LaunchCheck(Unavailable("缺生成物")))) {
             assertEquals(Resume, route(Entry.ICON, true, check))

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import dev.pjdfa.game.entryTrial
 import dev.pjdfa.game.work.WorkTask
 import dev.pjdfa.game.work.workError
 import java.io.File
@@ -18,6 +19,12 @@ internal interface ImportDocuments {
 
 // 只在工作服务的长任务线程读取授权的内容地址。目录沿用选择器授予的树权限。
 internal fun withImportSource(context: Context, task: WorkTask, call: (ByteArray) -> ByteArray): ByteArray {
+    val request = Json.parseToJsonElement(task.request.decodeToString()).jsonObject
+    if ("download" in request) {
+        val area = entryTrial(context.filesDir)?.root ?: context.filesDir
+        val input = JsonObject(request + ("available" to JsonPrimitive(area.usableSpace)))
+        return DownloadStore(area).run(task, input, call)
+    }
     val resolver = context.contentResolver
     val documents = object : ImportDocuments {
         override fun open(uri: String) = resolver.openInputStream(Uri.parse(uri)) ?: throw IOException()
@@ -39,13 +46,13 @@ internal fun withImportSource(context: Context, task: WorkTask, call: (ByteArray
             return result
         }
     }
-    return stageImport(context.cacheDir.resolve("import"), task, documents, call)
+    return stageImport(context.cacheDir.resolve("import"), task, documents, call, request)
 }
 
 internal fun stageImport(
     cache: File, task: WorkTask, documents: ImportDocuments, call: (ByteArray) -> ByteArray,
+    request: JsonObject = Json.parseToJsonElement(task.request.decodeToString()).jsonObject,
 ): ByteArray {
-    val request = Json.parseToJsonElement(task.request.decodeToString()).jsonObject
     val uri = request.string("source")
     if (!uri.startsWith("content://")) return call(task.request)
     val source = ImportSource(uri, request.string("name"), request.getValue("folder").jsonPrimitive.boolean,

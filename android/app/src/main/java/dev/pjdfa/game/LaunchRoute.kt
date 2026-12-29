@@ -31,10 +31,11 @@ internal data class Prepare(val entry: Entry, val buildBase: Boolean, val cleanu
 internal data class Start(val game: Ready, val withoutMods: Boolean) : Destination
 
 // 快捷方式和分享不进检查。重试只跳过上次异常，不能跳过缺文件和格式错误。
-internal fun route(entry: Entry, running: Boolean, check: LaunchCheck? = null): Destination = when {
+internal fun route(entry: Entry, running: Boolean, check: LaunchCheck? = null, pendingDownload: Boolean = false): Destination = when {
     entry == Entry.SHARE -> ConfirmImport
     entry == Entry.SHORTCUT || entry == Entry.GAME_MENU -> Manage()
     running -> Resume
+    pendingDownload && (entry == Entry.ICON || entry == Entry.RECENTS) -> Manage()
     check == null -> Inspect
     check.game === missingBase -> check.preparationError?.let { Manage(it, canBypass = false) }
         ?: Prepare(entry, buildBase = true)

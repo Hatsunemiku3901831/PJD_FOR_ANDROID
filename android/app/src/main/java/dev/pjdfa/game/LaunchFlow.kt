@@ -3,17 +3,19 @@ package dev.pjdfa.game
 import android.content.Context
 import android.os.SystemClock.elapsedRealtime
 import android.util.Log
+import dev.pjdfa.game.manager.DownloadStore
 
 internal data class Decision(val destination: Destination, val running: Boolean)
 
 internal class LaunchFlow(private val context: Context) {
     val trial = entryTrial(context.filesDir)
     val history = GameHistory(context, trial)
+    val downloads = DownloadStore(trial?.root ?: context.filesDir)
 
     fun open(entry: Entry, preparationError: String? = null): Decision {
         val begin = elapsedRealtime()
         val running = history.running()
-        val next = route(entry, running)
+        val next = route(entry, running, pendingDownload = downloads.hasPending())
         if (next != Inspect) return Decision(next, running)
 
         history.archive.recover()

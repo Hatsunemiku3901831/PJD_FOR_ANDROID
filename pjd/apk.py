@@ -145,6 +145,7 @@ def check_manifest(dump, *, release=False):
         main: {"exported": "true", "launchMode": "2"},
         main + "/meta-data[@name='android.app.shortcuts']": {},
         "uses-permission[@name='android.permission.FOREGROUND_SERVICE']": {},
+        "uses-permission[@name='android.permission.INTERNET']": {},
         "uses-permission[@name='android.permission.FOREGROUND_SERVICE_DATA_SYNC']": {},
         f"application/service[@name='{PACKAGE}.WorkService']": {
             "process": ":work", "exported": "false", "foregroundServiceType": "0x00000001",
@@ -172,6 +173,12 @@ def check_manifest(dump, *, release=False):
                and item.find("category[@name='android.intent.category.DEFAULT']") is not None
                for item in manifest.findall(main + "/intent-filter")):
         raise ValueError("APK 缺少压缩包分享入口")
+    if not any(item.find("action[@name='android.intent.action.VIEW']") is not None
+               and item.find("category[@name='android.intent.category.DEFAULT']") is not None
+               and item.find("category[@name='android.intent.category.BROWSABLE']") is not None
+               and [data.attrib for data in item.findall("data")] == [{"scheme": "divamodmanager"}]
+               for item in manifest.findall(main + "/intent-filter")):
+        raise ValueError("APK 缺少一键安装入口")
     if app.get("process", PACKAGE) != PACKAGE:
         raise ValueError("APK 的默认进程不是主进程")
     for component in app:

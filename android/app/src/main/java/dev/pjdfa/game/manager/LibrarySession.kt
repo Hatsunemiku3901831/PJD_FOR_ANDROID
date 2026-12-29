@@ -12,7 +12,9 @@ internal fun interface LibraryApi {
 }
 
 internal data class Position(val index: Int = 0, val top: Int = 0)
-internal data class ImportSource(val uri: String, val name: String, val folder: Boolean = false, val bytes: Long? = null)
+internal data class ImportSource(
+    val uri: String, val name: String, val folder: Boolean = false, val bytes: Long? = null, val download: JsonObject? = null,
+)
 internal data class ImportItem(val name: String, val result: String, val reason: String?)
 
 internal class LibraryCursor {
@@ -26,6 +28,7 @@ internal class LibraryCursor {
     var summaryScroll = 0
     var expanded = false
     var confirm: List<ImportSource>? = null
+    var install: InstallPrompt? = null
     private var beforeSearch = Position()
 
     fun search(active: Boolean) {
@@ -146,6 +149,7 @@ internal class LibrarySession(
                 put("name", source.name)
                 put("folder", source.folder)
                 source.bytes?.let { put("sourceBytes", it) }
+                source.download?.let { put("download", it) }
                 put("available", library!!.freeBytes)
                 put("imported", java.time.Instant.now().toString())
             }

@@ -8,6 +8,10 @@
 | [PJDIOS](https://github.com/Hatsunemiku3901831/PJDIOS-C2Research) `ba4bea40bd6b255aa9754108d58f9a48461c6633` | `modkit`、`features`、`profiles`、`native/eden`、`native/devmods` | MIT，© 2026 PJDIOS contributors，全文见下 | 【实】A1 已导入 |
 | libarchive、liblzma、stb_vorbis、TOMLDecoder、DSC 参数表 | 随 PJDIOS 导入 `modkit` | [来源、版本和许可](modkit/THIRD-PARTY.md) | 【实】A1 已导入 |
 
+## 一键安装
+
+【网】2026-12-29 核对 [GameBanana 条款](https://gamebanana.com/wikis/334)、[接口说明](https://gamebanana.com/wikis/1899)和 [DivaModArchive v1](https://divamodarchive.com/api/v1.json)。[管理器](docs/cards/manager.md)仅响应玩家点按，按帖子访问 GameBanana apiv11 或 DivaModArchive v1。后者的 [robots.txt](https://divamodarchive.com/robots.txt) 禁止爬取 API，不做批量抓取。两站的内容不随程序分发，包另按作者许可使用。只实现协议和接口，没有引入第三方代码。
+
 ## 成绩会话
 
 | 来源 | 用在哪里 | 许可 | 状态 |

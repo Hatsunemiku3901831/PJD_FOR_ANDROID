@@ -285,6 +285,8 @@ class GameFilesTest {
     @Test fun appSuppliesTheEnvironment() {
         val ready = inspectGame(root, images) as Ready
         val env = ready.environment(debug = false)
+        assertFalse("DM_LAN" in env)
+        assertFalse("DM_LAN" in ready.environment(debug = true))
         assertEquals(generated.resolve("mods").path, env["EXT_APP_MODULES"])
         assertEquals(generated.resolve("shaders.dmsv").path, env["DM_VK_SHADERS"])
         assertEquals(root.resolve("game/romfs.img").path, env["DM_ROMFS"])

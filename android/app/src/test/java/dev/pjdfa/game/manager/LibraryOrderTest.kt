@@ -24,7 +24,9 @@ class LibraryOrderTest {
     }
 
     private val requests = ArrayDeque<Request>()
-    private val api = LibraryApi { operation, _, advance, reply ->
+    private lateinit var input: JsonObject
+    private val api = LibraryApi { operation, data, advance, reply ->
+        input = data
         val request = Request(operation, advance, reply)
         requests.add(request)
         return@LibraryApi { request.stops++ }
@@ -33,6 +35,22 @@ class LibraryOrderTest {
     private fun opened() = LibrarySession(api).also { next("device-list").list("默认") }
     private val source = ImportSource("content://test/archive", "测试.zip")
     private val progress = WorkProgress("检查", 3, 5, 12)
+
+    @Test fun downloadUsesExistingImportQueueAndOnlyTheConfirmedSelection() {
+        val session = opened()
+        val file = InstallLink("posts", 826, null).post(archive).files[1]
+        session.startImport(listOf(file.source()))
+        val first = next("device-import")
+        assertEquals(file.record, input["download"])
+        assertEquals(file.url, input.string("source"))
+        session.startImport(listOf(source))
+        assertTrue(requests.isEmpty())
+        first.ok()
+        next("device-list").list("默认")
+        session.startImport(listOf(source))
+        next("device-import")
+        assertFalse("download" in input)
+    }
 
     @Test fun listIssuedBeforePlanSwitchIsStaleEvenBeforeTheSwitchReplies() {
         val session = opened()

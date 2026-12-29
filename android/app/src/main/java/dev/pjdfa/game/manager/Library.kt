@@ -69,7 +69,9 @@ private fun packFrom(doc: JsonObject): Pack {
     return Pack(
         doc.string("id"), doc.string("name"), doc.getValue("enabled").jsonPrimitive.boolean,
         doc.getValue("bytes").jsonPrimitive.long, doc.string("author"), doc.string("version"),
-        source.text("name") ?: listOfNotNull(source.text("site"), source.text("type"), source.text("id")).joinToString(" / "),
+        source.text("name") ?: listOfNotNull(source.text("site"), source.text("type"), source.text("id"),
+            source.text("file")?.let { "文件号 $it" }, source.text("index")?.let { "序号 $it" },
+            source.text("filename"), source.date("updated", "网站更新"), source.date("downloaded", "下载")).joinToString(" / "),
         doc.text("description").orEmpty(), doc.array("labels").map { Layer.valueOf(it.jsonPrimitive.content.uppercase()) },
         doc.text("summary").orEmpty(), doc.array("notes").map { it.jsonPrimitive.content }, items,
     )
@@ -83,6 +85,9 @@ private val contentLayers = mapOf(
 internal fun JsonObject.string(key: String) = getValue(key).jsonPrimitive.content
 internal fun JsonObject.array(key: String): List<JsonElement> = this[key]?.jsonArray.orEmpty()
 private fun JsonObject.text(key: String) = this[key]?.jsonPrimitive?.contentOrNull
+private fun JsonObject.date(key: String, label: String) = text(key)?.toLongOrNull()?.let {
+    "$label ${java.time.Instant.ofEpochSecond(it).toString().take(10)}"
+}
 
 // 沿用 B7 的去向，只决定同一组按钮的先后，不再做启动判断。
 internal fun Manage.actions(playing: Boolean) = when {

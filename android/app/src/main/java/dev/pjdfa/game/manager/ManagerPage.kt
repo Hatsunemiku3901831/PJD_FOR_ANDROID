@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
+import android.widget.EditText
+import android.widget.Toast
 import dev.pjdfa.game.AutoPlaySetting
 import dev.pjdfa.game.BuildConfig
 import dev.pjdfa.game.Entry
@@ -19,6 +21,7 @@ internal class ManagerPage(
     private val transfer: ((SaveArchive) -> String) -> Unit,
     private val trial: Boolean,
     private val appLibrary: LibrarySession,
+    private val downloads: DownloadStore,
 ) {
     companion object {
         private const val EXPORT = 1
@@ -30,6 +33,7 @@ internal class ManagerPage(
     private var screen: LibraryScreen? = null
     private var dialog: AlertDialog? = null
     private var canBypass = true
+    private var offeredResume = false
 
     fun show(page: Manage, playing: Boolean, notice: String?, restoring: Boolean) {
         detach()
@@ -45,9 +49,9 @@ internal class ManagerPage(
             if (appLibrary.canImport && appLibrary.cursor.confirm != null) {
                 dialog?.dismiss()
                 confirmation(appLibrary.cursor.confirm!!)
-            }
+            } else showInstall()
         }
-        appLibrary.cursor.confirm?.let { confirmation(it) }
+        appLibrary.cursor.confirm?.let { confirmation(it) } ?: showInstall()
     }
 
     fun remember() = screen?.remember()
@@ -106,19 +110,56 @@ internal class ManagerPage(
     fun confirm(sources: List<ImportSource>) {
         screen?.remember()
         appLibrary.cursor.launchProblem()
+        appLibrary.cursor.install = null
         appLibrary.cursor.confirm = sources
+    }
+
+    fun install(raw: String) {
+        if (appLibrary.busy && !appLibrary.preparing) {
+            Toast.makeText(context, R.string.manager_busy, Toast.LENGTH_LONG).show()
+            return
+        }
+        screen?.remember()
+        offeredResume = false
+        if (!downloads.hasPending()) appLibrary.lookup(raw)
+        else Toast.makeText(context, "请先继续或取消上次的下载", Toast.LENGTH_LONG).show()
+    }
+
+    private fun showInstall() {
+        val cursor = appLibrary.cursor
+        if (appLibrary.status is ActivityStatus.Importing) offeredResume = false
+        if (cursor.install == null && !offeredResume && appLibrary.canImport && downloads.hasPending()) {
+            downloads.pending()?.let { file ->
+                offeredResume = true
+                cursor.install = InstallPrompt("上次下载没有完成，可以从断点继续。", resume = file)
+            }
+        }
+        val prompt = cursor.install ?: return
+        dialog?.dismiss()
+        dialog = context.installDialog(prompt, appLibrary, downloads)
     }
 
     @Suppress("DEPRECATION")
     private fun pickMod() = with(context) {
-        val choices = arrayOf(getString(R.string.manager_pick_packs), getString(R.string.manager_pick_folder))
+        val choices = arrayOf(getString(R.string.manager_pick_packs), getString(R.string.manager_pick_folder),
+            if (downloads.hasPending()) "继续下载" else "粘贴链接")
         dialog = AlertDialog.Builder(this).setTitle(R.string.manager_import)
             .setItems(choices) { _, index ->
                 if (index == 0) {
                     val files = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                     startActivityForResult(files, PACKS)
-                } else startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), FOLDER)
+                } else if (index == 1) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), FOLDER)
+                else if (downloads.hasPending()) {
+                    offeredResume = false
+                    showInstall()
+                } else {
+                    val input = EditText(this).apply { hint = "divamodmanager:" }
+                    dialog = AlertDialog.Builder(this).setTitle("粘贴链接").setView(input)
+                        .setMessage("打开后会向网站请求一次帖子信息。")
+                        .setPositiveButton("打开") { _, _ -> install(input.text.toString()); showInstall() }
+                        .setNegativeButton(R.string.manager_cancel, null).show()
+                }
             }
             .setNegativeButton(R.string.manager_cancel, null).show()
     }

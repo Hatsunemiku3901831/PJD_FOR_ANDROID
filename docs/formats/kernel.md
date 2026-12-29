@@ -83,6 +83,8 @@
 
 `device-import` 可另传 `origin` 作为来源。手动导入按 [P11](../MODS.md) 读根下的网页资料。每份报告中的 `folder` 是配置所在的相对目录，`id`、`name`、`author`、`version` 是包资料，`input` 指原件清单，`bytes` 是该包的预留量，`source` 是来源，`preview` 指预览文件。来源和版本均不改变包身份。
 
+【静】[一键安装](../cards/manager.md)复用 `origin`，依次存 `site`、`type`、`id`、`file` 或 `index`、`filename`、`updated`、`downloaded`。两站分别为 `gamebanana` 和 `divamodarchive`。类型沿用链接的 Mod、Sound、Wip 或后者的 `post_type`。帖子号和文件号为正整数，后者用从 0 开始的文件序号代替文件号。网站更新和完成下载的时刻用 UTC 秒。内核把来源交给报告和列表中的 `source`。下载地址、断点和校验值不进库。
+
 - `pack.json` 中的 `inputs.hashes` 按导入顺序记录同一身份各份原始清单的 SHA-256，包括认得出身份但未获接收的份。`inputs.accepted` 从 1 起数，指这次最后收下的是该身份的第几份。每次成功导入都写，单份也写。收件报告同样带这个字段。整组摘要只用于识别重导。原始增量包可能没有单独的目录，清理或查坏时只沿 `input` 和原件索引找文件。
 - `songs` 逐首列 `original`、`status`、`charts`、`revision` 和背景检查 `pv`。不合格时有 `reason`。运行号 `slot` 按当前状态计算。同一批里由后一个同身份包替换的歌标为 `replaced`，保留该版曲目，运行号为空。
 - 【实，仅电脑】表里声明的普通谱在本包一张都没找到时记作 `unbacked`，留下原号和原因，不发号。有自带谱却全坏的为 `rejected`。有效谱按输出路径列在 `charts`，每档的 `path` 为本包有效目录中的源路径，`revision` 按原谱计算。翻唱在有效原歌上方时，原歌的 `rewrite` 记翻唱包身份，`title` 采用翻唱的歌名。翻唱本身不另发号，被盖住的写 `covered` 和 `winner`。

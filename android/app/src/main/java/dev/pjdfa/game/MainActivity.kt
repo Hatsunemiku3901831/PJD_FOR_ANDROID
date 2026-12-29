@@ -27,7 +27,9 @@ class MainActivity : Activity() {
 
     private val flow by lazy { LaunchFlow(applicationContext) }
     private val library get() = host ?: LibraryHost(applicationContext).also { host = it }
-    private val manager by lazy { ManagerPage(this, { enter(it) }, ::transfer, flow.trial != null, library.session) }
+    private val manager by lazy {
+        ManagerPage(this, { enter(it) }, ::transfer, flow.trial != null, library.session, flow.downloads)
+    }
     private var request = 0
     private var visible = false
     private var playing = false
@@ -72,7 +74,7 @@ class MainActivity : Activity() {
         GAME_MENU -> Entry.GAME_MENU
         RECENTS -> Entry.RECENTS
         WITHOUT_MODS -> Entry.WITHOUT_MODS
-        Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> Entry.SHARE
+        Intent.ACTION_VIEW, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> Entry.SHARE
         else -> Entry.ICON
     }
 
@@ -86,7 +88,8 @@ class MainActivity : Activity() {
         dispatch {
             val decision = flow.open(entry, failure)
             val page = decision.destination
-            val sources = if (page == ConfirmImport) importSources(from) else emptyList()
+            val link = if (from.action == Intent.ACTION_VIEW) from.dataString.orEmpty() else null
+            val sources = if (page == ConfirmImport && link == null) importSources(from) else emptyList()
             return@dispatch display@{
                 playing = decision.running
                 if (!playing && host?.session?.busy == true && page != ConfirmImport) {
@@ -111,7 +114,7 @@ class MainActivity : Activity() {
                     Resume -> resumeGame()
                     is Manage -> showManager(page, restoring = restoring)
                     ConfirmImport -> {
-                        manager.confirm(sources)
+                        if (link != null) manager.install(link) else manager.confirm(sources)
                         showManager(Manage())
                     }
                     Inspect -> error("尚未完成启动检查")

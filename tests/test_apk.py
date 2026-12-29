@@ -22,6 +22,8 @@ DUMP = """N: android=http://schemas.android.com/apk/res/android (line=2)
         A: android:name="android.permission.FOREGROUND_SERVICE"
       E: uses-permission
         A: android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"
+      E: uses-permission
+        A: android:name="android.permission.INTERNET"
       E: application
         A: android:debuggable=true
         A: android:appCategory=0
@@ -33,6 +35,15 @@ DUMP = """N: android=http://schemas.android.com/apk/res/android (line=2)
               E: meta-data
                 A: android:name="android.app.shortcuts"
                 A: android:resource=@0x7f000000
+              E: intent-filter
+                  E: action
+                    A: android:name="android.intent.action.VIEW"
+                  E: category
+                    A: android:name="android.intent.category.DEFAULT"
+                  E: category
+                    A: android:name="android.intent.category.BROWSABLE"
+                  E: data
+                    A: android:scheme="divamodmanager"
               E: intent-filter
                   E: action
                     A: android:name="android.intent.action.SEND"
@@ -122,6 +133,11 @@ class ApkTests(unittest.TestCase):
             ('process=":work"', 'process=":game"'),
             ('foregroundServiceType=0x00000001', 'foregroundServiceType=0x00000002'),
             ('FOREGROUND_SERVICE_DATA_SYNC', 'FOREGROUND_SERVICE_MEDIA_PLAYBACK'),
+            ("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"),
+            ("android.intent.action.VIEW", "other"),
+            ("android.intent.category.BROWSABLE", "other"),
+            ('scheme="divamodmanager"', 'scheme="https"'),
+            ('scheme="divamodmanager"', 'scheme="divamodmanager"\n                    A: android:host="gamebanana.com"'),
             ("exported=true", 'exported=true\n            A: android:process=":work"'),
             ('taskAffinity="dev.pjdfa.game.game"', 'taskAffinity="dev.pjdfa.game"'),
             ("launchMode=2", "launchMode=0"),
