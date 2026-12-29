@@ -16,7 +16,7 @@ THERMAL = "dumpsys battery | grep temperature; dumpsys thermalservice | grep 'Th
 FOCUS = (memory.WINDOW_FOCUS + " | "
          rf"grep -E '[[:space:]]{re.escape(PACKAGE)}/({re.escape(PACKAGE)})?\.GameActivity([[:space:]}}]|$)'")
 BASELINE = "[memory] lazy=2 image_blocks=0 compact=1 sets=512"
-EVENTS = (r"\[play\] |\[scores\] |\[memory\] lazy=|DM_CTL: (press |peek |env PJD_)|fs mount savedata:|save commit #1:|three plain renames|"
+EVENTS = (r"\[play\] |\[scores\] |\[memory\] lazy=|DM_CTL: (press |peek |env PJD_)|fs mount savedata:|save commit #[13]:|three plain renames|"
           r"\[movie\] (Stop|AVC: output)|\[nvn\] on-screen up to frame |FATAL |CRASH sig=")
 SESSION = "files/test/session"
 ERRORS = (OSError, ValueError)
@@ -328,7 +328,7 @@ class Game:
         self.started = int(match[3])
         if not self.log and not any(line.endswith(self.session) for line in log.splitlines()):
             return
-        self.log = self.selection + log
+        self.log = self.selection + self.song_log(log)
         if "three plain renames" in log or "FATAL " in log or "CRASH sig=" in log:
             raise ValueError("游戏日志包含换档或运行异常")
 
@@ -376,11 +376,27 @@ class Game:
         stopped = self.log.count("[movie] Stop")
         self.press(("Plus", "A"), "开场结束", lambda s: s.count("[movie] Stop") > stopped, 2.3)
         self.press(("A",), "菜单首次提交", lambda s: self.state == "menu" and "save commit #1:" in s, 3.8)
-        # 新存档首次进选曲可能先进入教学，长按 Plus 退出教学。
-        self.press(("A", "A", "A", ("Plus", 1.4), "A"), "选曲列表", lambda s: "[play] select " in s, 3.2)
+        # 新档首次连写三次，提示和街机模式都要确认。教学首判可能迟于最后一次确认。
+        fresh = "save commit #3:" in self.log
+        keys = ("A",) if fresh else ("A", "A", "A", ("Plus", 1.4), "A")
+        self.press(keys, "选曲列表或教学", lambda s: "[play] select " in s or "[play] begin" in s,
+                   3.2, final_timeout=45 if fresh else None)
+        if "[play] begin" in self.log:
+            self.event("首次教学")
+            self.press((("Plus", 2.),), "教学返回选曲",
+                       lambda s: "[play] return" in s and "[play] select " in s, 5)
+            self.data["tutorial"] = True
+            self.log = self.song_log(self.log)
         self.phase = "选曲"
         self.event("选曲")
         self.cool()
+
+    def song_log(self, log):
+        # 只在解析时排除已退出的教学事件。保留启动、成绩和异常信息，原始日志照存。
+        if not self.data.get("tutorial"):
+            return log
+        intro, _, songs = log.partition("[play] return")
+        return re.sub(r"^.*\[play\] (controls |begin\b).*\n", "", intro, flags=re.M) + songs
 
     def sample(self):
         if self.now() < self.next_sample:
@@ -500,7 +516,7 @@ class Game:
         self.event("正常退出")
 
     def read_log(self):
-        return self.save_log("log.txt", self.reader, 6).decode("utf-8", "replace")
+        return self.song_log(self.save_log("log.txt", self.reader, 6).decode("utf-8", "replace"))
 
     def save_log(self, name, command, timeout):
         try:

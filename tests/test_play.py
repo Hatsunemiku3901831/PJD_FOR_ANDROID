@@ -151,6 +151,9 @@ class FakeAdb:
             if self.fault == "disconnect":
                 self.disconnect = True
                 return "pid=17\nstarting\t17\t123\ttest\n"
+            if self.phase == "教学加载" and self.now >= self.begin:
+                self.phase, self.state = "教学", "playing"
+                self.log += "[play] controls autoplay=judge delay=0\n[dm] 9.0s [play] begin\n"
             if self.phase == "前奏" and self.now >= self.begin:
                 self.phase, self.state = "演奏", "playing"
                 self.log += "[play] controls autoplay=judge delay=0\n[dm] 20.0s [play] begin\n"
@@ -181,11 +184,23 @@ class FakeAdb:
                 self.state = "menu"
                 self.log += "save commit #1: /data/files/test/save.work swapped atomically\n"
                 self.phase = "菜单"
+                if self.fault.startswith("fresh-"):
+                    self.log += "save commit #2: test\nsave commit #3: test\n"
+                    self.confirmed = 0
             elif self.phase == "菜单":
                 if self.fault == "tutorial" and key != "Plus":
                     return ""
+                if self.fault.startswith("fresh-") and self.fault != "fresh-direct":
+                    self.confirmed += key == "A"
+                    if self.confirmed == 5 and self.fault != "fresh-no-event":
+                        self.phase, self.begin = "教学加载", self.now + 18
+                    return ""
                 self.phase = "选曲"
                 self.log += SELECT
+            elif self.phase == "教学":
+                if key == "Plus" and self.fault != "fresh-stuck":
+                    self.log += "[scores] commit official=12345678\n[play] return\n" + SELECT
+                    self.phase, self.state = "选曲", "menu"
             elif self.phase == "选曲":
                 if key == "Right":
                     if self.fault == "wrap" and not self.finished:
@@ -196,7 +211,7 @@ class FakeAdb:
                     self.extreme = self.finished
                 else:
                     assert key == "A"
-                    if self.fault in ("late-begin", "no-begin"):
+                    if self.fault in ("late-begin", "no-begin", "fresh-no-begin"):
                         self.phase = "前奏"
                         self.begin = self.now + (25 if self.fault == "late-begin" else 300)
                         self.at_loading = len(self.presses)
@@ -204,7 +219,8 @@ class FakeAdb:
                     self.phase = "演奏"
                     self.begin = self.now
                     self.state = "playing"
-                    self.log += f"[play] controls autoplay={self.mode} delay={self.delay}\n"
+                    mode = "off" if self.fault == "fresh-wrong-mode" else self.mode
+                    self.log += f"[play] controls autoplay={mode} delay={self.delay}\n"
                     self.log += "[dm] 20.0s [play] begin\n"
             elif self.phase == "结算":
                 if self.fault in ("result-menu", "rewards"):
@@ -419,6 +435,31 @@ class Watchdog(unittest.TestCase):
         data = self.execute("tutorial")
         self.assertIsNone(data["failure"])
         self.assertTrue(any("Plus~1.40" in cmd for cmd in self.fake.calls))
+
+    def test_first_play_excludes_tutorial_but_preserves_source(self):
+        data = self.execute("fresh-tutorial")
+        self.assertIsNone(data["failure"])
+        self.assertEqual((self.fake.confirmed, data["begin_s"], data["score"]), (5, 20, 900))
+        self.assertEqual(self.fake.presses, ["Plus", "A"] + ["A"] * 5 + ["Plus", "A", "A"])
+        raw = (self.folder / "log.txt").read_text("utf-8")
+        self.assertEqual(raw.count("[play] begin"), 2)
+        self.assertIn("[scores] commit official=12345678", raw)
+
+    def test_first_menu_can_skip_tutorial_or_run_out_of_events(self):
+        data = self.execute("fresh-direct")
+        self.assertIsNone(data["failure"])
+        self.assertEqual(self.fake.presses.count("Plus"), 1)
+        for case in ("fresh-no-event", "fresh-stuck"):
+            with self.subTest(case):
+                data = self.execute(case)
+                self.assertIn("5 次", data["failure"])
+                self.assertEqual(self.fake.confirmed, 5)
+                self.assertLessEqual(self.fake.presses.count("Plus"), 6)
+                self.assertFalse(self.fake.samples)
+
+    def test_tutorial_cannot_supply_missing_begin_or_control_mode(self):
+        self.assertIn("首次判定", self.execute("fresh-no-begin")["failure"])
+        self.assertIn("模式或延迟不符", self.execute("fresh-wrong-mode")["failure"])
 
     def test_total_deadline_stops_sample_loop(self):
         data = self.execute("never-finish", end=8)
