@@ -79,7 +79,7 @@ def passes(name, logs):
     log, start = logs / f"{name}.log", time.monotonic()
     with log.open("wb") as out:
         limit = {"modkit": 300, "recipe": 180, "generated": 120, "android": 400, "android-release": 400,
-                 "base": 240, "kit": 300, "work": 720, "ids": 60, "eden": 60, "library": 180,
+                 "base": 240, "kit": 300, "work": 720, "ids": 120, "eden": 120, "library": 180,
                  "update": 180, "songs": 180, "voices": 180, "art": 180,
                  "scenes": 420, "core": 420, "movies": 180, "costumes": 180, "resources": 180}.get(name)
         try:

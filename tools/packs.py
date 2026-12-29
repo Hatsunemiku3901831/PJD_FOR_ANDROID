@@ -84,7 +84,7 @@ def replay(cfg, task, scratch, sources, logs, index, key, clean):
         folder = logs / json.loads(saved.read_bytes())
         if (folder / "results.json").is_file():
             return folder
-    folder = logs / f"run-{time.time_ns()}-{index}"
+    folder = logs / f"run-{time.time_ns()}-{key[:12]}-{index}"
     execute(cfg, sources, task, folder, scratch)
     saved.parent.mkdir(parents=True, exist_ok=True)
     store(saved, folder.name)

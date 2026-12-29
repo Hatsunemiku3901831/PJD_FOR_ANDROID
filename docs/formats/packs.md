@@ -2,7 +2,7 @@
 
 【静】`python -B tools/gate.py K11 packs` 读取本机的 21 份[代表包](../SPEC.md#9-自动测试)，用原始歌表、配置、文件名和谱面算期望。只把生成的表和证据留在本机 `private/logs/K11/`。原始目录大小含日志，实际入库按 [R08](../MODS.md#2-从包到目录) 排除日志和不收的文件。
 
-【静】[入口](../../tools/packs.py)按包分八片，Core 和 X Song Pack 各占一片。单片执行 `python -B tools/packs.py --shard 1/8`，编号从 1 到 8。只核对组合时用 `--combined`。首次需在 WSL 的项目专属缓存准备独立库，目录在该副本的编译缓存下。每个来源只传一次，两个空库分别导入。输入、内核或期望变化的部分重跑，`--clean` 强制重做两轮。
+【静】[入口](../../tools/packs.py)按包分八片，Core 和 X Song Pack 各占一片。单片执行 `python -B tools/packs.py --shard 1/8`，编号从 1 到 8。只核对组合时用 `--combined`。首次需在 WSL 的项目专属缓存准备独立库，目录在该副本的编译缓存下。并行运行的日志目录名包含时间戳、包组合缓存键的前 12 位和轮次。每个来源只传一次，两个空库分别导入。输入、内核或期望变化的部分重跑，`--clean` 强制重做两轮。
 
 【静】先各包独立启用并应用。组合按 14 个 Eden 曲包、Core、X Song Pack、Restore、Hyperbole、Green Peony、Miku sings SEGA、For The Sky 排序。全开后停用 Core，再让 X Song Pack 与 Eden X 交换位置，最后全部停用。保留前面各次结果供逐件回读。
 
