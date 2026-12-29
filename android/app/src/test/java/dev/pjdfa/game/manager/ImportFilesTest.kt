@@ -60,6 +60,24 @@ class ImportFilesTest {
         }
     }
 
+    @Test fun splitArchiveIsIdentifiedBeforeOpening() {
+        stream = { error("不应打开单个分卷") }
+        for (part in listOf("导入.7z.001", "导入.7Z.012")) {
+            val result = failure(task(archive.copy(name = part)))
+            val text = result.string("message")
+            assertTrue(part in text && "分卷" in text && "先解压" in text)
+        }
+    }
+
+    @Test fun messagesPreserveDetailsAndTellWhatToDo() {
+        assertTrue("先解压" in importReason("不支持 ZIP 加密包"))
+        assertEquals("包内路径无效：'a/../p'", importReason("unsafe relative path 'a/../p'"))
+        assertEquals("保留原提示", importReason("保留原提示"))
+        val message = "剩余空间不足，需要 2102913 字节，可用 1048576 字节"
+        assertEquals("$message，还差 1054337 字节", spaceMessage(message))
+        assertEquals("无法读取存储空间", spaceMessage("无法读取存储空间"))
+    }
+
     @Test fun knownSizeStopsBeforeOpeningAndReportsBothByteCounts() {
         stream = { error("空间不足仍打开了文件") }
         val problem = failure(task(archive, 1))

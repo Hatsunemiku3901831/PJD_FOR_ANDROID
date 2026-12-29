@@ -57,6 +57,9 @@ internal fun stageImport(
     if (!uri.startsWith("content://")) return call(task.request)
     val source = ImportSource(uri, request.string("name"), request.getValue("folder").jsonPrimitive.boolean,
         request["sourceBytes"]?.jsonPrimitive?.long)
+    if (!source.folder && source.name.contains(Regex("""(?i)\.7z\.[0-9]{3,}$"""))) {
+        return workError("invalid", "《${source.name}》是 7z 分卷，请先解压全部分卷，再导入完整文件夹")
+    }
     val copy = ImportCopy(documents, task, request.getValue("available").jsonPrimitive.long, source.bytes)
     // 上一次工作进程被终止时可能还没执行 finally。长任务串行，这里只有上次暂存的内容。
     try {

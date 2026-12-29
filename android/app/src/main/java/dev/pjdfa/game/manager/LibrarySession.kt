@@ -17,6 +17,20 @@ internal data class ImportSource(
 )
 internal data class ImportItem(val name: String, val result: String, val reason: String?)
 
+internal fun importReason(message: String): String = when {
+    message.startsWith("unsafe relative path ") ->
+        "包内路径无效：" + message.removePrefix("unsafe relative path ")
+    "加密包" in message && "解压" !in message -> "$message，请先解压，再导入完整文件夹"
+    else -> message
+}
+
+internal fun spaceMessage(message: String): String {
+    val counts = Regex("""需要 (\d+) 字节，可用 (\d+) 字节""").find(message) ?: return message
+    val (required, free) = counts.destructured
+    val missing = required.toLong() - free.toLong()
+    return if (missing > 0) "$message，还差 $missing 字节" else message
+}
+
 internal class LibraryCursor {
     var query = ""
     var searching = false
@@ -166,7 +180,7 @@ internal class LibrarySession(
 
     private fun importItems(source: ImportSource, result: JsonObject) = buildList {
         result["rejected"]?.jsonPrimitive?.contentOrNull?.let {
-            add(ImportItem(source.name, "rejected", it))
+            add(ImportItem(source.name, "rejected", importReason(it)))
         }
         for (entry in result.array("packs")) {
             val pack = entry.jsonObject
@@ -295,7 +309,9 @@ internal class LibrarySession(
     }
 
     private fun JsonObject.failure() = this["error"]?.jsonObject?.let {
-        ActivityStatus.Failure(it.string("code"), it.string("message"))
+        val code = it.string("code")
+        val message = it.string("message")
+        ActivityStatus.Failure(code, if (code == "space") spaceMessage(message) else message)
     }
 
     private fun reportFailure(error: ActivityStatus.Failure) {

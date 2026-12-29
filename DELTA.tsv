@@ -185,7 +185,7 @@ modkit/Tests/PJDModKitTests/AndroidUpdateMatrixTests.swift	new	K12	逐步重开�
 modkit/Tests/PJDModKitTests/AndroidUpdateTests.swift	new	K12、K13、K6	核查影片、更新、重导的谱面和登记、补号、末份拒收与重新接收、嵌套包、来源和损坏原件，改写旧记录后同步更新摘要，坏歌表行跳过后仍按 U05 收下并保持原号	否
 modkit/Sources/PJDModKit/AndroidDisk.swift	new	K13	发布前同步文件和目录，按一次改名生效的清单完成落位，随库清单保留包名	否
 modkit/Sources/PJDModKit/AndroidOpen.swift	new	K13、K9、K8、M2	空闲开库时清理无引用的内容，核对登记、文件和结果，按上次选择排除坏包并重新应用，按摘要隔离损坏的包记录，重开库时沿用本次场景限额，恢复应用时沿用影片上限，换底时核对上次发布快照并用旧原件重合	否
-modkit/Tests/cuts/check.py	new	K13	逐点终止导入、缺谱更新与启用后重导等任务，核对库、登记、结果与重做摘要，覆盖恢复补号和登记已有或为空的应用，核对发布前不露出结果	否
+modkit/Tests/cuts/check.py	new	K13	逐点终止导入、缺谱更新与启用后重导等任务，核对库、登记、结果与重做摘要，覆盖恢复补号和登记已有或为空的应用，核对发布前不露出结果。D4 用内核完整列表核实原件摘要	否
 modkit/Tests/cuts/damage.py	new	K13	自制损坏文件核对清理和恢复，含旧件、共用影片、方案、原始摘要孤儿、长度与选择漏项，两份记录各验五种损坏和修复后的内容摘要	否
 modkit/Tests/cuts/observe.c	new	K13	只在 Linux 验收命令记录实际写入、删除、改名和同步	否
 modkit/Tests/cuts/recovery.py	new	K13	按恢复表核对覆盖、待应用变更、衣装、发号及结果与登记的中断恢复	否

@@ -163,9 +163,10 @@ def sequence(trial, rows, short, limit):
     with target.stage("巡检" if short else "整曲", limit):
         deadline = target.active_now() + limit
         for row in rows:
-            level = row["short" if short else "highest"]
-            song = play.Song(row["slot"], level, 120 if short else 600)
-            folder = trial.logs / f"pv-{row['original']}"
+            brief = row.get("brief", short)
+            level = row["short" if brief else "highest"]
+            song = play.Song(row["slot"], level, 120 if brief else 600)
+            folder = trial.logs / row.get("folder", f"pv-{row['original']}")
             folder.mkdir()
             data = dict(mode="judge", delay_ms=0, without=False, original=row["original"],
                         pv=song.pv, difficulty=level, key=row["key"])
@@ -176,10 +177,10 @@ def sequence(trial, rows, short, limit):
                 else:
                     game.launch("judge", 0)
                     game.enter()
-                game.inspect(song, short, Samples())
+                game.inspect(song, brief, Samples())
                 log = game.read_log()
                 require("CRASH" not in log and "FATAL " not in log, "游戏异常")
-                if short:
+                if brief:
                     require((folder / "play.png").is_file() and "[play] begin" in log and "[play] return" in log,
                             "没有进歌、截图或退歌证据")
                 else:

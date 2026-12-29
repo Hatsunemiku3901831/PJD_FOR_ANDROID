@@ -48,6 +48,9 @@ def compare(left, right, tag):
 def command(root, operation, cut=None, failure=False, pause=None, **args):
     payload = dict(base=str(root / "base"), mods=str(root / "mods"), media=str(root / "media"),
                    out=str(root), mounted=[], busy=False, imported="fixture", available=2**33)
+    # 破损用例要用原件摘要定位实物。传 available 会得到省略 input 的管理器列表。
+    if operation == "list":
+        del payload["available"]
     payload.update(args)
     env = os.environ.copy()
     if cut is not None:

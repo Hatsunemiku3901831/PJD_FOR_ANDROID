@@ -1,0 +1,16 @@
+case	result	detail
+truncated	unchanged	损坏
+locked	unchanged	加密
+volumes	unchanged	分卷时应提示先解压
+config	unchanged	config.toml
+parent	unchanged	a/../p
+absolute	unchanged	/root.txt
+chart	partial	四档中困难谱坏，只收其余三档
+audio	partial	原号 20000 的主音轨坏，20001 正常
+small	space	解包前说明需要和可用字节
+write	space	写入时空间用尽，保留原库，清空临时文件
+kill30	interrupt	导入三成时中断
+kill70	interrupt	导入七成时中断
+publish	interrupt	应用中断后保留旧结果
+cancel	cancel	应用取消后保留旧结果
+overflow	limited	普通槽 585 个，最后 15 首待用，应用两次结果相同

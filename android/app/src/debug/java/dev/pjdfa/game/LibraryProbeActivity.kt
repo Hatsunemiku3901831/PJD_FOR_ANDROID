@@ -115,7 +115,9 @@ class LibraryProbeActivity : Activity() {
             }
             else -> {
                 val started = folder.resolve("$step.progress")
-                val cancel = api.call(task.operation, task.request, { started.createNewFile() }, ::reply)
+                val cancel = api.call(task.operation, task.request, { progress ->
+                    started.appendText("${progress.stage}\t${progress.done}\t${progress.total}\n")
+                }, ::reply)
                 if (!output.exists()) jobs[key] = cancel
                 return
             }
