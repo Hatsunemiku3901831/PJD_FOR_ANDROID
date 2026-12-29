@@ -1,6 +1,6 @@
 # 工程入口
 
-规则见 [AGENTS](AGENTS.md)。本机计划 `PLAN.md`、交接 `HANDOFF2.md` 和 `local/` 不入库。
+规则见 [AGENTS](AGENTS.md)。本机计划和交接不入库。
 
 把日版《Project DIVA MEGA39's》1.0.9 移植到安卓。
 
@@ -16,12 +16,11 @@ python -B tools/gate.py check index delta diff py doctor
 
 以 `ALL PASS` 结尾才算过。把 `check` 换成卡号，日志在 `private/logs/<卡号>/`。
 
-游戏运行时用 `python -B tools/build.py mem --card B4 --seconds 30` 每秒记录一次[内存和温度](docs/cards/workspace.md)。
-
-准备无人值守测试用 `python -B tools/build.py run --no-launch`。随后用 `python -B tools/build.py play 40 Extreme --mode judge --card B8` 验一首。整组命令、输入对照和失败证据见[演奏测试](docs/formats/play.md)。
+[内存采样](docs/cards/workspace.md)和[演奏测试](docs/formats/play.md)分场做。
 
 | 门 | 查什么 |
 | --- | --- |
+| `release` | 核对历史、当前文件和许可 |
 | `index` | 文档链接、篇幅、计划和任务卡对得上 |
 | `delta` | 上游改动登记和限额 |
 | `diff` | 多余的空白改动。要先有一次提交 |

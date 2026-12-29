@@ -24,8 +24,10 @@ android {
         applicationId = "dev.pjdfa.game"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.sdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1"
+        val (major, minor, patch) = listOf(0, 1, 0)
+        versionCode = major * 10000 + minor * 100 + patch
+        versionName = "$major.$minor.$patch"
+        resValue("string", "game_version", game.getValue("build").split('\t')[1])
         ndk { abiFilters += "arm64-v8a" }
         resValue("string", "app_name", game.getValue("name"))
         buildConfigField("String", "GAME_LANGUAGE", "\"${game.getValue("language")}\"")
@@ -82,7 +84,6 @@ abstract class LicenseResources : DefaultTask() {
             for ((name, source) in names.get().zip(texts)) {
                 val raw = source.readText()
                 val body = when {
-                    source.name == "THIRD-PARTY.md" -> raw.substringAfter("## PJDIOS 许可原文").substringAfter("```").substringBefore("```")
                     source.parentFile.name == "wrapper" ->
                         raw.substringBefore("END OF TERMS AND CONDITIONS") + "END OF TERMS AND CONDITIONS"
                     else -> raw
@@ -99,7 +100,7 @@ val notices: LicenseResources.() -> Unit = {
     val sources = linkedMapOf(
         "PJD_FOR_ANDROID" to "LICENSE",
         "NX2Android" to "native/runtime/nxnative/LICENSE",
-        "PJDIOS" to "THIRD-PARTY.md",
+        "PJDIOS" to "docs/licenses/PJDIOS.txt",
         "PJDAndroid" to "docs/licenses/PJDAndroid.txt",
         "TOMLDecoder" to "modkit/Vendor/TOMLDecoder/LICENSE.md",
         "DSC 参数表" to "modkit/LICENSE-DSC.txt",
@@ -114,7 +115,15 @@ val notices: LicenseResources.() -> Unit = {
         "方舟像素字体" to "$third/fusion-pixel-font/LICENSES/ark-pixel/OFL.txt",
         "俐方体" to "$third/fusion-pixel-font/LICENSES/cubic-11/OFL.txt",
         "Galmuri" to "$third/fusion-pixel-font/LICENSES/galmuri/LICENSE.txt",
-        "Kotlin、kotlinx.serialization、Swift（另有运行库例外）" to "android/gradle/wrapper/LICENSE",
+        "Kotlin、kotlinx.serialization" to "android/gradle/wrapper/LICENSE",
+        "Swift、FoundationICU" to "docs/licenses/Swift.txt",
+        "ICU" to "docs/licenses/ICU.txt",
+        "SQLite" to "docs/licenses/SQLite.txt",
+        "deko3d" to "docs/licenses/deko3d.txt",
+        "libadrenotools" to "$third/libadrenotools/LICENSE",
+        "linkernsbypass" to "$third/libadrenotools/lib/linkernsbypass/LICENSE",
+        "思源黑体" to "features/zh-hans/OFL.txt",
+        "Unicode" to "features/zh-hans/Unicode.txt",
     )
     names.set(sources.keys)
     texts.from(sources.values.map(repo::resolve))

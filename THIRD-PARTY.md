@@ -5,7 +5,7 @@
 | 来源 | 用在哪里 | 许可 | 状态 |
 | --- | --- | --- | --- |
 | [NX2Android](https://github.com/shirai91/nx2android) `edb8b502185bb4a67af652296adb93d1d669654f` | `native/runtime` | [MIT](native/runtime/nxnative/LICENSE)，另见[随附组件](native/runtime/nxnative/dm/third_party/README.md)、[libadrenotools](native/runtime/nxnative/dm/third_party/libadrenotools/LICENSE)、[linkernsbypass](native/runtime/nxnative/dm/third_party/libadrenotools/lib/linkernsbypass/LICENSE)、[SGSR](native/runtime/nxnative/dm/android/shaders/sgsr1.LICENSE) | 【实】A1 已导入 |
-| [PJDIOS](https://github.com/Hatsunemiku3901831/PJDIOS-C2Research) `ba4bea40bd6b255aa9754108d58f9a48461c6633` | `modkit`、`features`、`profiles`、`native/eden`、`native/devmods` | MIT，© 2026 PJDIOS contributors，全文见下 | 【实】A1 已导入 |
+| [PJDIOS](https://github.com/Hatsunemiku3901831/PJDIOS-C2Research) `ba4bea40bd6b255aa9754108d58f9a48461c6633` | `modkit`、`features`、`profiles`、`native/eden`、`native/devmods` | MIT，© 2026 PJDIOS contributors，[许可原文](docs/licenses/PJDIOS.txt) | 【实】A1 已导入 |
 | libarchive、liblzma、stb_vorbis、TOMLDecoder、DSC 参数表 | 随 PJDIOS 导入 `modkit` | [来源、版本和许可](modkit/THIRD-PARTY.md) | 【实】A1 已导入 |
 
 ## 一键安装
@@ -17,7 +17,7 @@
 | 来源 | 用在哪里 | 许可 | 状态 |
 | --- | --- | --- | --- |
 | [SQLite 官方合并源码 3.55.0](https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip) | [sqlite3.c](native/third_party/sqlite/sqlite3.c)、[sqlite3.h](native/third_party/sqlite/sqlite3.h) | 公有领域，原声明保留在源码中 | 【实】保留原件空白及文本差异，构建时逐件核 SHA3-256，C 文件为 `0ec0baba5c3f7d2a1b50193495f90d4336bf218d7d10ee29af0c7dedf16d3156` |
-| PJDIOS `ba4bea40bd6b` | [成绩](tests/extension/test.c)、[歌词](tests/lyric_runtime/test_observer.c)、[升级](tests/upgrade/test.c)、[衣装名](tests/devmods/names.c)、[表格](tests/devmods/tables.c)，[难度核对](pjd/scores.py)参照 `pjdios/chart_access.py` | MIT，全文见下 | 【实】五份 C 用例按原路径导入，输入由本项目自制 |
+| PJDIOS `ba4bea40bd6b` | [成绩](tests/extension/test.c)、[歌词](tests/lyric_runtime/test_observer.c)、[升级](tests/upgrade/test.c)、[衣装名](tests/devmods/names.c)、[表格](tests/devmods/tables.c)，[难度核对](pjd/scores.py)参照 `pjdios/chart_access.py` | MIT，[许可原文](docs/licenses/PJDIOS.txt) | 【实】五份 C 用例按原路径导入，输入由本项目自制 |
 
 ## 简中补字
 
@@ -33,7 +33,7 @@
 
 | 来源 | 用在哪里 | 许可 | 状态 |
 | --- | --- | --- | --- |
-| PJDIOS `ba4bea40bd6b` 的 `pjdios/features.py`、`common.py`、`score_hooks.py`、`lyric_hooks.py` | [插件装载器](pjd/features.py)及[兼容层](pjd/shim/pjdios/)，适配登记表、设备版排序、成绩与歌词校验 | MIT，全文见下 | 【实，仅电脑】四个参考文件与固定提交逐字节相同，成绩校验用自制输入对照 |
+| PJDIOS `ba4bea40bd6b` 的 `pjdios/features.py`、`common.py`、`score_hooks.py`、`lyric_hooks.py` | [插件装载器](pjd/features.py)及[兼容层](pjd/shim/pjdios/)，适配登记表、设备版排序、成绩与歌词校验 | MIT，[许可原文](docs/licenses/PJDIOS.txt) | 【实，仅电脑】四个参考文件与固定提交逐字节相同，成绩校验用自制输入对照 |
 | PJDAndroid `96b04b0d55a59750a4d192c6e265ebee44302dbf` | 工具与输入检查、镜像、宿主接口、真机框架、生成流程、六张日版着色器表、安卓构建与游戏入口、调试包部署和真机自测思路、日版号池、精灵表两行和空表路径、镜像读取与路径表、启动检查和镜像用例、JNI 字节传递思路 | [MIT](docs/licenses/PJDAndroid.txt) | 【实】从固定提交适配 |
 | [AGP](https://developer.android.com/build) 8.10.1、[Kotlin](https://kotlinlang.org/) 2.2.0、[kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization/tree/v1.9.0) 1.9.0 | 构建插件、标准库和清单 JSON 解析 | Apache-2.0 | 【实】版本见[构建表](android/gradle/libs.versions.toml)，通过 Google Maven 和 Maven Central 解析 |
 | [JUnit](https://junit.org/junit4/) 4.13.2、[Hamcrest](https://hamcrest.org/) 1.3 | JVM 单元测试 | EPL-1.0、BSD | 【实】测试使用 |
@@ -72,28 +72,46 @@
 | AutoPlay、ModifierAPI | 专有，禁止反编译和取用部件 | 公开说明里的功能 |
 | DivaMixPlus、pjdv_mega39s_android、AutoPlayH | 没有识别到许可证 | 公开说明 |
 
-## PJDIOS 许可原文
+## 发布许可索引
 
-```
-MIT License
+【静】一行对应一份来源。运行层的版本与改动见[上游说明](native/runtime/nxnative/dm/third_party/README.md)，内核的见[内核说明](modkit/THIRD-PARTY.md)。翻译器自带的 Ryujinx、Spv.Generator 和本地化资源随对应组件。SQLite 声明摘自 sqlite3.h。
 
-Copyright (c) 2026 PJDIOS contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+| 目录或组件 | 来源和许可 | 随附原文 |
+| --- | --- | --- |
+| `native/runtime/nxnative` | NX2Android 运行层，MIT | [LICENSE](native/runtime/nxnative/LICENSE) |
+| `modkit` | PJDIOS 及同源插件、地址表和接入代码，MIT | [PJDIOS.txt](docs/licenses/PJDIOS.txt)、[LICENSE-DSC.txt](modkit/LICENSE-DSC.txt) |
+| `PJDAndroid` | 旧工程，MIT | [PJDAndroid.txt](docs/licenses/PJDAndroid.txt) |
+| `android/gradle/wrapper` | Gradle Wrapper，Apache-2.0 | [LICENSE](android/gradle/wrapper/LICENSE)、[NOTICE](android/gradle/wrapper/NOTICE) |
+| `Kotlin` | Kotlin 和 kotlinx.serialization，Apache-2.0 | [LICENSE](android/gradle/wrapper/LICENSE) |
+| `features/zh-hans` | 思源黑体与 Unihan，OFL 1.1 和 Unicode V3 | [OFL.txt](features/zh-hans/OFL.txt)、[Unicode.txt](features/zh-hans/Unicode.txt) |
+| `Swift` | Swift 6.4.4 运行库，Apache-2.0 和运行库例外 | [Swift.txt](docs/licenses/Swift.txt) |
+| `ICU` | [FoundationICU](https://github.com/swiftlang/swift-foundation-icu/tree/swift-6.4.4-RELEASE) 和 [ICU 76.1](https://github.com/unicode-org/icu/blob/release-76-1/LICENSE)，见分项声明 | [FoundationICU.txt](docs/licenses/FoundationICU.txt)、[ICU.txt](docs/licenses/ICU.txt) |
+| `native/third_party/sqlite` | SQLite 3.55.0，公有领域 | [SQLite.txt](docs/licenses/SQLite.txt) |
+| `modkit/Vendor/CArchive` | libarchive | [COPYING](modkit/Vendor/CArchive/COPYING) |
+| `modkit/Vendor/CLzma` | liblzma | [COPYING](modkit/Vendor/CLzma/COPYING)、[COPYING.0BSD](modkit/Vendor/CLzma/COPYING.0BSD) |
+| `modkit/Vendor/TOMLDecoder` | TOMLDecoder | [LICENSE.md](modkit/Vendor/TOMLDecoder/LICENSE.md) |
+| `modkit/Vendor/stb_vorbis` | stb_vorbis | [LICENSE](modkit/Vendor/stb_vorbis/LICENSE) |
+| `native/runtime/nxnative/dm/third_party/bcdec` | bcdec，MIT | [LICENSE](native/runtime/nxnative/dm/third_party/bcdec/LICENSE) |
+| `native/runtime/nxnative/dm/third_party/flip` | NVIDIA FLIP，BSD-3-Clause | [LICENSE](native/runtime/nxnative/dm/third_party/flip/LICENSE) |
+| `native/runtime/nxnative/dm/third_party/fusion-pixel-font` | 融合像素字体及三种来源字体，OFL 1.1 | [OFL.txt](native/runtime/nxnative/dm/third_party/fusion-pixel-font/OFL.txt)、[OFL.txt](native/runtime/nxnative/dm/third_party/fusion-pixel-font/LICENSES/ark-pixel/OFL.txt)、[OFL.txt](native/runtime/nxnative/dm/third_party/fusion-pixel-font/LICENSES/cubic-11/OFL.txt)、[LICENSE.txt](native/runtime/nxnative/dm/third_party/fusion-pixel-font/LICENSES/galmuri/LICENSE.txt) |
+| `native/runtime/nxnative/dm/third_party/libadrenotools` | libadrenotools，BSD-2-Clause | [LICENSE](native/runtime/nxnative/dm/third_party/libadrenotools/LICENSE) |
+| `native/runtime/nxnative/dm/third_party/libadrenotools/lib/linkernsbypass` | linkernsbypass，BSD-2-Clause | [LICENSE](native/runtime/nxnative/dm/third_party/libadrenotools/lib/linkernsbypass/LICENSE) |
+| `native/runtime/nxnative/dm/third_party/libvpx` | libvpx，BSD 及专利声明 | [LICENSE](native/runtime/nxnative/dm/third_party/libvpx/LICENSE)、[PATENTS](native/runtime/nxnative/dm/third_party/libvpx/PATENTS) |
+| `native/runtime/nxnative/dm/third_party/macnativegames` | MacNativeGames，MIT | [LICENSE](native/runtime/nxnative/dm/third_party/macnativegames/LICENSE) |
+| `native/runtime/nxnative/dm/third_party/ryujinx` | Ryujinx，MIT | [LICENSE.txt](native/runtime/nxnative/dm/third_party/ryujinx/LICENSE.txt) |
+| `native/runtime/nxnative/dm/third_party/ryujinx/src/Spv.Generator` | Spv.Generator，MIT | [LICENSE](native/runtime/nxnative/dm/third_party/ryujinx/src/Spv.Generator/LICENSE) |
+| `native/runtime/nxnative/dm/third_party/stb_vorbis` | stb_vorbis | [LICENSE](native/runtime/nxnative/dm/third_party/stb_vorbis/LICENSE) |
+| `native/runtime/nxnative/dm/third_party/vulkan-headers` | Vulkan-Headers，按文件声明 | [LICENSE.md](native/runtime/nxnative/dm/third_party/vulkan-headers/LICENSE.md) |
+| `native/runtime/nxnative/dm/third_party/zstd` | Zstandard，选用 BSD | [LICENSE](native/runtime/nxnative/dm/third_party/zstd/LICENSE) |
+| `native/runtime/nxnative/dm/third_party/flip/tool/stb_image.h` | stb_image.h，许可随头文件 | [stb_image.h](native/runtime/nxnative/dm/third_party/flip/tool/stb_image.h) |
+| `native/runtime/nxnative/dm/third_party/flip/tool/stb_image_write.h` | stb_image_write.h，许可随头文件 | [stb_image_write.h](native/runtime/nxnative/dm/third_party/flip/tool/stb_image_write.h) |
+| `native/runtime/nxnative/dm/third_party/flip/tool/tinyexr.h` | tinyexr.h，许可随头文件 | [tinyexr.h](native/runtime/nxnative/dm/third_party/flip/tool/tinyexr.h) |
+| `native/runtime/nxnative/dm/android/shaders/sr.frag` | SGSR 1.0，BSD-3-Clause | [sgsr1.LICENSE](native/runtime/nxnative/dm/android/shaders/sgsr1.LICENSE) |
+| `native/runtime/nxnative/dm/gfx/nvn/include/nvn.h` | h1k421，MIT | [nvn.h](native/runtime/nxnative/dm/gfx/nvn/include/nvn.h) |
+| `native/runtime/nxnative/dm/gfx/nvn/nvn_tex.c` | [deko3d](https://github.com/devkitPro/deko3d/blob/master/LICENSE)，zlib | [deko3d.txt](docs/licenses/deko3d.txt) |
+| `native/runtime/nxnative/dm/tools/tt_dat/Lzham.cs` | LZHAM，公有领域，来源声明在文件头 | [Lzham.cs](native/runtime/nxnative/dm/tools/tt_dat/Lzham.cs) |
+| `native/runtime/nxnative/dm/gfx/tools/dmsh_xlate_bin/Gommon.dll` | [Gommon](https://github.com/GreemDev/Gommon/blob/master/LICENSE)，MIT | [Gommon.txt](docs/licenses/Gommon.txt) |
+| `native/runtime/nxnative/dm/gfx/tools/dmsh_xlate_bin/Humanizer.dll` | [Humanizer](https://github.com/Humanizr/Humanizer/blob/main/license.txt)，MIT | [Humanizer.txt](docs/licenses/Humanizer.txt) |
+| `native/runtime/nxnative/dm/gfx/tools/dmsh_xlate_bin/Microsoft.IO.RecyclableMemoryStream.dll` | [Microsoft.IO.RecyclableMemoryStream](https://github.com/microsoft/Microsoft.IO.RecyclableMemoryStream/blob/master/LICENSE)，MIT | [RecyclableMemoryStream.txt](docs/licenses/RecyclableMemoryStream.txt) |
+| `native/runtime/nxnative/dm/gfx/tools/dmsh_xlate_bin/MsgPack.dll` | [MsgPack](https://github.com/msgpack/msgpack-cli/blob/master/LICENSE.txt)，Apache-2.0 | [MsgPack.txt](docs/licenses/MsgPack.txt) |
+| `native/runtime/nxnative/dm/gfx/tools/dmsh_xlate_bin/System.CodeDom.dll` | [System.CodeDom](https://github.com/dotnet/corefx/blob/master/LICENSE.TXT)，MIT | [CodeDom.txt](docs/licenses/CodeDom.txt) |

@@ -7,7 +7,7 @@
 1. **先读** [Harness.md](Harness.md) 和相关的入口卡；接手或压缩后先读 HANDOFF2.md。PLAN.md 在执行时，细节以它指的规则和卡为准。
 2. **目标**：日版 `0100F3100DA46000` 的 1.0.9（`v589824`，27 份 DLC），安卓，骁龙 8 系。版本差异只写在 `profiles/v589824/`，代码里不按版本分支。
 3. **归我的事**：推送、合并到别的仓库、发布、签名密钥、永久删除、换技术路线、砍功能。PLAN.md 每张卡做完在本地提交一次，不用问。codex 只由我启动。
-4. **只读目录**：`C:\AI\PJDIOS`、`C:\AI\DIVA\NX2Android`、`C:\AI\DIVA\PJDAndroid`（旧工程）、`C:\AI\DIVA\Divagame`、Steam 的 `mods`、`private/inputs/`。改动不回传给它们。
+4. **只读目录**：相对本仓库的 `../../PJDIOS`、`../NX2Android`、`../PJDAndroid`（旧工程）、`../Divagame`、Steam 的 `mods`、`private/inputs/`。改动不回传给它们。
 5. **不外传**：游戏文件、密钥、改写后的模块、译好的着色器、转制内容、日志、存档、签名材料，不进仓库、CI 和公开的 APK。密钥的值不进日志和文档。
 6. **从上游来的代码**：`native/runtime` 来自 NX2Android，`modkit`、`features`、`profiles`、`native/eden`、`native/devmods` 来自 PJDIOS。能不改就不改；改过的每个文件登记在 [DELTA.tsv](DELTA.tsv)。运行层只插行，逻辑放 `ext_*` 新文件，不出现本游戏的名字和地址。见[上游卡](docs/cards/upstream.md)。
 7. **游戏进程和管理进程分开**：MOD 内核和管理器不进游戏进程，游戏进程不改 MOD 库。

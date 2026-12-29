@@ -9,6 +9,7 @@
     <string name="manager_retry">再试一次</string>
     <string name="manager_without">不带 MOD 启动</string>
     <string name="manager_tools">设置</string>
+    <string name="manager_game_version">游戏版本　%1$s</string>
     <string name="manager_app_version">应用版本　%1$s</string>
     <string name="manager_licenses">开源许可</string>
     <string name="manager_filter">搜索</string>

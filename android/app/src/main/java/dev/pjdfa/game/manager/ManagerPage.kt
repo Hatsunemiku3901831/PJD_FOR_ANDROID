@@ -89,6 +89,7 @@ internal class ManagerPage(
             }
         }
         box.place(words(getString(R.string.manager_app_version, BuildConfig.VERSION_NAME), 15, SOFT), top = 18)
+        box.place(words(getString(R.string.manager_game_version, getString(R.string.game_version)), 15, SOFT), top = 6)
         choice(R.string.manager_licenses) {
             dialog = AlertDialog.Builder(this).setTitle(R.string.manager_licenses)
                 .setMessage(resources.openRawResource(R.raw.licenses).bufferedReader().use { it.readText() })

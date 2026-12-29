@@ -16,6 +16,7 @@ from pjd import config
 
 PYTHON = [sys.executable, "-B"]
 GATES = {
+    "release": [*PYTHON, "tools/check_release.py"],
     "index": [*PYTHON, "tools/check_index.py"],
     "delta": [*PYTHON, "tools/upstream.py", "delta"],
     "diff": ["git", "diff", "--check", "HEAD", "--", ".", ":!native/runtime", ":!modkit", ":!features"],
