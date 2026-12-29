@@ -10,10 +10,12 @@ import android.widget.ProgressBar
 import dev.pjdfa.game.Entry
 import dev.pjdfa.game.Manage
 import dev.pjdfa.game.R
+import dev.pjdfa.game.work.WorkProgress
 
 internal class Dashboard(
     private val context: Context, private val session: LibrarySession,
     private val launch: Manage, private val playing: Boolean, private val enter: (Entry) -> Unit,
+    private val plans: () -> Unit,
 ) {
     val view = context.column().apply { pad(14, 4) }
 
@@ -27,8 +29,20 @@ internal class Dashboard(
         }
         val status = session.status ?: return
         val panel = when (status) {
-            is ActivityStatus.Applying -> progress(status)
-            is ActivityStatus.Failure -> message(status.message, if (status.code == "cancelled") SOFT else PINK, true)
+            is ActivityStatus.Applying -> progress(status.progress, null)
+            is ActivityStatus.Importing -> progress(status.progress,
+                context.getString(R.string.manager_import_step, status.number, status.total, status.name))
+            is ActivityStatus.Imported -> message(status.items.joinToString("\n") { item ->
+                val label = when (item.result) {
+                    "imported" -> R.string.manager_imported
+                    "updated" -> R.string.manager_updated
+                    else -> R.string.manager_refused
+                }
+                listOfNotNull(context.getString(label, item.name), item.reason).joinToString("　")
+            }, MINT, true)
+            is ActivityStatus.Failure -> message(status.message, if (status.code == "cancelled") SOFT else PINK, true).apply {
+                if (status.code == "space") place(context.action(R.string.manager_change_plan, click = plans), WRAP_CONTENT)
+            }
             is ActivityStatus.Save -> message(status.message, MINT, true)
             is ActivityStatus.Applied -> message(context.getString(
                 if (playing) R.string.manager_restart else R.string.manager_applied,
@@ -64,7 +78,10 @@ internal class Dashboard(
         card.pad(14, 14)
         val head = row()
         val scheme = column()
-        scheme.place(words(getString(R.string.manager_current), 12, SOFT))
+        scheme.background = press(0)
+        scheme.minimumHeight = dp(48)
+        scheme.setOnClickListener { plans() }
+        scheme.place(words(getString(R.string.manager_current), 12, MINT))
         scheme.place(words(data.current, 19, bold = true).apply { limit() }, top = 2)
         head.place(scheme, 0, weight = 1f)
         val apply = action(if (session.applying) R.string.manager_applying else R.string.manager_apply,
@@ -100,13 +117,15 @@ internal class Dashboard(
         }
     }
 
-    private fun progress(status: ActivityStatus.Applying) = with(context) {
-        val event = status.progress
-        val value = if (event == null || event.total <= 0) getString(R.string.manager_applying)
-        else getString(R.string.manager_step, event.stage, event.done, event.total)
+    private fun progress(event: WorkProgress?, title: String?) = with(context) {
         val panel = row()
         val progress = column()
-        progress.place(words(value, 14, MINT))
+        if (title != null) progress.place(words(title, 14, MINT, true).apply { limit(2) })
+        if (event != null) {
+            val value = if (event.total <= 0) event.stage
+            else getString(R.string.manager_step, event.stage, event.done, event.total)
+            progress.place(words(value, 14, PAPER), top = 3)
+        }
         progress.place(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             progressTintList = ColorStateList.valueOf(MINT)
             isIndeterminate = event == null || event.total <= 0

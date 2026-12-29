@@ -1,3 +1,4 @@
 <resources>
+    <string name="manager_confirm_hint">这是导入预览。只使用文件名和自制样本，不读取实际内容。</string>
     <string name="manager_preview">自制预览不会启动游戏、导入文件或修改存档。</string>
 </resources>

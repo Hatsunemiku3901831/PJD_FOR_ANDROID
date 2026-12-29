@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import dev.pjdfa.game.manager.ManagerPage
+import dev.pjdfa.game.manager.importSources
 import dev.pjdfa.game.work.WorkClient
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -33,7 +34,8 @@ class MainActivity : Activity() {
         super.onCreate(state)
         // Android 12 及以上保留启动画面，直到确定需要显示管理器。
         window.decorView.viewTreeObserver.addOnPreDrawListener { visible }
-        enter(intent.entry(), restoring = state != null)
+        val entry = intent.entry()
+        enter(if (state != null && entry == Entry.SHARE) Entry.SHORTCUT else entry, restoring = state != null)
         // 内核中断后的核对可能要读整座库，独立于图标的快速检查。
         WorkClient(this).recover { previous ->
             previous?.let {
@@ -64,7 +66,7 @@ class MainActivity : Activity() {
         dispatch {
             val decision = flow.open(entry)
             val page = decision.destination
-            val names = if (page == ConfirmImport) manager.sharedNames(from) else emptyList()
+            val sources = if (page == ConfirmImport) importSources(from) else emptyList()
             return@dispatch {
                 playing = decision.running
                 when (page) {
@@ -72,8 +74,8 @@ class MainActivity : Activity() {
                     Resume -> resumeGame()
                     is Manage -> showManager(page, restoring = restoring)
                     ConfirmImport -> {
-                        manager.confirm(names)
-                        visible = true
+                        manager.confirm(sources)
+                        showManager(Manage())
                     }
                     Inspect -> error("尚未完成启动检查")
                 }
@@ -150,8 +152,17 @@ class MainActivity : Activity() {
         }
     }
 
-    @Deprecated("系统文件选择器返回所选存档的 URI")
+    @Deprecated("系统文件选择器返回所选存档、压缩包或文件夹的 URI")
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
-        if (result == RESULT_OK && data?.data != null) manager.document(code, data.data!!)
+        if (result != RESULT_OK || data == null) return
+        if (code == ManagerPage.PACKS || code == ManagerPage.FOLDER) {
+            dispatch {
+                val sources = importSources(data, folder = code == ManagerPage.FOLDER)
+                return@dispatch {
+                    manager.confirm(sources)
+                    showManager(Manage())
+                }
+            }
+        } else data.data?.let { manager.document(code, it) }
     }
 }

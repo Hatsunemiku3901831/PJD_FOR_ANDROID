@@ -5,7 +5,7 @@ import dev.pjdfa.game.Manage
 // 全部为自制的文字和体积数值，不读本机的包、游戏或存档。
 internal enum class Sample {
     EMPTY, PREPARING, LARGE, PARTIAL, LIMIT, COVERED, PENDING, APPLYING, FAILED,
-    PLAYING, CRASH, MISSING, MOUNT, LONG;
+    PLAYING, CRASH, MISSING, MOUNT, LONG, IMPORTING, CANCELLED, SPACE;
 
     val launch: Manage get() = when (this) {
         CRASH -> Manage("上次游戏崩溃。\n演奏时画面停止响应，请重试。")
@@ -22,8 +22,23 @@ internal data class SamplePart(
 
 internal data class SamplePack(
     val id: String, val name: String, val author: String, val version: String, val description: String,
-    val bytes: Long, val contents: List<SamplePart>, val enabled: Boolean = true,
+    val bytes: Long, val contents: List<SamplePart>, val enabled: Boolean = true, val source: String = "$name.zip",
 )
+
+// 自制合辑中配置分属两层文件夹，其余来源只演示一份配置。不访问任何原件。
+internal val sampleArchive = ImportSource("content://fixture/collection", "桥下合辑.zip")
+
+internal fun ImportSource.samplePacks(): List<SamplePack> {
+    val titles = when {
+        this == sampleArchive -> listOf("河岸灯火", "桥下回声")
+        folder -> listOf(name)
+        else -> listOf(name.substringBeforeLast('.'))
+    }
+    return titles.mapIndexed { index, title ->
+        SamplePack("source-$uri-$index", title, "调试样本", "1.0", "用于演示导入的自制内容。",
+            2_097_152, listOf(SamplePart(Layer.RESOURCE, "节奏按键音")), source = name)
+    }
+}
 
 internal fun Sample.packs(): List<SamplePack> = buildList {
     if (this@packs == Sample.EMPTY || this@packs == Sample.PREPARING) return@buildList

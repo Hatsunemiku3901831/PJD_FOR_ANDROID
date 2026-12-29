@@ -12,6 +12,8 @@ internal fun interface LibraryApi {
 }
 
 internal data class Position(val index: Int = 0, val top: Int = 0)
+internal data class ImportSource(val uri: String, val name: String, val folder: Boolean = false)
+internal data class ImportItem(val name: String, val result: String, val reason: String?)
 
 internal class LibraryCursor {
     var query = ""
@@ -23,6 +25,7 @@ internal class LibraryCursor {
     var dashboardScroll = 0
     var summaryScroll = 0
     var expanded = false
+    var confirm: List<ImportSource>? = null
     private var beforeSearch = Position()
 
     fun search(active: Boolean) {
@@ -49,6 +52,10 @@ internal class LibraryCursor {
 
 internal sealed interface ActivityStatus {
     data class Applying(val progress: WorkProgress? = null) : ActivityStatus
+    data class Importing(
+        val number: Int, val total: Int, val name: String, val progress: WorkProgress? = null,
+    ) : ActivityStatus
+    data class Imported(val items: List<ImportItem>) : ActivityStatus
     data class Failure(val code: String, val message: String) : ActivityStatus
     data class Applied(val result: String) : ActivityStatus
     data class Save(val message: String) : ActivityStatus
@@ -66,7 +73,9 @@ internal class LibrarySession(
     var status: ActivityStatus? = null
         private set
     val applying get() = status is ActivityStatus.Applying
-    val canApply get() = !applying && library?.let { it.pending && !it.preparing } == true
+    val busy get() = applying || status is ActivityStatus.Importing
+    val canImport get() = !busy && library?.preparing == false
+    val canApply get() = canImport && library?.pending == true
     var changed: (() -> Unit)? = null
     private var cancel: (() -> Unit)? = null
 
@@ -83,6 +92,59 @@ internal class LibrarySession(
     }
 
     fun delete(id: String) = edit("device-delete") { put("id", id) }
+
+    fun copyPlan(name: String) {
+        if (!busy) edit("device-plan-copy") { put("name", name) }
+    }
+
+    fun renamePlan(name: String, to: String) {
+        if (!busy) edit("device-plan-rename") { put("name", name); put("to", to) }
+    }
+
+    fun deletePlan(name: String) {
+        if (!busy) edit("device-plan-delete") { put("name", name) }
+    }
+
+    fun switchPlan(name: String) = edit("device-plan-switch") { put("name", name) }
+
+    // 每个来源一次调用，一个来源里的多份配置交给内核一起处理。
+    fun startImport(sources: List<ImportSource>) {
+        if (!canImport || sources.isEmpty()) return
+        val items = mutableListOf<ImportItem>()
+        fun submit(index: Int) {
+            val source = sources[index]
+            val task = ActivityStatus.Importing(index + 1, sources.size, source.name)
+            update(task)
+            val request = buildJsonObject {
+                roots.forEach { (name, value) -> put(name, value) }
+                put("source", source.uri)
+                put("name", source.name)
+                put("folder", source.folder)
+                put("available", library!!.freeBytes)
+                put("imported", java.time.Instant.now().toString())
+            }
+            cancel = api!!.call("device-import", request, { update(task.copy(progress = it)) }) { response ->
+                cancel = null
+                answer(response) { result ->
+                    items += importItems(source, result)
+                    if (index == sources.lastIndex) status = ActivityStatus.Imported(items)
+                    read()
+                    if (index < sources.lastIndex) submit(index + 1)
+                }
+            }
+        }
+        submit(0)
+    }
+
+    private fun importItems(source: ImportSource, result: JsonObject) = buildList {
+        result["rejected"]?.jsonPrimitive?.contentOrNull?.let {
+            add(ImportItem(source.name, "rejected", it))
+        }
+        for (entry in result.array("packs")) {
+            val pack = entry.jsonObject
+            add(ImportItem(pack.string("name"), pack.string("result"), pack["reason"]?.jsonPrimitive?.contentOrNull))
+        }
+    }
 
     fun apply() {
         if (!canApply) return
@@ -101,7 +163,7 @@ internal class LibrarySession(
     }
 
     fun cancelTask() = cancel?.invoke()
-    fun dismiss() { if (!applying) update(null) }
+    fun dismiss() { if (!busy) update(null) }
     fun saved(message: String) = update(ActivityStatus.Save(message))
 
     private fun edit(operation: String, fill: JsonObjectBuilder.() -> Unit) {

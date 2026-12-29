@@ -69,7 +69,61 @@ abstract class ShortcutResources : DefaultTask() {
     }
 }
 
+// 许可只用仓库中已有的原文，避免在应用内再维护一份副本。
+abstract class LicenseResources : DefaultTask() {
+    @get:InputFiles abstract val texts: ConfigurableFileCollection
+    @get:Input abstract val names: ListProperty<String>
+    @get:OutputDirectory abstract val directory: DirectoryProperty
+
+    @TaskAction fun generate() {
+        val file = directory.file("raw/licenses.txt").get().asFile
+        file.parentFile.mkdirs()
+        file.bufferedWriter().use { writer ->
+            for ((name, source) in names.get().zip(texts)) {
+                val raw = source.readText()
+                val body = when {
+                    source.name == "THIRD-PARTY.md" -> raw.substringAfter("## PJDIOS 许可原文").substringAfter("```").substringBefore("```")
+                    source.parentFile.name == "wrapper" ->
+                        raw.substringBefore("END OF TERMS AND CONDITIONS") + "END OF TERMS AND CONDITIONS"
+                    else -> raw
+                }
+                writer.write(name + "\n\n" + body.trim() + "\n\n")
+            }
+        }
+    }
+}
+
+val notices: LicenseResources.() -> Unit = {
+    val dm = "native/runtime/nxnative/dm"
+    val third = "$dm/third_party"
+    val sources = linkedMapOf(
+        "PJD_FOR_ANDROID" to "LICENSE",
+        "NX2Android" to "native/runtime/nxnative/LICENSE",
+        "PJDIOS" to "THIRD-PARTY.md",
+        "PJDAndroid" to "docs/licenses/PJDAndroid.txt",
+        "TOMLDecoder" to "modkit/Vendor/TOMLDecoder/LICENSE.md",
+        "DSC 参数表" to "modkit/LICENSE-DSC.txt",
+        "libarchive" to "modkit/Vendor/CArchive/COPYING",
+        "liblzma" to "modkit/Vendor/CLzma/COPYING.0BSD",
+        "stb_vorbis" to "modkit/Vendor/stb_vorbis/LICENSE",
+        "bcdec" to "$third/bcdec/LICENSE",
+        "libvpx" to "$third/libvpx/LICENSE",
+        "Zstandard" to "$third/zstd/LICENSE",
+        "Snapdragon Game Super Resolution" to "$dm/android/shaders/sgsr1.LICENSE",
+        "融合像素字体" to "$third/fusion-pixel-font/OFL.txt",
+        "方舟像素字体" to "$third/fusion-pixel-font/LICENSES/ark-pixel/OFL.txt",
+        "俐方体" to "$third/fusion-pixel-font/LICENSES/cubic-11/OFL.txt",
+        "Galmuri" to "$third/fusion-pixel-font/LICENSES/galmuri/LICENSE.txt",
+        "Kotlin、kotlinx.serialization、Swift（另有运行库例外）" to "android/gradle/wrapper/LICENSE",
+    )
+    names.set(sources.keys)
+    texts.from(sources.values.map(repo::resolve))
+}
+
 androidComponents.onVariants { variant ->
+    val name = variant.name.replaceFirstChar { it.uppercase() }
+    val licenses = tasks.register<LicenseResources>("generate${name}Licenses") { notices() }
+    variant.sources.res?.addGeneratedSourceDirectory(licenses, LicenseResources::directory)
     val task = tasks.register<ShortcutResources>("generate" + variant.name.replaceFirstChar { it.uppercase() } + "Shortcut") {
         appId.set(variant.applicationId)
         template.set(layout.projectDirectory.file("src/main/shortcut/xml/shortcuts.xml"))

@@ -4,9 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
-import android.provider.OpenableColumns
-import android.widget.LinearLayout
 import dev.pjdfa.game.AutoPlaySetting
+import dev.pjdfa.game.BuildConfig
 import dev.pjdfa.game.Entry
 import dev.pjdfa.game.Manage
 import dev.pjdfa.game.R
@@ -18,9 +17,11 @@ internal class ManagerPage(
     private val enter: (Entry) -> Unit,
     private val transfer: ((SaveArchive) -> String) -> Unit,
 ) {
-    private companion object {
-        const val EXPORT = 1
-        const val IMPORT = 2
+    companion object {
+        private const val EXPORT = 1
+        private const val IMPORT = 2
+        const val PACKS = 3
+        const val FOLDER = 4
     }
 
     private var screen: LibraryScreen? = null
@@ -31,10 +32,9 @@ internal class ManagerPage(
         if (notice != null) appLibrary.saved(notice)
         // 新的启动失败先展示处理办法，转屏则保留正在读的内容。
         if (page.reason != null && !restoring) appLibrary.cursor.launchProblem()
-        screen = LibraryScreen(context, appLibrary, page, playing, enter, { tools(playing) }) {
-            dialog = AlertDialog.Builder(context).setTitle(R.string.manager_import)
-                .setMessage(R.string.manager_wait_import).setPositiveButton(R.string.manager_close, null).show()
-        }.also { it.show() }
+        screen = LibraryScreen(context, appLibrary, page, playing, enter, { tools(playing) }, ::pickMod)
+            .also { it.show() }
+        appLibrary.cursor.confirm?.let { confirmation(it) }
     }
 
     fun remember() = screen?.remember()
@@ -59,7 +59,7 @@ internal class ManagerPage(
             minimumHeight = dp(52)
         }, top = 6)
         box.place(words(getString(if (playing) R.string.save_disabled else R.string.save_heading), 15, SOFT), top = 10)
-        val available = !playing && !appLibrary.applying
+        val available = !playing && !appLibrary.busy
         choice(R.string.save_export, available) { choose(EXPORT) }
         choice(R.string.save_import, available) { choose(IMPORT) }
         choice(R.string.save_restore, available) {
@@ -67,50 +67,68 @@ internal class ManagerPage(
                 transfer { it.restoreLatest(); getString(R.string.save_restored) }
             }
         }
+        box.place(words(getString(R.string.manager_app_version, BuildConfig.VERSION_NAME), 15, SOFT), top = 18)
+        choice(R.string.manager_licenses) {
+            dialog = AlertDialog.Builder(this).setTitle(R.string.manager_licenses)
+                .setMessage(resources.openRawResource(R.raw.licenses).bufferedReader().use { it.readText() })
+                .setPositiveButton(R.string.manager_close, null).show()
+        }
         dialog = AlertDialog.Builder(this).setTitle(R.string.manager_tools)
             .setView(scroller(box)).setNegativeButton(R.string.manager_close, null).show()
     }
 
-    fun busy() = content(R.string.save_processing) {}
-
-    fun confirm(names: List<String>) = content(R.string.manager_share) {
-        if (names.isEmpty()) place(context.words(context.getString(R.string.manager_no_file), 16))
-        else names.forEach { place(context.words(it, 16), top = 8) }
-        place(context.words(context.getString(R.string.manager_wait_import), 15, SOFT), top = 16)
-        place(context.action(R.string.manager_close) { this@ManagerPage.context.finishAndRemoveTask() }, top = 18)
-    }
-
-    private fun content(title: Int, body: LinearLayout.() -> Unit) {
+    fun busy() {
         detach()
         val column = context.column().apply {
             pad(20, 20)
-            place(context.words(context.getString(title), 23, bold = true))
-            body()
+            place(context.words(context.getString(R.string.save_processing), 23, bold = true))
         }
         context.present(context.scroller(column))
     }
 
-    @Suppress("DEPRECATION")
-    fun sharedNames(intent: Intent): List<String> {
-        val stream = intent.extras?.get(Intent.EXTRA_STREAM)
-        val uris = when (stream) {
-            is Uri -> listOf(stream)
-            is List<*> -> stream.filterIsInstance<Uri>()
-            else -> emptyList()
-        }
-        return uris.map { displayName(it) ?: it.lastPathSegment ?: context.getString(R.string.manager_file) }
+    fun confirm(sources: List<ImportSource>) {
+        screen?.remember()
+        appLibrary.cursor.launchProblem()
+        appLibrary.cursor.confirm = sources
     }
 
-    private fun displayName(uri: Uri): String? {
-        if (uri.scheme != "content") return null
-        return try {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { if (it.moveToFirst()) it.getString(0) else null }
-        } catch (_: SecurityException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
+    @Suppress("DEPRECATION")
+    private fun pickMod() = with(context) {
+        val choices = arrayOf(getString(R.string.manager_pick_packs), getString(R.string.manager_pick_folder))
+        dialog = AlertDialog.Builder(this).setTitle(R.string.manager_import)
+            .setItems(choices) { _, index ->
+                if (index == 0) {
+                    val files = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    startActivityForResult(files, PACKS)
+                } else startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), FOLDER)
+            }
+            .setNegativeButton(R.string.manager_cancel, null).show()
+    }
+
+    private fun confirmation(sources: List<ImportSource>) = with(context) {
+        val body = column().apply {
+            pad(20, 8)
+            for (source in sources) place(words(source.name, 16, PAPER, true), top = 8)
+            val hint = when {
+                sources.isEmpty() -> R.string.manager_no_file
+                appLibrary.busy -> R.string.manager_busy
+                !appLibrary.canImport -> R.string.manager_unavailable
+                else -> R.string.manager_confirm_hint
+            }
+            place(words(getString(hint), 14, SOFT), top = 16)
         }
+        val builder = AlertDialog.Builder(this).setTitle(R.string.manager_share)
+            .setView(scroller(body))
+            .setOnCancelListener { appLibrary.cursor.confirm = null }
+            .setNegativeButton(R.string.manager_cancel) { _, _ -> appLibrary.cursor.confirm = null }
+        if (appLibrary.canImport && sources.isNotEmpty()) {
+            builder.setPositiveButton(R.string.manager_import) { _, _ ->
+                appLibrary.cursor.confirm = null
+                appLibrary.startImport(sources)
+            }
+        }
+        dialog = builder.show()
     }
 
     @Suppress("DEPRECATION")

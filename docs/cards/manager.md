@@ -2,7 +2,7 @@
 
 **范围** 管理器界面、方案、导入流程、`:work` 服务、一键安装。
 
-**现状** 【实】[内核接口](../formats/kernel.md)已从 Mate X3 的调试入口经 Binder 和 JNI 调用。自制单曲包的应答和电脑命令行逐字节相同。【静】M1 甲的管理页先用调试数据。此时应用更改只影响预览，M2 才接工作服务。
+**现状** 【实】[内核接口](../formats/kernel.md)已从 Mate X3 的调试入口经 Binder 和 JNI 调用。自制单曲包的应答和电脑命令行逐字节相同。【静】管理页先用调试数据。导入、方案和应用更改只影响预览，M2 才接工作服务。
 
 出处：`R/` = 本机 `local/research/`，`旧/` = 旧工程 `96b04b0`。
 
@@ -11,7 +11,7 @@
 **用户定的**
 - 单独的界面，参考 DMM 和 DML。它就是应用的首页，没有另外的启动器页面。
 - 五个入口见[规格](../SPEC.md)第 4 节。
-- 【静】[管理页](../../android/app/src/main/java/dev/pjdfa/game/manager/ManagerPage.kt)顶部可启动或返回游戏。右上角的设置提供自动演奏、存档导出和导入、恢复上一份。游戏运行时停用换档。连续两局同一原因失败，优先显示「不带 MOD 启动」，只影响本次挂载。ZIP、7z、RAR 分享只查询文件名和显示确认页。
+- 【静】[管理页](../../android/app/src/main/java/dev/pjdfa/game/manager/ManagerPage.kt)顶部可启动或返回游戏。右上角的设置提供自动演奏、存档导出和导入、恢复上一份、应用版本及开源许可。游戏运行时停用换档。连续两局同一原因失败，优先显示「不带 MOD 启动」，只影响本次挂载。
 - 首发有方案和一键安装，不做网站浏览和更新检查。
 
 **做成什么样**
@@ -26,6 +26,13 @@
 - 【静】点名称看[详情](../../android/app/src/main/java/dev/pjdfa/game/manager/PackDetail.kt)。说明与来源按纯文字显示，长说明可展开。宽屏左侧放方案和余量，右侧仍是一列包。看详情时，左侧改放作者和说明。返回先关详情、搜索，再沿用原来的游戏去向。
 - 【静】[主进程状态](../../android/app/src/main/java/dev/pjdfa/game/manager/LibrarySession.kt)保留当前操作、结果、搜索和滚动位置，换页或转屏不重复开始应用。调试版的[独立入口](../../android/app/src/debug/java/dev/pjdfa/game/ManagerProbeActivity.kt)要求 DUMP 权限，单独持有一套自制数据，不启动游戏、不操作存档。正式源集未接库时保留游戏、存档和演奏入口。
 - 【实，仅电脑】[调试用例](../../android/app/src/testDebug/java/dev/pjdfa/game/manager/LibrarySessionTest.kt)在 300 个包里核对 1,500 组拖动位置。开关、同号遮盖、缺号、半数收下、取消和应用失败的预览通过。[正式用例](../../android/app/src/testRelease/java/dev/pjdfa/game/manager/NoSamplesTest.kt)核对正式类路径中没有预览入口和样本。系统触摸及滑动慢帧另上真机验收。
+
+**导入和方案**
+
+- 【静】[系统选择器与分享](../../android/app/src/main/java/dev/pjdfa/game/manager/ImportPicker.kt)都先显示确认页。可多选压缩包或选一个文件夹，按内容地址去重。调试版仅查询名称，用自制内容演示。正式版未接库时不能确认入库。
+- 【静】每个来源发一次 `device-import`。调试版把内容地址交给模拟实现，另带 `name` 和 `folder`。M2 在调用真实内核前准备本地路径。横幅显示第几个来源、当前步骤、进度和取消按钮。已完成的来源保留，取消当前来源后不继续导入后面的文件。
+- 【静】点[当前方案](../../android/app/src/main/java/dev/pjdfa/game/manager/PlanPicker.kt)切换，或给当前方案改名、删除。按 U10，新建用 `device-plan-copy` 复制当前方案并切换。删除最后一个方案的按钮停用。
+- 【实，仅电脑】[导入和方案用例](../../android/app/src/testDebug/java/dev/pjdfa/game/manager/ImportPlanTest.kt)核对导入一半时改开关和次序、取消、空间不足、多个来源、方案切换和删除。真机转屏、重开和屏幕截图另验。
 
 **调试数据字段**
 

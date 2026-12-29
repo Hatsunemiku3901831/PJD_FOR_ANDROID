@@ -32,15 +32,18 @@ internal class LibraryScreen(
     private val pages = FrameLayout(activity)
     private val root = activity.column()
     private val top = activity.row()
-    private val controls = Dashboard(activity, session, launch, playing, enter)
+    private val plans = PlanPicker(activity, session)
+    private val controls = Dashboard(activity, session, launch, playing, enter, plans::show)
     private val heading = activity.column()
     private val caption = activity.row()
     private val count = activity.words("", 14, bold = true)
+    private val add = activity.action(R.string.manager_import, RAISED, MINT, click = importMod)
     private val placeholder = activity.column()
     private val list = PackList(activity, heading, session, ::detail)
     private var side: ScrollView? = null
     private var detail: PackDetail? = null
     private val redraw = { refresh() }
+    private var withSearch = false
 
     fun show() = with(activity) {
         top.setPadding(dp(16), dp(4), dp(4), dp(4))
@@ -52,9 +55,10 @@ internal class LibraryScreen(
         } else {
             heading.place(controls.view)
         }
-        caption.pad(16, 12)
+        caption.pad(14, 6)
         caption.place(count, 0, weight = 1f)
         caption.place(words(getString(R.string.manager_order), 12, SOFT), WRAP_CONTENT, left = 4)
+        caption.place(add, WRAP_CONTENT, left = 8)
         heading.place(caption)
         heading.place(placeholder)
         body.place(list, 0, MATCH_PARENT, 0.61f)
@@ -79,6 +83,7 @@ internal class LibraryScreen(
     }
 
     fun detach() {
+        plans.dismiss()
         if (session.changed === redraw) session.changed = null
     }
 
@@ -142,7 +147,8 @@ internal class LibraryScreen(
                     enter(if (playing) Entry.ICON else Entry.RETRY)
                 }, WRAP_CONTENT, left = 6)
             }
-            if (session.library?.packs?.isNotEmpty() == true) {
+            withSearch = session.library?.packs?.isNotEmpty() == true
+            if (withSearch) {
                 top.place(icon(R.drawable.manager_search, R.string.manager_filter) { search(true) }, 48, 48)
             }
             top.place(icon(R.drawable.manager_settings, R.string.manager_tools, tools), 48, 48)
@@ -186,6 +192,7 @@ internal class LibraryScreen(
 
     private fun refresh() {
         if (detail != null) return
+        if (!cursor.searching && withSearch != (session.library?.packs?.isNotEmpty() == true)) bar(false)
         controls.update()
         controls.view.visibility = if (cursor.searching && !activity.wide) View.GONE else View.VISIBLE
         results()
@@ -195,6 +202,9 @@ internal class LibraryScreen(
         val library = session.library
         val visible = library?.search(cursor.query).orEmpty()
         list.show(visible)
+        add.isEnabled = session.canImport
+        add.alpha = if (add.isEnabled) 1f else 0.5f
+        add.visibility = if (cursor.searching) View.GONE else View.VISIBLE
         caption.visibility = if (visible.isNotEmpty()) View.VISIBLE else View.GONE
         placeholder.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
         placeholder.removeAllViews()
@@ -227,7 +237,7 @@ internal class LibraryScreen(
         placeholder.place(words(getString(message), 19, bold = true), WRAP_CONTENT, top = 14)
         if (message == R.string.manager_empty) {
             placeholder.place(words(getString(R.string.manager_hint), 14, SOFT), WRAP_CONTENT, top = 7)
-            placeholder.place(action(R.string.manager_import, MINT, INK, click = importMod), WRAP_CONTENT, top = 20)
+            placeholder.place(action(R.string.manager_import, MINT, INK, session.canImport, importMod), WRAP_CONTENT, top = 20)
         }
     }
 }

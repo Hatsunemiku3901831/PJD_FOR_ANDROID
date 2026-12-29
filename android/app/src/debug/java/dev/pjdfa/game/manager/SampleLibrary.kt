@@ -5,13 +5,17 @@ import kotlinx.serialization.json.*
 
 // 调试和 JVM 自制用例共用同一个操作入口。生产源集没有样本或测试开关。
 internal fun sampleSession(sample: Sample, later: (Long, () -> Unit) -> Unit): LibrarySession {
-    val roots = buildJsonObject { put("mods", "sample/mods"); put("base", "sample/base") }
+    val roots = buildJsonObject { put("mods", "sample/mods"); put("base", "sample/base"); put("media", "sample/media") }
     val mounted = if (sample == Sample.PLAYING) listOf("1") else emptyList()
     val session = LibrarySession(SampleLibrary(sample, later), roots) { mounted }
     when (sample) {
         Sample.PARTIAL -> session.cursor.open("garden")
         Sample.LONG -> session.cursor.open("summer")
         Sample.APPLYING, Sample.FAILED, Sample.PLAYING -> session.apply()
+        Sample.IMPORTING, Sample.CANCELLED, Sample.SPACE -> {
+            session.startImport(listOf(sampleArchive))
+            if (sample == Sample.CANCELLED) session.cancelTask()
+        }
         else -> Unit
     }
     return session
@@ -21,7 +25,13 @@ internal class SampleLibrary(
     private val sample: Sample,
     private val later: (Long, () -> Unit) -> Unit,
 ) : LibraryApi {
-    private var packs = sample.packs()
+    private var current = "默认"
+    private val plans = linkedMapOf(current to sample.packs()).apply {
+        if (sample == Sample.SPACE) put("轻量", getValue(current).map { it.copy(enabled = it.id == "wood") })
+    }
+    private var packs: List<SamplePack>
+        get() = plans.getValue(current)
+        set(value) { plans[current] = value }
     private val enabled get() = packs.filter { it.enabled }.map { it.id }
     private var applied = when (sample) {
         Sample.PENDING, Sample.APPLYING, Sample.FAILED, Sample.PLAYING, Sample.MOUNT -> enabled.dropLast(1)
@@ -50,9 +60,18 @@ internal class SampleLibrary(
                 buildJsonObject {}
             }
             "device-delete" -> {
-                packs = packs.filterNot { it.id == request.string("id") }
+                plans.replaceAll { _, rows -> rows.filterNot { it.id == request.string("id") } }
                 buildJsonObject {}
             }
+            "device-plan-copy", "device-plan-rename", "device-plan-switch", "device-plan-delete" -> {
+                val problem = editPlan(operation, request)
+                if (problem != null) {
+                    reply(error("invalid", problem))
+                    return {}
+                }
+                buildJsonObject {}
+            }
+            "device-import" -> return importSource(request, progress, reply)
             "device-apply" -> return apply(request, progress, reply)
             else -> {
                 reply(error("invalid", "不支持这项操作"))
@@ -61,6 +80,71 @@ internal class SampleLibrary(
         }
         reply(buildJsonObject { put("ok", ok) })
         return {}
+    }
+
+    private fun editPlan(operation: String, request: JsonObject): String? {
+        val name = request.string("name")
+        if (operation != "device-plan-copy" && name !in plans) return "找不到方案《$name》"
+        when (operation) {
+            "device-plan-switch" -> current = name
+            "device-plan-delete" -> {
+                if (plans.size == 1) return "至少保留一套方案"
+                plans.remove(name)
+                if (name == current) current = plans.keys.first()
+            }
+            else -> {
+                val copy = operation == "device-plan-copy"
+                val to = if (copy) name else request.string("to")
+                if (to.isBlank()) return "方案名不能为空"
+                if (!copy && to == name) return null
+                if (to in plans) return "已有同名方案《$to》"
+                if (copy) plans[to] = packs
+                else {
+                    val renamed = plans.mapKeys { if (it.key == name) to else it.key }
+                    plans.clear()
+                    plans.putAll(renamed)
+                }
+                if (copy || current == name) current = to
+            }
+        }
+        return null
+    }
+
+    private fun importSource(
+        request: JsonObject, progress: (WorkProgress) -> Unit, reply: (JsonObject) -> Unit,
+    ): () -> Unit {
+        if (sample == Sample.SPACE) {
+            reply(error("space", "空间不足。需要 2 GiB，可用 1 GiB，还差 1 GiB。要换个方案吗？"))
+            return {}
+        }
+        val source = ImportSource(request.string("source"), request.string("name"),
+            request.getValue("folder").jsonPrimitive.boolean)
+        var cancelled = false
+        progress(WorkProgress("第 2 步 · 检查包内文件", 2, 4, 1_048_576))
+        later(if (sample == Sample.IMPORTING) 120_000L else 2_400L) {
+            if (cancelled) return@later
+            val added = source.samplePacks()
+            val ids = packs.map { it.id }.toSet()
+            // 落位时才取当前方案，保留导入过程中改过的开关和次序。
+            plans.replaceAll { plan, rows ->
+                rows + added.filterNot { it.id in ids }.map { it.copy(enabled = plan == current) }
+            }
+            reply(buildJsonObject {
+                putJsonObject("ok") {
+                    put("source", source.name)
+                    putJsonArray("packs") {
+                        added.forEach { pack -> addJsonObject {
+                            put("name", pack.name)
+                            put("result", if (pack.id in ids) "updated" else "imported")
+                        } }
+                    }
+                }
+            })
+        }
+        return {
+            cancelled = true
+            reply(error("cancelled", "已取消导入，当前来源没有入库。"))
+        }
     }
 
     private fun apply(request: JsonObject, progress: (WorkProgress) -> Unit, reply: (JsonObject) -> Unit): () -> Unit {
@@ -148,12 +232,12 @@ internal class SampleLibrary(
             pack.report(rows, summary)
         }
         return buildJsonObject {
-            put("current", "默认")
+            put("current", current)
             putJsonArray("plans") {
-                addJsonObject {
-                    put("name", "默认")
-                    putJsonArray("order") { packs.forEach { add(it.id) } }
-                    putJsonArray("disabled") { packs.filterNot { it.enabled }.forEach { add(it.id) } }
+                for ((name, entries) in plans) addJsonObject {
+                    put("name", name)
+                    putJsonArray("order") { entries.forEach { add(it.id) } }
+                    putJsonArray("disabled") { entries.filterNot { it.enabled }.forEach { add(it.id) } }
                 }
             }
             put("packs", JsonArray(listed))
@@ -168,7 +252,7 @@ internal class SampleLibrary(
             putJsonObject("remaining") {
                 put("songs", capacity - songs.size)
                 put("costumes", 393 - costumes)
-                put("bytes", 26_199_300_000L)
+                put("bytes", if (sample == Sample.SPACE) 1L shl 30 else 26_199_300_000L)
             }
             put("bootError", if (sample == Sample.MOUNT && result == 1) sample.launch.reason else null)
         }
@@ -182,7 +266,7 @@ internal class SampleLibrary(
         put("version", version)
         put("bytes", bytes)
         put("description", description)
-        putJsonObject("source") { put("name", if (sample == Sample.LONG) "车站合辑.zip" else "$name.zip") }
+        putJsonObject("source") { put("name", if (sample == Sample.LONG) "车站合辑.zip" else source) }
         val byType = contents.indices.groupBy { contents[it].kind }
         putJsonArray("labels") { byType.keys.forEach { add(it.name.lowercase()) } }
         for ((type, indices) in byType) {
