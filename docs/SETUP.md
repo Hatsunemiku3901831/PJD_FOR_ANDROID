@@ -6,20 +6,28 @@
 
 ## 第一次从源码到选曲
 
-【静】以下在 Windows x64 的 PowerShell 里逐行执行。先装 Git 和 Python 3.12。把方括号里的占位内容换成自己的地址或目录。命令失败先处理该步。工具和用户输入不在仓库里。
+【静】先从[下载页](#从哪里下载)安装 Git for Windows 和 64 位 Python 3.12，把两个命令加入 PATH，重新打开 PowerShell。以下逐行执行，把方括号里的占位内容换成自己的地址或目录。命令失败先处理该步。工具和用户输入不在仓库里。
 
-1. 在空的父目录克隆。保留完整历史才能运行源码检查。
+1. 在空目录克隆，建议选本机 NTFS 盘上的短路径，全程只用 ASCII 字符。调试身份和同盘着色器输入会用到硬链接，Android 构建插件会检查项目路径中的非 ASCII 字符。先确认 `python` 是 3.12，克隆时保留完整历史才能运行源码检查。
 
 ```powershell
+git --version
+python -B --version
 git clone "[仓库地址或本机仓库路径]" pjdf
 Set-Location pjdf
 python -B -m pip install --user --only-binary=:all: -r requirements.txt
 ```
 
-2. 照[工具表](#要装什么)和[下载页](#从哪里下载)安装 JDK、Android SDK、NDK r27c、.NET 10 和 platform-tools。再按[内核环境](#在-wsl2-中编译-swift)装 WSL2、Swift 和 NDK r30。只做该节到 `swift sdk list` 和 `exit`，回到项目根目录。Gradle 由 Wrapper 下载。按[字体清单](../THIRD-PARTY.md#简中补字)取两个 OTF，核对 SHA-256，保持原名放入下一条命令建的文件夹。
+2. 照[工具表](#要装什么)和[下载页](#从哪里下载)安装 JDK 21、Android SDK、NDK r27c、.NET SDK 10 和 platform-tools。再按[内核环境](#在-wsl2-中编译-swift)装 WSL2、Swift 和 NDK r30，做到 `Pop-Location` 返回项目根目录。Gradle 由 Wrapper 下载。先建字体和 MOD 目录。
 
 ```powershell
 New-Item -ItemType Directory -Force private/lab/C8,private/inputs/mods
+```
+
+按[字体清单](../THIRD-PARTY.md#简中补字)取两个 OTF，保持原名放入 `private/lab/C8/`，核对两行 SHA-256。
+
+```powershell
+Get-FileHash -Algorithm SHA256 -Path private/lab/C8/*.otf | Format-List Path,Hash
 ```
 
 3. 游戏文件从自己的主机导出，解开并合好 1.0.9 更新，准备好 27 份 DLC。目录布局见[输入说明](#核对游戏输入和制作镜像)。在根目录用文本编辑器新建 UTF-8 的 `local.properties`，已有时只补缺项。以下各项填目录，用正斜杠。没有 PC MOD 时保留示例的空目录。
@@ -35,7 +43,7 @@ pjd.platform=[Android SDK 根目录]/platforms/android-36
 pjd.buildTools=[Android SDK 根目录]/build-tools/36.0.0
 ```
 
-4. 逐项检查、创建调试身份、核对镜像、生成启动文件、编译应用和制作底。以下都是电脑步骤。首次 Gradle 解析依赖需要网络，可先按[本机设置](#本机设置)预热。不要同时启动多个编译。
+4. 逐项检查、创建调试身份、核对镜像、生成启动文件、编译应用和制作底。以下都是电脑步骤。首次 Gradle 解析依赖需要网络，`apk` 中的 Gradle 步骤限 150 秒，建议先按[本机设置](#本机设置)预热。不要同时启动多个编译。
 
 ```powershell
 python -B tools/doctor.py
@@ -54,7 +62,7 @@ python -B tools/modkit.py base
 python -B tools/build.py run
 ```
 
-【静】等待传输和启动。启动命令只检查进程。跳过片头，在标题画面确认，进入主菜单的节奏游戏，能看到选曲列表才算进入选曲。若先看到管理器，读顶部原因。操作、备份和已知问题见[玩家说明](USAGE.md)。内存采样和巡检只对校准过的 Mate X3 有验收意义。
+【静】等待传输和启动。启动命令只检查进程。跳过片头，在标题画面确认，进入主菜单的节奏游戏。新存档若先出现模式选择或教学，按画面提示继续，看到曲目列表才算进入选曲。若先看到管理器，读顶部原因。操作、备份和已知问题见[玩家说明](USAGE.md)。内存采样和巡检只对校准过的 Mate X3 有验收意义。
 
 ### 时间和空间
 
@@ -88,20 +96,18 @@ python -B tools/build.py run
 | [Swift Android SDK](https://download.swift.org/swift-6.4.4-release/android-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_android.artifactbundle.tar.gz) | 6.4.4 | 安卓交叉编译 | 已装，约 1.2 GiB | `02cbb6152920de71709c135d21e4b6797ee136825f834ed68396246f4a20f770` |
 | [NDK r30 Linux](https://dl.google.com/android/repository/android-ndk-r30-linux.zip) | 30.0.16248370 | 只编 MOD 内核 | 已装，约 2.3 GiB | `753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2` |
 
-【静】安装 Android 命令行工具后，在 PowerShell 把 SDK Manager 的 bin 目录加入本次会话的 PATH。依次安装应用所需组件，按提示阅读许可。下例使用默认 SDK 根目录。
+【静】安装 Android 命令行工具时，把解压出的 `bin`、`lib` 等放到 SDK 根目录下的 `cmdline-tools/latest/`。确认 `bin/sdkmanager.bat` 就在这一层下。在 PowerShell 执行以下命令，按提示阅读许可。下例使用默认 SDK 根目录，换目录时让后面的 `pjd.platform` 和 `pjd.buildTools` 指向同一套 SDK。
 
 ```powershell
 $env:JAVA_HOME = "[JDK 21 根目录]"
 $env:ANDROID_HOME = "$env:LOCALAPPDATA/Android/Sdk"
-$env:Path = "$env:ANDROID_HOME/cmdline-tools/latest/bin;$env:Path"
-sdkmanager.bat "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+& "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 ```
 
 - 两份 NDK 并存。运行层用 r27c，Swift 内核用 r30，互不替换。
 - 【实】r27c 同时传 `-Wl,-z,max-page-size=16384` 和 `-Wl,-z,common-page-size=16384`。只传前者，样品的 LOAD 均已对齐，但 GNU_RELRO 末尾落在 `0x9000`。[检查函数](../pjd/elf.py) 还核对 Android note 的修订名和构建号。
-- NDK r27c、.NET、platform-tools 在 `%APPDATA%\nx2android\toolchains`。
-- Android SDK 在 `%LOCALAPPDATA%\Android\Sdk`，JDK 在 `%LOCALAPPDATA%\PJDAndroid\jdk-21`。清理旧工程的本地工具目录前，先把 JDK 移走并更新 `pjd.jdk`。
-- 新装的放 `%LOCALAPPDATA%\PJD_FOR_ANDROID`。
+- 【静】新装的工具可放在 `%LOCALAPPDATA%\PJD_FOR_ANDROID`，Android SDK 可用上例目录。把实际位置填入第一节的 `local.properties`。按上例安装的 platform-tools 就在 SDK 根目录下。
+- 【静】开发机沿用的默认目录为 `%APPDATA%\nx2android\toolchains` 下的 NDK r27c、.NET 和 platform-tools，以及 `%LOCALAPPDATA%\PJDAndroid\jdk-21` 下的 JDK。新机器无需安装旧工程。清理旧工程的本地工具目录前，先把 JDK 移走并更新 `pjd.jdk`。
 - [版本表](../android/gradle/libs.versions.toml) 固定 AGP 8.10.1、Kotlin 2.2.0 和 Compose BOM 2025.05.01。Wrapper JAR 的实测 SHA-256 为 `2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046`。
 
 【实，仅电脑】编译 APK 前，按[来源和摘要](../THIRD-PARTY.md)把 `SourceHanSansSC-Regular.otf`、`SourceHanSansSC-Bold.otf` 放在 `private/lab/C8/`，副本也可从主目录读取。运行 `python -B -m pjd.glyphs` 生成补字点阵，`python -B -m pjd.glyph_check` 解码核对。构建离线读已登记名单，无需游戏字表和 Unihan。只有复核名单时才另放同表列出的 `Unihan.zip`，执行 `python -B -m pjd.glyph_list private/lab/C8/Unihan.zip`，需要已核的日版镜像。
@@ -128,11 +134,30 @@ Python 依赖：`lz4`、`capstone`、`pillow`、`fonttools`、`pyyaml`、`backpo
 
 【实】电脑端和安卓端都在同一个 Ubuntu 24.04 环境编译。目标为 `aarch64-unknown-linux-android31`。源码从 Windows 工作区读，编译缓存放在 WSL2 的 Linux 文件系统中。
 
-先确认 `wsl.exe --status` 可用。首次安装 WSL2 可能需要管理员确认和重启。准备好上表中的四个下载包，放到 `%LOCALAPPDATA%\PJD_FOR_ANDROID\downloads`，用 `Get-FileHash -Algorithm SHA256` 逐个核对。下面只需在首次创建专用发行版时运行一次。已有同名发行版时先用 `doctor` 检查。
+【静】已有专用发行版 `PJDF-24.04` 时跳过本节，先按第一节配置并用 `doctor` 检查。已装 WSL2 但没有专用发行版时，跳过下一条安装命令。首次安装时，在管理员 PowerShell 只安装 WSL，按提示重启。下文另行导入指定版本的 Ubuntu。
 
 ```powershell
+wsl.exe --install --no-distribution
+```
+
+回到普通 PowerShell 的项目根目录，确认 WSL 状态并建立下载目录。重启过就先用 `Set-Location "[克隆出的 pjdf 目录]"` 回到这里。
+
+```powershell
+wsl.exe --status
 $tools = "$env:LOCALAPPDATA\PJD_FOR_ANDROID"
+New-Item -ItemType Directory -Force "$tools\downloads"
+```
+
+将[工具表](#要装什么)中的 Ubuntu、Swift、Swift Android SDK 和 Linux 版 NDK r30 按原名放进这个目录，逐个比对 SHA-256。
+
+```powershell
 Push-Location "$tools\downloads"
+Get-FileHash -Algorithm SHA256 -Path *.wsl,*.tar.gz,*.zip | Format-List Path,Hash
+```
+
+四份摘要全部一致后，仍在下载目录执行下列命令。
+
+```powershell
 wsl.exe --import PJDF-24.04 "$tools\Ubuntu" ./ubuntu-24.04.5-wsl-amd64.wsl --version 2
 wsl.exe -d PJDF-24.04
 ```
@@ -265,9 +290,11 @@ pjd.mods=<Steam 版的 mods 文件夹>
 
 可选 `pjd.oldImages` 指向已有的镜像目录。用 `pjd.<工具名>` 覆盖工具根目录，名字见[工具表](../pjd/toolchain.py)，运行层 NDK 叫 `ndkRuntime`。相对路径从项目根目录算。签名键留给正式构建，不在检查结果中显示。
 
-验证 Gradle 时将 `JAVA_HOME` 设为上述 JDK 根目录，执行以下命令。已装好分发包时可加 `--offline`。
+【静】在项目根目录预热 Gradle 时，填入与第一节一致的 JDK 和 Android SDK 根目录。下面的命令下载分发包并配置插件，首次编译仍需联网解析应用和测试依赖。缓存齐全后才可加 `--offline`。
 
 ```powershell
+$env:JAVA_HOME = "[JDK 21 根目录]"
+$env:ANDROID_HOME = "[Android SDK 根目录]"
 $env:GRADLE_USER_HOME = "$PWD/private/build/gradle-home"
 ./android/gradlew.bat -p android help
 ```
@@ -322,11 +349,18 @@ python -B tools/build.py debug
 
 ## 安装调试包和启动
 
+【静】多台设备连接时，先列出已授权目标，再在同一 PowerShell 里指定。使用 `pjd.adb` 中填的目录。指定的设备不在线时停止。只连一台已授权设备时可跳过这两条命令。
+
+```powershell
+& "[platform-tools 目录]/adb.exe" devices
+$env:ANDROID_SERIAL = "[目标序列号]"
+```
+
+【实】在已授权测试机上增量生成、构建、安装和推送，再启动游戏。要求 API 31 或更新、支持 `arm64-v8a`、骁龙 8 系。启动命令确认游戏进程存在，选曲和进歌另验。
+
 ```powershell
 python -B tools/build.py run
 ```
-
-【实】在已授权测试机上增量生成、构建、安装和推送，再启动游戏。要求 API 31 或更新、支持 `arm64-v8a`、骁龙 8 系。多台设备连接时先用 `adb devices` 查看已授权目标，再执行 `$env:ANDROID_SERIAL = "[目标序列号]"`。指定的设备不在线时停止。启动命令确认游戏进程存在，选曲和进歌另验。
 
 【实】先准备好上面的 28 份镜像。工具在动手机文件前检查剩余空间，按 APK 摘要决定是否覆盖安装。首次运行由应用自己建外部目录。先传本体和含《Yellow》的 DLC 7，再传其余镜像。每份写到临时文件，手机上核对整份 SHA-256 和[镜像清单](formats/dmromfs1.md)一致才改名。大文件按 64 MiB 分片。断线后再次执行同一命令，续传前复核已有前缀，已完成且摘要正确的镜像会跳过。
 
