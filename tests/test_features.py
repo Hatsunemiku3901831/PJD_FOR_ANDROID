@@ -23,7 +23,7 @@ DEVICE = (
     "achievement-display chart-unlock device-names edit-motion-stop high-frame-rate keyboard long-lyrics "
     "module-id motion-step song-id song-limit touch-pad wide-sprites zh-hans"
 ).split()
-DEFAULT = "achievement-display chart-unlock device-names edit-motion-stop long-lyrics play-events song-limit".split()
+DEFAULT = "achievement-display chart-unlock device-names dlc-patch edit-motion-stop long-lyrics play-events song-limit wide-sprites".split()
 CUTS = [
     0x886DFC, 0x886E70, 0x1888E0, 0x2010A4, 0x201360, 0x201384, 0x424320, 0x424354, 0x4243F0,
     0x1DD124, 0x614E1C, 0x6150D4, 0x618D6C, 0x618E00, 0x61C3A8, 0x61C41C, 0x61C43C, 0x61C480,
@@ -131,10 +131,10 @@ class Device(Case):
             self.assertEqual(bytes.fromhex(before), self.text[offset:offset + len(after) // 2])
         self.assertIn("没开：play-events", self.log.getvalue())
 
-    def test_default_three_cuts_and_all_score_events(self):
+    def test_default_wide_sprites_and_all_score_events(self):
         self.assertEqual(sorted(self.settings["enabled"]), DEFAULT)
         plan = features.arm(self.cfg, self.text)
-        self.assertEqual([c[0] for c in plan.cuts], CUTS[:3])
+        self.assertEqual([c[0] for c in plan.cuts], CUTS[:2] + [0x1F18B8] + CUTS[2:3] + CUTS[9:])
         expected = [(int(r[2], 16), int(r[3])) for name in OBSERVE for r in self.rows if r[:2] == ["observe", name]]
         expected.insert(len(OBSERVE["song-limit"]), RESTORE)
         self.assertEqual([(r.offset, r.number) for r in plan.observers], expected + EVENTS)

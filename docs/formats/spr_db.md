@@ -33,6 +33,7 @@
 - 【实，仅电脑】日版原表有 3926 个图集，还能加 170 个。加宽后容量为 8192，原版底可用 4266 个，不预扣 Eden 或衣装预览。
 - 【实，仅电脑】1.0.9 本体的这张表有 23864 张图、8075 条纹理。
 - 【实，仅电脑】DLC 36 的表比本体多 8 字节。图表的 8868、8869 两行是 233 号歌的曲名图，ID 和名字变了。[版本资料](../../profiles/v589824/0100F3100DA46000/modkit.json)登记本体摘要和每处新旧值。先查摘要和原值、修正这两行，再加宽。四种安装的结果完全一致。独立读取 DLC 36 的表作为对照，逐项核对图集、精灵、纹理及位置字的含义。
-- 官方的表一共五份：本体的 `rom_switch`、`rom_switch_cn`、`rom_switch_tw`、`rom_ps4_patch` 各一份，DLC 36 的 `dlc18` 一份，游戏先找到哪份用哪份。加宽的那份要保证排在前面：另放一份在 `rom_switch_dlc/dlc_patch/rom/2d/`，它排第一个。没装 DLC 11、15 时游戏不找这个目录，要靠 C7 的那处改写。
+- 【静】官方的表一共五份。本体的 `rom_switch`、`rom_switch_cn`、`rom_switch_tw`、`rom_ps4_patch` 各一份，DLC 36 的 `dlc18` 一份。底里同一份宽表挂在[三个位置](tables.md)。[dlc-patch](../../features/dlc-patch) 在[安卓表](../../profiles/v589824/0100F3100DA46000/hooks-android.tsv)登记一处改写，未装 DLC 11 和 15 时也搜索 `rom_switch_dlc/dlc_patch/rom/2d/`。该处和 `wide-sprites` 的 13 处改写均由模块生成器核对原字节。
+- 【推】游戏应先查 `dlc_patch`。可用调试入口的 `--ez fs true` 核查每一行 `fs open`。镜像中的原件显示 `image entry`，由路径表命中的实物显示 `fd`。还需对照游戏路径、当次挂载次序和两张路径表判断命中哪一层。
 - 每首导入的歌加一个图集 `SPR_SEL_PV<号>`，里面是 BG、JK、LOGO 三张图（`Covers.swift` 的 `appendArt`）。小图加在共用图集还是每首歌自己的图集里，看 C4 的结果。
 - 场景和衣装的图集写在增量表里，见[格式索引](README.md)第 1、2 节。增量表也用宽表的位置字。

@@ -60,4 +60,4 @@
 | 内核 | `modkit/Sources/PJDModKit/` 的 `Artwork`、`Atlas`、`Covers`、`DeviceCovers`、`DeviceSprites`、`SpriteDB`、`DeviceMovie`、`Media`、`StaticMovie`、`MovieChroma`、`DeviceScenes`、`DeviceSceneFacts`、`DeviceSceneLayer`、`DeviceSceneTables`（都是 `.swift`） |
 | 安卓内核 | `modkit/Sources/PJDModKit/` 的 `AndroidStill.swift`、`AndroidThumbnail.swift`、`AndroidSceneFields.swift`、`AndroidSceneBatch.swift`、`AndroidSceneHistory.swift`、`AndroidSceneLimits.swift`、`AndroidScenePreview.swift`、`AndroidMotion.swift`、`AndroidSceneTables.swift`、`AndroidMovieLimits.swift`、`AndroidMovies.swift` |
 | 影片用例 | [门](../../pjd/movies.py)、[逐帧检查](../../tools/movie_frames.py)、[自制期望](../../tests/MovieCases.tsv)、[内核测试](../../modkit/Tests/PJDModKitTests/AndroidMovieTests.swift)、[多份描述和旧包](../../modkit/Tests/PJDModKitTests/AndroidMovieDescriptionTests.swift) |
-| 插件 | `features/` 的 `wide-sprites`、`edit-motion-stop` |
+| 插件 | `features/` 的 `wide-sprites`、[dlc-patch](../../features/dlc-patch)、`edit-motion-stop` |

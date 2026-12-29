@@ -1,4 +1,5 @@
 observe	play-events	0x1af6a8	279	7100541f	判定返回 x20 状态，x23 音符，w0 判定
 observe	play-events	0x884c90	535	f876d918	选曲 x19 菜单，x8 行数组，x9 数量，w22 下标
 observe	play-events	0x6d20ec	791	f9000e68	结算 x8 本局记录
+cut	dlc-patch	0x1f18b8	e0030036	1f2003d5	JP: always search the dlc_patch folder
 observe	song-limit	0x8822a0	280	528c2f88	恢复上次选曲，w22 是旧运行号，随机行为 -2

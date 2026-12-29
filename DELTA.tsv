@@ -226,7 +226,9 @@ features/play-events/feature.json	new	B8	声明演奏事件和 23 号门的三�
 features/play-events/native/events.c	new	B8	独立报告选曲、开始、结算和回到选曲事件	否
 features/play-events/native/events.h	new	B8	把演奏事件、自动模式和会话通知分开	否
 profiles/v589824/0100F3100DA46000/accept.tsv	new	B8	保留阶段一十场次序并登记各曲结束时间	否
-profiles/v589824/0100F3100DA46000/hooks-android.tsv	new	B8、C2	核日版判定、选曲、结算及恢复上次选曲的原字并登记事件	否
+profiles/v589824/0100F3100DA46000/hooks-android.tsv	new	B8、C2	核日版判定、选曲、结算及恢复上次选曲的原字并登记事件，C7 另加固定搜索补丁目录的改写	否
+features/dlc-patch/feature.json	new	C7	声明固定搜索补丁目录的插件	否
+features/dlc-patch/hooks.py	new	C7	从安卓表取固定搜索补丁目录的一处改写	否
 profiles/v589824/0100F3100DA46000/play-check.tsv	new	B8	演奏对照音符数、分数和全程内存上限	否
 profiles/v589824/0100F3100DA46000/play-input.tsv	new	B8	同进程验按键、延迟对照和关闭自动演奏	否
 profiles/v589824/0100F3100DA46000/play_layout.h	new	B8	把演奏相关状态和字段偏移集中在日版配置	否
@@ -254,7 +256,7 @@ modkit/Tests/PJDModKitTests/ArtTests.swift	edit	K10	核封面改名及目录长�
 modkit/Sources/PJDModKit/AndroidSceneStudy.swift	new	K10	在进程内按原件清单与底和内核版本保留上一批场景分析值，不存号段、别名或归档正文	否
 modkit/Sources/PJDModKit/AndroidCore.swift	new	K15	仅按核过的另唱记录改日版歌表和日期，按表序压紧	否
 modkit/Tests/PJDModKitTests/AndroidCoreTests.swift	new	K15	核对素材库、自带谱、另唱、同开与十轮连续应用	否
-profiles/v589824/0100F3100DA46000/features.json	new	C1	安卓启用名单及改写照抄来源，C2 加入成绩、歌词、难度和衣装名	否
+profiles/v589824/0100F3100DA46000/features.json	new	C1	安卓启用名单及改写照抄来源，C2 加入成绩、歌词、难度、衣装名，C7 加入宽表和补丁目录	否
 profiles/v589824/0100F3100DA46000/official-charts.tsv	new	C2	全部官方号的极限及 EX 极限标记，独立于玩家装的 DLC	否
 native/devmods/host/PJDRoster.h	edit	C2	运行号拒绝非规范前导零，和写表约定一致	是
 features/song-limit/feature.json	edit	C2	登记安卓恢复上次选曲观察门，避免换号后读取不存在的成绩	是

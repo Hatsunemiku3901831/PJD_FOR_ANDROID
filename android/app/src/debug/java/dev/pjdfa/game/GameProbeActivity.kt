@@ -53,7 +53,9 @@ class GameProbeActivity : Activity() {
         val withLayer = intent.getBooleanExtra("layer", false)
         val without = intent.getBooleanExtra("withoutMods", false)
         val mods = if (withLayer && !without) files.root.resolve(if (body) "mods-body" else "mods") else null
-        val checked = inspectGame(getExternalFilesDir(null), filesDir = filesDir, bodyOnly = body, mods = mods)
+        // 宽表反例只读测试区的底，不能改动正常启动使用的那份。
+        val baseRoot = if (intent.getBooleanExtra("testBase", false)) files.root else filesDir
+        val checked = inspectGame(getExternalFilesDir(null), filesDir = baseRoot, bodyOnly = body, mods = mods)
         if (checked is Unavailable) throw IOException(checked.reason)
         checked as Ready
         // 仅调试入口可用尚未开启宽表的模块做单层对照，仍按实装镜像核对试验层。

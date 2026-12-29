@@ -9,7 +9,7 @@ import dev.pjdfa.game.manager.LibrarySession
 import dev.pjdfa.game.manager.Sample
 import dev.pjdfa.game.manager.previewSession
 
-// 受 DUMP 权限保护。独立任务只切换自制数据，不调用启动检查、存档或玩家设置。
+// 受 DUMP 权限保护。独立任务显示自制数据或测试区的底检查结果，不打开玩家会话。
 class ManagerProbeActivity : Activity() {
     private companion object {
         var scene = Sample.EMPTY
@@ -40,7 +40,12 @@ class ManagerProbeActivity : Activity() {
             scene = selected?.let { Sample.valueOf(it.uppercase()) } ?: Sample.EMPTY
             session = previewSession(scene)
         }
-        screen = LibraryScreen(this, session!!, scene.launch, scene == Sample.PLAYING,
+        val launch = if (intent.getBooleanExtra("testBase", false)) {
+            val test = SessionFiles(filesDir, GameMode.TEST)
+            val checked = inspectGame(getExternalFilesDir(null), full = false, filesDir = test.root, mods = null)
+            route(Entry.ICON, false, LaunchCheck(checked)) as? Manage ?: Manage()
+        } else scene.launch
+        screen = LibraryScreen(this, session!!, launch, scene == Sample.PLAYING,
             { previewOnly() }, ::previewOnly, ::previewOnly).also { it.show() }
     }
 
