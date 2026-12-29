@@ -4,14 +4,16 @@ import json
 import subprocess
 
 from pjd import config, inputs, modkit
+from pjd.scenes import wsl_path
 from pjd.toolchain import wsl_command
 
 
 def prepare(cfg):
     executable = modkit.build(cfg, android=False, release=True)
-    images = subprocess.check_output(wsl_command(cfg.tools, "wslpath", "-a", cfg.images.as_posix()),
-                                     timeout=10, encoding="utf-8").strip()
+    images = wsl_path(cfg, cfg.images)
     request = dict(images=images, profile=cfg.profile.relative_to(cfg.root).as_posix(), kit=modkit.kernel_digest(cfg))
+    if inputs.thumbnail(cfg):
+        request["jp"] = wsl_path(cfg, cfg.inputs)
     return executable.relative_to(cfg.root).as_posix(), request
 
 

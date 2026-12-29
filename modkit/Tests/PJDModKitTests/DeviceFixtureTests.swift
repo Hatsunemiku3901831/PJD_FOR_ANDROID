@@ -6,14 +6,16 @@ final class DeviceFixture {
     let mods: URL, media: URL, library: DeviceLibrary
     private static let slots = [1, 2]
 
-    init(paths: [String] = ["light_param/B.txt", "light_param/a.txt"], images: String = "fixture", includeRin: Bool = false) throws {
+    init(paths: [String] = ["light_param/B.txt", "light_param/a.txt"], images: String = "fixture", includeRin: Bool = false,
+         atlas: Data? = nil) throws {
         mods = root.appendingPathComponent("Mods")
         media = root.appendingPathComponent("media")
         for dir in [mods, media] { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
         let source = root.appendingPathComponent("source")
         let fixed = try Self.originals.get()
         for (path, data) in fixed.files { try data.writeFile(source.appendingPathComponent(path)) }
-        let sprites = SharedSprites(databaseHash: fixed.spriteHash, archiveHash: "", atlasHash: "")
+        if let atlas { try atlas.writeFile(source.appendingPathComponent("jp/spr_sel_pvtmb.bin")) }
+        let sprites = SharedSprites(databaseHash: fixed.spriteHash, archiveHash: "", atlasHash: atlas.map(sha256) ?? "")
         let font = try ChineseFont(fixed.font)
         if includeRin {
             let body = try farcPack("rinitm_tbl.txt", Data("cos.0.id=0\n".utf8))

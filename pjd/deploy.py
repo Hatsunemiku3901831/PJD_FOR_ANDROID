@@ -12,6 +12,7 @@ from pathlib import Path
 from pjd import apk, config, features, generate, inputs, manifest, mount, phone
 
 CHUNK = 64 << 20
+ATLAS = "game/" + inputs.THUMBNAIL
 
 
 @dataclass(frozen=True)
@@ -23,7 +24,7 @@ class File:
 
     @property
     def separate(self):
-        return self.size > CHUNK or self.name.endswith(".img")
+        return self.size > CHUNK or self.name.endswith(".img") or self.name == ATLAS
 
 
 def run(args):
@@ -48,6 +49,9 @@ def sources(cfg, generated):
         if path.stat().st_size != size:
             raise ValueError(f"{path} 与镜像清单的大小不符，请先核对输入")
         files[name] = File(name, path, size, row["sha256"])
+    if member := inputs.thumbnail(cfg):
+        path, digest = member
+        files[ATLAS] = File(ATLAS, path, path.stat().st_size, digest)
     files["generated"] = generated
     return files
 
@@ -67,19 +71,24 @@ def deploy(target, package, work, folders, *, launch=True, base=None):
             raise ValueError(f"手机空间不足，需要 {required} 字节，剩余 {free} 字节")
     with target.stage("安装调试包和创建目录", 180):
         target.install(package, probe=not launch)
-    if todo:
+    ordinary = [f for f in todo if f.name != ATLAS]
+    if ordinary:
         with target.stage("推送和核对游戏文件", 2700):
-            push(target, work, todo)
+            push(target, work, ordinary)
             # 大镜像在逐个改名前已经按清单核对。打包传输的目录在展开后复核。
             directories = {k: v for k, v in folders.items() if not isinstance(v, File)}
             remaining = changed({k: f for k, f in files.items() if k not in folders},
                                 remote_hashes(target, directories))
             if remaining:
                 raise ValueError(f"推送后 SHA-256 不符或缺少文件 {remaining[0].name}")
-    print(f"手机 SHA-256 全部匹配 {len(files)} 份，本次推送 {len(todo)} 份", flush=True)
     if base is not None:
         with target.stage("部署原版底", 300):
             mount.publish(target, work, base, f"files/base/{base.name}")
+    # 成员出现就会切换底键，须等新底完整发布。
+    if atlas := [f for f in todo if f.name == ATLAS]:
+        with target.stage("核对并启用自备小图", 300):
+            push(target, work, atlas)
+    print(f"手机 SHA-256 全部匹配 {len(files)} 份，本次推送 {len(todo)} 份", flush=True)
     if launch:
         with target.stage("启动游戏", 180):
             target.launch()
@@ -104,22 +113,37 @@ def inventory(folders):
 
 
 def changed(files, remote):
+    if ATLAS in remote and ATLAS in files and remote[ATLAS] != files[ATLAS].sha256:
+        raise ValueError(f"手机 {ATLAS} 与本机摘要不符，保留现场")
     if extra := remote.keys() - files.keys():
         raise ValueError(f"手机目录多出文件 {min(extra)}，保留现场")
     return [f for name, f in files.items() if remote.get(name) != f.sha256]
 
 
+def pending_thumbnail(target, base):
+    """单独装底也要让手机能选中它，用已核过的底中同一份成员。"""
+    path = base / "files/jp" / inputs.THUMBNAIL
+    local = {ATLAS: File(ATLAS, path, path.stat().st_size, manifest.digest(path))} if path.is_file() else {}
+    return changed(local, remote_file(target, ATLAS))
+
+
+def remote_file(target, name):
+    folder = shlex.quote(name)
+    line = target.shell(f"[ -f {phone.ROOT}/{folder} ] || exit 0; cd {phone.ROOT} && "
+                        f"sha256sum {folder}", timeout=270)
+    return {name: line.split()[0]} if line else {}
+
+
 def remote_hashes(target, folders):
     hashes = {}
+    if "game/romfs.img" in folders and ATLAS not in folders:
+        hashes.update(remote_file(target, ATLAS))
     for name, source in folders.items():
         target.cool()
-        folder = shlex.quote(name)
         if isinstance(source, File):
-            line = target.shell(f"[ -f {phone.ROOT}/{folder} ] || exit 0; cd {phone.ROOT} && "
-                                f"sha256sum {folder}", timeout=270)
-            if line:
-                hashes[name] = line.split()[0]
+            hashes.update(remote_file(target, name))
             continue
+        folder = shlex.quote(name)
         # toybox 的 find -exec 在部分系统上超出参数长度会漏文件。限制每批 64 个路径。
         result = target.shell(f"[ -d {phone.ROOT}/{folder} ] || exit 0; cd {phone.ROOT} && "
                               f"find {folder} -type f -print0 | xargs -0 -r -n 64 sha256sum", timeout=270)

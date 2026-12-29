@@ -90,7 +90,7 @@ extra	9f98
 
 | 字段 | 约定 |
 | --- | --- |
-| `format`、`base` | `pjdfa-result/1` 和这份[底](dmromfs1.md)的键。底键由镜像清单摘要和内核摘要计算 |
+| `format`、`base` | `pjdfa-result/1` 和这份[底](dmromfs1.md)的键。底键由镜像清单摘要、内核摘要和自备小图成员的有无共同决定 |
 | `packs` | 本次选中的包身份数组，最高优先在前 |
 | `map` | `files.map`。空选择为 null，此时不生成 MOD 路径表 |
 | `tables` | 依次是 `tables/roster.tsv`、`tables/names.tsv`、`tables/font.tsv` |

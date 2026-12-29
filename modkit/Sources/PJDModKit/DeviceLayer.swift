@@ -15,6 +15,7 @@ struct DeviceCatalog {
     let facts: () throws -> DeviceFacts
     let font: ChineseFont
     let sprites: SharedSprites
+    let hasAtlas: Bool
     let coreVoices: [JSON]
 }
 
@@ -35,6 +36,7 @@ extension DeviceCatalog {
         }
         self.font = try font ?? inputs.chineseFont()
         self.sprites = sprites
+        hasAtlas = base.hasAtlas
         self.coreVoices = try coreVoices ?? voiceFiles(true)
     }
 
@@ -57,7 +59,8 @@ extension DeviceCatalog {
             }
         } else {
             try AndroidWork.check()
-            let patch = try inputs.mergedTables(merged, additions, wide: true)
+            let atlas = try hasAtlas ? sprites.member(inputs.jp) : nil
+            let patch = try inputs.mergedTables(merged, additions, wide: true, deviceAtlas: atlas)
             let links = try layer.write(patch, media: additions.media, romfs: romfs, reference: reference)
             try AndroidWork.check()
             plan = try font.devicePlan(out, catalog: merged.songs, order: order) { path in

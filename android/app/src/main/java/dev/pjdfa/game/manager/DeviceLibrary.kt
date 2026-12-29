@@ -71,6 +71,7 @@ private fun Context.buildBase(task: WorkTask, version: String, files: GameFiles,
     val key = baseKey(files.aoc)
     val input = buildJsonObject {
         put("images", files.game.path)
+        if (thumbnailMember(files.aoc).isFile) put("jp", files.game.path)
         put("kit", version)
         put("profile", rules.path)
         putJsonArray("selected") {

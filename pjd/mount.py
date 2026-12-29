@@ -71,6 +71,8 @@ def stage_layer(layer, folder, key):
 
 
 def main():
+    from pjd.deploy import pending_thumbnail, push
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--body", action="store_true", help="仅挂本体的底")
     parser.add_argument("--layer", type=Path, help="含 result.json 的独立试验层")
@@ -85,6 +87,7 @@ def main():
             empty = f"{phone.ROOT}/game/empty-aoc"
             if target.shell(f"mkdir -p {empty} && ls -A {empty}").strip():
                 raise ValueError(f"临时 DLC 目录非空，保留现场 {empty}")
+        thumbnail = pending_thumbnail(target, root)
         publish(target, cfg.build, root, f"files/base/{root.name}")
         if args.layer:
             mods = "files/test/mods-body" if args.body else "files/test/mods"
@@ -93,6 +96,9 @@ def main():
                 folder = Path(temp) / relative
                 stage_layer(args.layer, folder, root.name)
                 publish(target, cfg.build, folder, f"{mods}/{relative}")
+        if thumbnail:
+            push(target, cfg.build, thumbnail)
+        if args.layer:
             current = json.dumps({"result": relative + "/result.json"})
             target.shell(as_app(f"cd {mods} && printf %s {shlex.quote(current)} > current.new && mv current.new current"))
             print(f"测试层 {mods}/{relative}")

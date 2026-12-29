@@ -1,6 +1,7 @@
 """用临时目录和假手机检验传输。测试数据均为自制。"""
 
 import hashlib
+import json
 import shlex
 import tarfile
 import tempfile
@@ -121,7 +122,7 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(self.target.launches, 0)
 
     def images(self):
-        cfg = SimpleNamespace(profile=self.root, images=self.root / "images")
+        cfg = SimpleNamespace(profile=self.root, images=self.root / "images", inputs=self.root / "inputs")
         (cfg.images / "aoc").mkdir(parents=True)
         rows = []
         for name, data in [("1", b"I"), ("7", b"SEVEN"), ("romfs", b"BODY1234")]:
@@ -130,6 +131,56 @@ class DeployTests(unittest.TestCase):
             rows.append(row)
         with patch.object(deploy.inputs, "image_rows", return_value=rows):
             self.folders = deploy.sources(cfg, self.folders["generated"])
+        self.cfg = cfg
+
+    def test_private_thumbnail_is_verified_and_deployed_apart_from_apk(self):
+        name, data = "spr_sel_pvtmb.bin", b"test"
+        src = self.root / "inputs" / name
+        src.parent.mkdir()
+        src.write_bytes(data)
+        (self.root / "content-lock.json").write_text(json.dumps({"pieces": {name: sha(data)}}), "utf-8")
+        self.images()
+        self.assertTrue(self.folders["game/" + name].separate)
+        self.upload()
+        self.assertEqual(self.target.files["game/" + name], data)
+        self.assertEqual(self.package.read_bytes(), b"apk")
+        self.assertNotIn("generated/" + name, self.target.files)
+        src.write_bytes(b"fail")
+        with self.assertRaisesRegex(ValueError, name):
+            deploy.inputs.thumbnail(self.cfg)
+
+    def test_failed_base_does_not_activate_its_thumbnail(self):
+        item = deploy.File(deploy.ATLAS, self.package, 3, sha(b"apk"))
+        with patch.object(deploy.mount, "publish", side_effect=ValueError("旧底摘要不符")):
+            with self.assertRaisesRegex(ValueError, "旧底摘要不符"):
+                deploy.deploy(self.target, self.package, self.root, {item.name: item}, base=self.root)
+        self.assertNotIn(deploy.ATLAS, self.target.files)
+
+    def test_mount_uses_the_member_in_the_verified_base(self):
+        name, data = deploy.ATLAS, b"test"
+        base = self.root / "stock"
+        member = base / "files/jp" / deploy.inputs.THUMBNAIL
+        member.parent.mkdir(parents=True)
+        self.assertFalse(deploy.pending_thumbnail(self.target, base))
+        member.write_bytes(data)
+        todo = deploy.pending_thumbnail(self.target, base)
+        self.assertFalse(self.target.pushed)
+        deploy.push(self.target, self.root, todo)
+        self.assertEqual(self.target.files[name], data)
+        self.assertFalse(deploy.pending_thumbnail(self.target, base))
+        self.target.files[name] = b"conflict"
+        with self.assertRaisesRegex(ValueError, name):
+            deploy.pending_thumbnail(self.target, base)
+        self.assertEqual(self.target.files[name], b"conflict")
+
+    def test_existing_thumbnail_survives_missing_local_member(self):
+        self.images()
+        name = "game/spr_sel_pvtmb.bin"
+        self.target.files[name] = b"previous"
+        with self.assertRaisesRegex(ValueError, name):
+            self.upload()
+        self.assertEqual(self.target.files[name], b"previous")
+        self.assertFalse(self.target.pushed)
 
     def test_images_verified_in_order_and_loose_files_ignored(self):
         self.images()

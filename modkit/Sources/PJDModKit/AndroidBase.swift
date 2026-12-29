@@ -1,20 +1,32 @@
 import Foundation
 
 /// 只选实装的镜像。键与本机路径、输入顺序、制作时间无关。
-func androidBaseKey(images: String, kit: String) throws -> String {
-    try fingerprint(["images": .string(images), "kit": .string(kit)])
+func androidBaseKey(images: String, kit: String, atlas: Bool) throws -> String {
+    let input: JSON = ["images": .string(images), "kit": .string(kit)]
+    // 每个内核只接受一份固定摘要的明文成员。未提供时保留原键。
+    return try fingerprint(atlas ? input.merging(["atlas": .bool(true)]) : input)
 }
 
-package func buildAndroidBase(images: URL, profile: URL, selected: [String], kit: String, out: URL) throws -> JSON {
+extension DeviceBase {
+    var hasAtlas: Bool { doc.get("files")?.get("jp/spr_sel_pvtmb.bin") != nil }
+
+    func androidKey() throws -> String {
+        try androidBaseKey(images: doc["images"].text, kit: doc["kit"].text, atlas: hasAtlas)
+    }
+}
+
+package func buildAndroidBase(images: URL, profile: URL, selected: [String], kit: String, out: URL,
+                              jp: URL? = nil) throws -> JSON {
     try AndroidWork.step("做底", 0, 1, 0)
     let mounts = try AndroidImages(images, manifest: profile.appendingPathComponent("images.tsv"), selected: selected)
-    let key = try androidBaseKey(images: mounts.digest, kit: kit)
+    let atlas = try jp.map(jpAtlas)
+    let key = try androidBaseKey(images: mounts.digest, kit: kit, atlas: atlas != nil)
     let result: JSON = ["key": .string(key)]
     try cleanStagedBases(out)
     let destination = out.appendingPathComponent(key)
     if exists(destination) {
         let current = try DeviceBase(destination)
-        try require(current.doc["images"].text == mounts.digest && current.doc["kit"].text == kit,
+        try require(current.androidKey() == key,
                     "\(key)/base.json 与镜像或内核版本不符")
         for directory in ["files", "mount"] {
             let folder = destination.appendingPathComponent(directory)
@@ -23,7 +35,7 @@ package func buildAndroidBase(images: URL, profile: URL, selected: [String], kit
         return result
     }
     let rules = try JSON.read(profile.appendingPathComponent("modkit.json").path)
-    try publishBase(destination) { staged in try writeBase(staged, mounts, rules, profile, kit) }
+    try publishBase(destination) { staged in try writeBase(staged, mounts, rules, profile, kit, atlas) }
     return result
 }
 
@@ -49,7 +61,7 @@ func publishBase(_ destination: URL, write: (URL) throws -> Void) throws {
     try AndroidDisk.replace(staged, destination)
 }
 
-private func writeBase(_ folder: URL, _ mounts: AndroidImages, _ rules: JSON, _ profile: URL, _ kit: String) throws {
+private func writeBase(_ folder: URL, _ mounts: AndroidImages, _ rules: JSON, _ profile: URL, _ kit: String, _ atlas: Data?) throws {
     let body = mounts.images[0].image
     let spriteRules = try rules["sprites"]
     let path = try spriteRules["source"].text
@@ -59,6 +71,7 @@ private func writeBase(_ folder: URL, _ mounts: AndroidImages, _ rules: JSON, _ 
     let facts = try AndroidFacts(mounts.images, rules: rules)
     var files = try DeviceBase.romPaths.map { ("rom/" + $0, try body.read($0)) }
     files.append(("rom/" + DeviceBase.spriteSourcePath, try corrected.serialized()))
+    if let atlas { files.append(("jp/spr_sel_pvtmb.bin", atlas)) }
     files.append(("game.tsv", try Data(contentsOf: profile.appendingPathComponent("game.tsv"))))
     files.append(("assets.json", try facts.assets.stored))
     files.append(("scenes.json", try facts.scenes.stored))

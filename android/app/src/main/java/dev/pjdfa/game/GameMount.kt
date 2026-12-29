@@ -25,8 +25,12 @@ internal fun imageKey(aoc: File) = digest(
     (listOf(BuildConfig.GAME_IMAGES.substringBefore('\n')) + selectedImages(aoc)).joinToString("\n", postfix = "\n")
 )
 
-internal fun baseKey(aoc: File, kernel: String = BuildConfig.KERNEL) =
-    digest("""{"images":"${imageKey(aoc)}","kit":"$kernel"}""")
+internal fun thumbnailMember(aoc: File) = aoc.resolveSibling("spr_sel_pvtmb.bin")
+
+internal fun baseKey(aoc: File, kernel: String = BuildConfig.KERNEL, hasAtlas: Boolean = thumbnailMember(aoc).isFile): String {
+    val atlas = if (hasAtlas) "\"atlas\":true," else ""
+    return digest("""{$atlas"images":"${imageKey(aoc)}","kit":"$kernel"}""")
+}
 
 // 只在新底失败后检查同一组镜像的旧底，旧版的 MOD 结果不参与这次启动。
 internal fun compatibleBase(parent: File, aoc: File): File? {
@@ -35,7 +39,8 @@ internal fun compatibleBase(parent: File, aoc: File): File? {
         if (!readyBase(base)) return@firstOrNull false
         val doc = try { base.resolve("base.json").document() } catch (_: IOException) { return@firstOrNull false }
         val kit = (doc["kit"] as? JsonPrimitive)?.content ?: return@firstOrNull false
-        images == doc["images"] && base.name == baseKey(aoc, kit)
+        val hasAtlas = (doc["files"] as? JsonObject)?.containsKey("jp/spr_sel_pvtmb.bin") == true
+        images == doc["images"] && base.name == baseKey(aoc, kit, hasAtlas)
     }
 }
 

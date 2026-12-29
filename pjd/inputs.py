@@ -17,6 +17,22 @@ def run(args):
     print(f"通过 {len(rows)} 份镜像，共 {sum(int(row['bytes']) for row in rows)} 字节")
 
 
+THUMBNAIL = "spr_sel_pvtmb.bin"
+
+
+def thumbnail(cfg):
+    """用户可选的自备明文成员。只读这一个文件，不枚举输入目录。"""
+    path = cfg.inputs / THUMBNAIL
+    if not path.exists():
+        return None
+    expected = json.loads((cfg.profile / "content-lock.json").read_text("utf-8"))["pieces"][THUMBNAIL]
+    with path.open("rb") as stream:
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+    if actual != expected:
+        raise ValueError(f"{path} 的 SHA-256 与日版小图摘要不符")
+    return path, actual
+
+
 def image_rows(profile):
     with (profile / "images.tsv").open(encoding="utf-8", newline="") as src:
         rows = list(csv.DictReader(src, delimiter="\t"))

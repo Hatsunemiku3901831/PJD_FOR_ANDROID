@@ -183,6 +183,7 @@ EXTRA = {
     "AndroidStillTests/stillAndMovieHaveSameIdentity", "AndroidStillTests/rejectsInvalidRequirements",
     "AndroidStillTests/scalesDownWithBlackBorders",
     "AndroidPlatformTests/fixedTables", "AndroidPlatformTests/thumbnailCoverage",
+    "AndroidBaseTests/sharedThumbnailLayer", "AndroidBaseTests/privateMemberBeforePublish", "AndroidBaseTests/rgbaSheetBounds",
     "AndroidBaseTests/rejectBeforePublishing", "AndroidBaseTests/correctBeforeWidening",
     "AndroidRomImageTests/directoriesAndRanges", "AndroidRomImageTests/corruptIndexNamesFile",
     "AndroidRomImageTests/selectedManifest", "DeviceBaseTests/japaneseParent",

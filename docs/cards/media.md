@@ -31,7 +31,7 @@
 
 **封面和小图**
 - 封面直接当背景图，不现编影片。PJDIOS 编静态影片的 `StaticMovie`、`MovieChroma` 用苹果的编码器，安卓不用。
-- 【静】日版的共用小图集 `spr_sel_pvtmb.farc` 是加密归档。**不做解密**。导入歌的小图放在[本曲封面组](../formats/texture.md)。【实】自制曲已加载时可见，未选中的邻行仍可能空白。公开版保留小图要求，未通过验收。
+- 【静】日版的共用小图集 `spr_sel_pvtmb.farc` 是加密归档。**不做解密**。可用[自备明文](../formats/texture.md)在私有结果中追加导入歌小图。【实，仅电脑】自制合图已回读。没提供明文时小图随封面加载，真机未选中的邻行仍可能空白。公开版保留小图要求，未通过验收。
 - 【静】内核写出的精灵表一律是宽格式，要 `wide-sprites` 插件才读得了；插件开着又读不了官方的窄表。所以 K3 在底里放一份加宽的官方表，C7 打开插件并让底常挂。C7 以前插件关着。
 - 【实】[斜切小图](../../modkit/Sources/PJDModKit/AndroidThumbnail.swift)在电脑和手机共用同一实现。优先用包里的合规小图。缺失或尺寸不对时，用封面生成 128×64 的 RGBA 小图。
 - 【实】[静态背景](../../modkit/Sources/PJDModKit/AndroidStill.swift)用原谱摘要计算成绩身份，IMAGE 精灵和歌表在合表后回读验证。详见[贴图格式](../formats/texture.md)和[背景谱](../formats/dsc.md)。

@@ -82,6 +82,30 @@ class GameFilesTest {
     private fun checkMount(body: Boolean = false) =
         inspectGame(root, images, full = false, filesDir = root.resolve("internal"), bodyOnly = body)
 
+    @Test fun privateThumbnailHasItsOwnBaseAndDoesNotChangeTheImageList() {
+        val aoc = root.resolve("game/aoc")
+        val images = imageKey(aoc)
+        val before = baseKey(aoc, "fixture")
+        val old = mountBase()
+        root.resolve("game/spr_sel_pvtmb.bin").writeBytes(byteArrayOf(1))
+        val expected = """{"atlas":true,"images":"$images","kit":"fixture"}"""
+        val value = java.security.MessageDigest.getInstance("SHA-256").digest(expected.toByteArray()).toHexString()
+        assertEquals(images, imageKey(aoc))
+        assertEquals(value, baseKey(aoc, "fixture"))
+        assertFalse(before == value)
+        val base = old.parentFile!!.parentFile!!
+        base.resolve("base.json").writeText("""{"images":"$images","kit":"${BuildConfig.KERNEL}","files":{}}""")
+        assertEquals(base, compatibleBase(base.parentFile!!, aoc))
+        base.resolve("base.json").writeText(
+            """{"images":"$images","kit":"${BuildConfig.KERNEL}","files":{"jp/spr_sel_pvtmb.bin":{}}}"""
+        )
+        assertEquals(null, compatibleBase(base.parentFile!!, aoc))
+        val withMember = base.resolveSibling(baseKey(aoc))
+        assertTrue(base.renameTo(withMember))
+        assertTrue(thumbnailMember(aoc).delete())
+        assertEquals(withMember, compatibleBase(withMember.parentFile!!, aoc))
+    }
+
     @Test fun rebuildingTheSameKeyDoesNotPublishAnIncompleteBase() {
         val map = mountBase()
         val base = map.parentFile!!.parentFile!!

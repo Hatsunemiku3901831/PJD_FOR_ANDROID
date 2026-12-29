@@ -18,7 +18,8 @@ let deviceCommands: [String: Operation] = [
     },
     "device-base": { request in
         try buildAndroidBase(images: request.url("images"), profile: request.url("profile"),
-                             selected: request["selected"].strings, kit: request["kit"].text, out: request.output)
+                             selected: request["selected"].strings, kit: request["kit"].text, out: request.output,
+                             jp: request.get("jp").map { try URL(fileURLWithPath: $0.text) })
     },
     "device-allocate": { request in
         try DeviceBase(request.url("base")).allocate(ledger: request["ledger"].items, songs: request["songs"].items)

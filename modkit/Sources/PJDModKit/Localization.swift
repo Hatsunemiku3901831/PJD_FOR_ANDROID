@@ -26,9 +26,12 @@ struct SharedSprites {
         let thumbnails = !fromJP || exists(source.appendingPathComponent(thumbFile))
         let copies = sharedCopies(thumbnails: thumbnails)
         for (name, expected) in [(dbFile,databaseHash), (thumbFile,archiveHash)] where thumbnails || name != thumbFile {
-            try require(digest(original.appendingPathComponent(name).path) == expected
-                        && digest(rom.appendingPathComponent(jpArt + name).path) == expected,
-                        "\(try! baseTables["VERSION"].text) shared sprite base differs: \(name)")
+            // 镜像底只有两张原表和自备明文。归档保留在镜像中，下面逐项核对明文与合图。
+            if name != thumbFile || archiveAvailable == nil {
+                try require(digest(original.appendingPathComponent(name).path) == expected
+                            && digest(rom.appendingPathComponent(jpArt + name).path) == expected,
+                            "\(try! baseTables["VERSION"].text) shared sprite base differs: \(name)")
+            }
             try require(!fm.fileExists(atPath: destination.appendingPathComponent(name).path), "existing CN overlay: \(name)")
         }
         let old = try SpriteDB(Data(contentsOf: sprites))
@@ -63,9 +66,15 @@ struct SharedSprites {
         return copies.map(\.1)
     }
 
+    func member(_ jp: URL) throws -> Data {
+        let file = jp.appendingPathComponent("spr_sel_pvtmb.bin")
+        let raw = try Data(contentsOf: file)
+        try require(sha256(raw) == atlasHash, "\(file.lastPathComponent) 与日版小图摘要不符")
+        return raw
+    }
+
     private func thumbnailLabels(_ source: URL, jp: URL, fromJP: Bool) throws -> [String] {
-        let raw = try Data(contentsOf: jp.appendingPathComponent("spr_sel_pvtmb.bin"))
-        try require(sha256(raw) == atlasHash, "JP decoded shared atlas hash differs")
+        let raw = try member(jp)
         let (name, merged) = try farcUnpack(Data(contentsOf: source.appendingPathComponent(thumbFile)))
         try require(name == "spr_sel_pvtmb.bin", "unexpected thumbnail member")
         let base = try Atlas(raw), atlas = try Atlas(merged)

@@ -149,9 +149,11 @@ package func cropTile(_ block: Data, _ rect: Data) throws -> Tile {
 
 package func sheet(_ tiles: [Tile], _ texture: Int) throws -> (Data, [Data]) {
     try require((1...tilesPerPage).contains(tiles.count), "shared atlas capacity")
-    let sizes = [(512,128), (512,256), (512,512), (2048,1024)]
-    let (width,height) = sizes.first { ($0.0/132)*($0.1/68) >= tiles.count }!
     let format = try tiles[0].block.word(28), step = format == 9 ? 4 : 1
+    // RGBA 尾页 54 格用 1024²，满 729 格时少留 4 MiB 空白。
+    let middle = format == 2 ? [(1024,512), (1024,1024)] : []
+    let sizes = [(512,128), (512,256), (512,512)] + middle + [(2048,1024)]
+    let (width,height) = sizes.first { ($0.0/132)*($0.1/68) >= tiles.count }!
     var pixels = Data(count: width*height*4/step), rectangles = [Data]()
     for (i,tile) in tiles.enumerated() {
         let b = try SpriteBounds(tile.rect)

@@ -147,7 +147,7 @@
 | --- | --- | --- |
 | `device-inspect` | `files` 文件路径数组 | `files` 同次序列出每份的 `kind`、表行或归档成员和校验记录 |
 | `device-chart` | `source` 谱面路径，`movie` 是否影片，`out` 输出文件 | 空对象 |
-| `device-base` | `images` 镜像目录，`profile` 版本目录，`selected` DLC 编号字符串数组，`kit` 内核版本，`out` 根目录 | `key` 成品子目录名 |
+| `device-base` | `images` 镜像目录，可选 `jp` 自备小图成员目录，`profile` 版本目录，`selected` DLC 编号字符串数组，`kit` 内核版本，`out` 根目录 | `key` 成品子目录名 |
 | `device-allocate` | `base`、`ledger` 已发号数组，`songs` 含已识别的 `id`、`original`、可选的包身份 `pack`。省略时按 [DML 歌曲身份](identity.md)还原所属包并核对原号 | `songs` 含分配的 `slot`，`ledger` 按发号先后返回两列，`shortage`、`deferred` 同列表，`invalid`、`notices` 按歌曲身份给原因和提示 |
 | `device-convert` | `pending` 待转制条目，`songs` 已发号条目，`scratch`、`media`、`movies` 目录 | `choices`、`bindings`、`labels`，交给合并 |
 | `device-compose` | `base`、`scratch`、`out` 和上行三个结果字段 | `sha256` 合并结果摘要 |

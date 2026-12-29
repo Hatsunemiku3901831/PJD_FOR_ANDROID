@@ -227,6 +227,7 @@ class ApkTests(unittest.TestCase):
 
     def test_rejects_other_abis_and_game_products(self):
         for name in ("lib/x86_64/libother.so", "assets/generated/manifest.json", "assets/unknown",
-                     "other/main.gates.tsv", "raw/shaders.dmsv"):
+                     "other/main.gates.tsv", "raw/shaders.dmsv", "spr_sel_pvtmb.bin",
+                   "res/raw/spr_sel_pvtmb.bin", "res/raw/spr_sel_pvtmb.farc", "raw/SPR_SEL_PVTMB.FARC"):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, name):
                 self.inspect((name, b"abc"))

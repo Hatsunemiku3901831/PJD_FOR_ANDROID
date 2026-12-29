@@ -92,7 +92,7 @@ private struct AndroidCurrent {
         let file = root.appendingPathComponent(result)
         let folder = file.deletingLastPathComponent()
         let doc = try JSON.read(file.path)
-        let base = try androidBaseKey(images: library.base.doc["images"].text, kit: library.base.doc["kit"].text)
+        let base = try library.base.androidKey()
         let prior = try doc["base"].text
         try require(doc["format"].text == "pjdfa-result/1" &&
                     (prior == base || (changingBase && prior.wholeMatch(of: #/[0-9a-f]{64}/#) != nil)), result)

@@ -4,7 +4,7 @@ import Foundation
 extension DeviceLibrary {
     func assemble(_ packs: [JSON], sources: AndroidSources, preview: AndroidPreview, out: URL, notes: inout [String: [String]]) throws -> JSON {
         let names = sources.packs.map { $0.input.id }
-        let key = try androidBaseKey(images: base.doc["images"].text, kit: base.doc["kit"].text)
+        let key = try base.androidKey()
         var result = try AndroidResult(root: preview.library.root, out: out, base: key, packs: names, cache: root)
         let songs = try DeviceSelection(enabledSongs(packs))
         let scenes = try sceneSelection(packs, songs: songs.choices, limits: preview.library.sceneLimits)

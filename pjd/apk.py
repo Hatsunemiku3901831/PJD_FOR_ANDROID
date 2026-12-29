@@ -148,7 +148,9 @@ def check_contents(apk, assets, jni=None, variant="debug"):
         if found != expected:
             raise ValueError(f"APK 资源与打包清单不符 {sorted(found ^ expected)}")
         for name in names:
-            if "generated" in Path(name).parts or name.endswith((".patched.bin", ".fixups.tsv", ".gates.tsv", ".dmsv")):
+            path = Path(name)
+            if ("generated" in path.parts or name.endswith((".patched.bin", ".fixups.tsv", ".gates.tsv", ".dmsv"))
+                    or path.name.lower() in {"spr_sel_pvtmb.bin", "spr_sel_pvtmb.farc"}):
                 raise ValueError(f"APK 含有游戏产物 {name}")
 
 

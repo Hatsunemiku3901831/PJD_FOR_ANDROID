@@ -24,7 +24,7 @@ struct ModuleFixture {
                                 archives: archives, sprites: sprites)
         let custom = DeviceCatalog(inputs: catalog.inputs, manifest: catalog.manifest, product: catalog.product,
                                    romfs: catalog.romfs, facts: { facts }, font: catalog.font, sprites: catalog.sprites,
-                                   coreVoices: catalog.coreVoices)
+                                   hasAtlas: catalog.hasAtlas, coreVoices: catalog.coreVoices)
         library = DeviceLibrary(root: sameRoot ?? f.mods, base: f.library.base, catalog: custom)
     }
 

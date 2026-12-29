@@ -30,9 +30,7 @@ extension Artwork {
 }
 
 package func jpAtlas(_ jp: URL) throws -> Data {
-    let bytes = try Data(contentsOf: jp.appendingPathComponent("spr_sel_pvtmb.bin"))
-    try require(sha256(bytes) == coverTables["TMB_SHA"].text, "JP decoded shared atlas hash differs")
-    return bytes
+    try SharedSprites.jp.member(jp)
 }
 
 package func mergeArt(_ sprites: URL, _ art: [CoverInput], jp: URL, wide: Bool = false,

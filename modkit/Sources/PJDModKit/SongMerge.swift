@@ -147,7 +147,7 @@ extension MergeInputs {
         return additions
     }
 
-    func mergedTables(_ product: Product, _ additions: Additions, wide: Bool) throws -> [String:Data] {
+    func mergedTables(_ product: Product, _ additions: Additions, wide: Bool, deviceAtlas: Data? = nil) throws -> [String:Data] {
         let rom = product.rom, fields = additions.fields
         let current = try Data(contentsOf: rom.appendingPathComponent(databasePath))
         let gm = try Data(contentsOf: rom.appendingPathComponent(listPath))
@@ -160,12 +160,12 @@ extension MergeInputs {
             let images: [(String, Data)]
             if !product.fromJP {
                 images = try extendArt(rom, additions.art, wide: wide)
-            } else if shared {
+            } else if shared && deviceAtlas == nil {
                 images = try mergeArt(sprites, additions.art, jp: jp, wide: wide, spriteDB: product.assets[spritePath])
             } else {
-                // 镜像底只有修正后的窄表，不打开原版加密小图集。
+                // 镜像底用已校正的窄表。自备明文成员与表各自核验。
                 let db = try SpriteDB(Data(contentsOf: sprites))
-                images = try appendArt(db, nil, additions.art, jpShape, wide: wide)
+                images = try appendArt(db, deviceAtlas, additions.art, jpShape, wide: wide)
             }
             for (name, data) in images { patch[name] = data }
             try registerStills(additions.stills, in: &patch, wide: wide)

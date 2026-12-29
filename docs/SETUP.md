@@ -43,6 +43,8 @@ pjd.platform=[Android SDK 根目录]/platforms/android-36
 pjd.buildTools=[Android SDK 根目录]/build-tools/36.0.0
 ```
 
+可选。要把导入歌的小图放到日版共用图集，请在做底前把自己已有的明文成员放在 `private/inputs/spr_sel_pvtmb.bin`，共 2,570,728 字节，SHA-256 见[版本清单](../profiles/v589824/0100F3100DA46000/content-lock.json)的同名项。不要放归档或其他版本。此文件和合图仅供自用，调试部署单独传到应用目录，均不装入 APK。没有它也能构建，见[小图说明](formats/texture.md)。
+
 4. 逐项检查、创建调试身份、核对镜像、生成启动文件、编译应用和制作底。以下都是电脑步骤。首次 Gradle 解析依赖需要网络，`apk` 中的 Gradle 步骤限 150 秒，建议先按[本机设置](#本机设置)预热。不要同时启动多个编译。
 
 ```powershell
