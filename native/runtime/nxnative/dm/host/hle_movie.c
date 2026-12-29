@@ -299,6 +299,9 @@ static int md_vpx(mdec_t *d, const uint8_t *p, int n, int slot) {
     size_t need = (size_t)d->w * d->h * (rgba ? 4 : 3) / (rgba ? 1 : 2);
     if (d->out[slot].cap < need) { free(d->out[slot].frm); d->out[slot].frm = malloc(need); d->out[slot].cap = need; }   // a Configure after Reset may change the size
     if (rgba) md_rgba(last, d->out[slot].frm, d->w, d->h); else md_nv12(last, d->out[slot].frm, d->w, d->h);
+#if __has_include("ext_sources.h")
+    d->jpts_out = d->jpts;
+#endif
     return 1;
 }
 // ---------- Vorbis ----------
@@ -551,6 +554,9 @@ HLE_FORCE("_ZN5movie7DecoderC1ENS_11DecoderTypeENS_19DecoderOutputFormatENS_11De
     // capacity check), so its 33rd held output was written past the ring over the video player beside it, and the video player crashed on the decoder pointer it found there (0x22, an output index).
     // The SDK's decoder (stagefright over a software OMX component) has a few output buffers, so on the Switch the ring never fills
     { static int na = -1; if (na < 0) { const char *e = getenv("DM_MOVIE_AUDIO_SLOTS"); na = e && atoi(e) >= 4 && atoi(e) < MD_NOUT ? atoi(e) : MD_NOUT; } d->nout = audio ? na : MD_NOUT_VIDEO; }
+#if __has_include("ext_sources.h")
+    if (!audio && mode == 1) d->nout = 4;
+#endif
     for (int i = 0; i < MD_NIN; i++) { d->in[i] = malloc(MD_INCAP); d->infree[i] = i; }
     d->ninfree = MD_NIN;
     pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, 1 << 20);
@@ -768,6 +774,9 @@ HLE_FORCE("_ZN5movie7Decoder24AcquireOutputBufferIndexEPiPlPjS1_", "movie decode
     int r = MD_NO_OUTPUT; *idx = -1; *left = 0;
     if (d->noutq && d->started) {
         int s = d->outq[0]; memmove(d->outq, d->outq + 1, --d->noutq * sizeof *d->outq);
+#if __has_include("ext_sources.h")
+        if (!MD_AUDIO(d) && !d->out[s].pic) d->out[s].pts = d->jpts_out;
+#endif
         *idx = s; *pts = d->out[s].pts; *flags = d->out[s].flags; *left = d->noutq; r = 0;
     }
     pthread_mutex_unlock(&d->mu);
@@ -888,3 +897,7 @@ HLE_FORCE("_ZN5movie7Decoder24ReleaseOutputBufferIndexEi", "movie decoder: relea
     return 0;
 }
 HLE_FORCE("_ZN5movie7Decoder12GetLastErrorEv", "movie decoder: last error (none)", int, h_movie_LastErr, void **self) { (void)self; return 0; }
+
+#if __has_include("ext_sources.h")
+#include "../../../../ext/movie.h"
+#endif

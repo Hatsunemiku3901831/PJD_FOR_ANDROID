@@ -93,7 +93,7 @@
 - 【实，仅电脑】[`SaveArchive`](../../android/app/src/main/java/dev/pjdfa/game/SaveArchive.kt) 只在游戏停止后导入、导出或恢复。ZIP 收 `save/`、成绩库及其 WAL 和回滚日志，排除共享内存、工作目录和测试区。ZIP 注释 `PJD-SAVE-1 records=present` 或 `absent` 表示有库或无库，恢复无库快照时也移走当前库。旧式仅含存档、没写声明的 ZIP 保留本机成绩库。
 - 【实，仅电脑】导入前在 `save-staging` 留本机快照，改名到 `save-restore` 才开始换档。主进程下次启动前先恢复。看到 `save-restore` 就撤回已装项、归还原档，改名为 `save-committed` 后保留整份新档并把换档前的快照放到 `save-backups`。恢复上一份也先留当前快照。
 
-**影片** 【静】VP8、VP9 用 libvpx 软解，占游戏进程的 CPU 和内存；H.264 走系统解码器。运行层还不认 WebM 容器。
+**影片** 【静】VP8、VP9 用 libvpx 软解，占游戏进程的 CPU 和内存。H.264 走系统解码器。[容器识别](../../native/ext/movie.h)在 SDK 成功读出 `video/webm` 时指定 WebM，其他格式沿用原结果。画面判据见[影片卡](media.md)。
 
 **自动演奏**
 - 【实，仅电脑】[演奏事件](../../features/play-events/native/events.c) 独占 23 号门。关掉自动演奏仍报告选曲、开始、结算和回到选曲。判定模式只改返回值，调试输入模式经 `dm_pad_set`。键位、隔离和时限见[演奏测试](../formats/play.md)。
@@ -110,7 +110,7 @@
 | 四种异常退出都能认出来 | B6、B7 |
 | 输入模式的自动演奏能不能按住长条、给对滑键方向 | B8 |
 | 非调试签名的包能不能正常进游戏 | C5 |
-| WebM 容器 | K8 出文件，D2 真机 |
+| 代表包的影片和 3D PV 回归 | D2 真机 |
 
 ## 归属
 

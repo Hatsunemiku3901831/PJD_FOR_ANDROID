@@ -263,4 +263,5 @@ native/runtime/nxnative/dm/android/gfx_vk_exec_copies.inc	插行	C8	上传完成
 features/zh-hans/glyphs.txt	new	C8	安卓离线字形名单，保留上游已有字形	否
 features/zh-hans/OFL.txt	new	C8	字形包的字体许可	否
 features/zh-hans/Unicode.txt	new	C8	规范汉字码位来源许可	否
+native/runtime/nxnative/dm/host/hle_movie.c	edit	C9	CPU 视频输出四槽，空末帧沿用末帧时间	可
 features/song-limit/feature.json	edit	C2	登记安卓恢复上次选曲观察门，避免换号后读取不存在的成绩	是
