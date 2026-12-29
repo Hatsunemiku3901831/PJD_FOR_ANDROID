@@ -2,6 +2,8 @@ package dev.pjdfa.game
 
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.security.MessageDigest
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -47,6 +49,27 @@ internal fun readyBase(base: File): Boolean {
         if (it.size != 3) return@all false
         val target = mount.resolve(it[1])
         target.isFile && target.length() > 0 && target.length() == it[2].toLongOrNull()
+    }
+}
+
+// 内核会校验并复用同键目录。已有残底时先在同一文件系统重做，成功才换名。
+internal inline fun installBase(base: File, build: (File) -> Unit) {
+    val parent = base.parentFile!!
+    if (!base.exists() || readyBase(base)) return build(parent)
+    val stage = Files.createDirectory(parent.resolve(".building-pjdfa-${java.util.UUID.randomUUID()}").toPath()).toFile()
+    try {
+        build(stage)
+        val replacement = stage.resolve(base.name)
+        val damaged = stage.resolve("damaged")
+        Files.move(base.toPath(), damaged.toPath(), ATOMIC_MOVE)
+        try {
+            Files.move(replacement.toPath(), base.toPath(), ATOMIC_MOVE)
+        } catch (error: IOException) {
+            Files.move(damaged.toPath(), base.toPath(), ATOMIC_MOVE)
+            throw error
+        }
+    } finally {
+        stage.deleteRecursively()
     }
 }
 

@@ -16,6 +16,7 @@ internal class LibraryHost(private val app: Context) {
     private val api = deviceLibrary(app)
     val session = LibrarySession(if (readOnly) null else api, initiallyPreparing = !readOnly)
     private var opened = readOnly
+    val launch = LaunchRequest()
     var finish: ((Entry, String?) -> Unit)? = null
     var failure: String? = null
         private set
@@ -23,14 +24,11 @@ internal class LibraryHost(private val app: Context) {
     fun open() {
         if (opened) return
         opened = true
-        call("device-open") { error ->
-            session.preparing = false
-            if (error != null) session.saved(error)
-            session.refresh()
-        }
+        session.open()
     }
 
     fun prepare(request: Prepare) {
+        val id = launch.begin()
         opened = true
         failure = null
         session.preparing = true
@@ -41,8 +39,12 @@ internal class LibraryHost(private val app: Context) {
         }
         call(operation) { error ->
             failure = error
-            opened = false
+            opened = readOnly
             session.preparing = false
+            if (!launch.current(id)) {
+                open()
+                return@call
+            }
             val visible = finish
             if (visible != null) visible(request.entry, error)
             else if (error == null) notifyReady(request.entry) else session.saved(error)

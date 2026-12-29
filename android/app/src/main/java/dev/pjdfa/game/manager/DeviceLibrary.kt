@@ -68,20 +68,24 @@ private fun Context.buildBase(task: WorkTask, version: String, files: GameFiles,
             rules.resolve(name).outputStream().use { input.copyTo(it) }
         }
     }
-    val request = buildJsonObject {
+    val key = baseKey(files.aoc)
+    val input = buildJsonObject {
         put("images", files.game.path)
         put("kit", version)
         put("profile", rules.path)
-        put("out", directory.path)
         putJsonArray("selected") {
             selectedImages(files.aoc).forEach { add(it.substringBefore('\t')) }
         }
     }
-    val response = Kit.call(task.operation, request.toString().encodeToByteArray(), task)
-    val ok = Json.parseToJsonElement(response.decodeToString()).jsonObject["ok"]?.jsonObject ?: return response
-    val key = ok.string("key")
-    if (key != baseKey(files.aoc) || !readyBase(directory.resolve(key))) {
-        return workError("io", "新底与本次镜像不符，已保留旧底。")
+    lateinit var response: ByteArray
+    installBase(directory.resolve(key)) { output ->
+        val request = JsonObject(input + ("out" to JsonPrimitive(output.path)))
+        response = Kit.call(task.operation, request.toString().encodeToByteArray(), task)
+        val doc = Json.parseToJsonElement(response.decodeToString()).jsonObject
+        if ("error" in doc) return response
+        if (doc.getValue("ok").jsonObject.string("key") != key || !readyBase(output.resolve(key))) {
+            return workError("io", "新底与本次镜像不符，已保留旧底。")
+        }
     }
     // 内核已原子发布。只有游戏已退出才可回收上一版的生成目录。
     if (!GameHistory(this).running()) {

@@ -198,9 +198,6 @@ internal class PackList(
             toggle.trackTintList = ColorStateList(on, intArrayOf(0xff267e77.toInt(), 0xff53627a.toInt()))
             toggle.showText = false
             toggle.gravity = Gravity.CENTER
-            toggle.setOnCheckedChangeListener { _, checked ->
-                if (pack.enabled != checked) session.enable(pack.id, checked)
-            }
             place(toggle, 54, 52, left = 4)
             setOnClickListener { open(pack.id) }
             setOnLongClickListener {
@@ -228,7 +225,9 @@ internal class PackList(
             handle.isEnabled = rows.editable
             toggle.isEnabled = rows.editable
             toggle.contentDescription = context.getString(R.string.manager_switch, item.name)
+            toggle.setOnCheckedChangeListener(null)
             toggle.isChecked = item.enabled
+            toggle.setOnCheckedChangeListener { _, checked -> session.enable(item.id, checked) }
             toggle.jumpDrawablesToCurrentState()
         }
     }

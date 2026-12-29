@@ -16,8 +16,8 @@ class LibraryOrderTest {
         fun fail(code: String) = reply(buildJsonObject {
             putJsonObject("error") { put("code", code); put("message", "模拟错误") }
         })
-        fun list(name: String) = ok(buildJsonObject {
-            put("current", name); put("pending", true); put("preparing", false)
+        fun list(name: String, pending: Boolean = true) = ok(buildJsonObject {
+            put("current", name); put("pending", pending); put("preparing", false)
             put("enabledCount", 0); put("shortage", 0)
             putJsonObject("remaining") { put("songs", 20); put("costumes", 3); put("bytes", 256L) }
         })
@@ -88,6 +88,30 @@ class LibraryOrderTest {
         assertTrue(session.status is ActivityStatus.Imported)
     }
 
+    @Test fun repairRemainsAvailableWithoutEditingThePlan() {
+        val session = LibrarySession(api, initiallyPreparing = true)
+        session.open()
+        next("device-open").ok(buildJsonObject { put("state", "base") })
+        next("device-list").list("默认", pending = false)
+        assertTrue(session.canApply)
+        session.apply()
+        next("device-apply").ok(buildJsonObject { put("result", "applied/2/result.json") })
+        next("device-list").list("默认", pending = false)
+        assertFalse(session.canApply)
+    }
+
+    @Test fun fastSwitchBackSendsBothRequestsBeforeTheFirstReply() {
+        val session = opened()
+        session.enable("A", false)
+        session.enable("A", true)
+        val disable = next("device-disable")
+        next("device-enable").ok()
+        next("device-list").list("最新")
+        disable.ok()
+        assertTrue(requests.isEmpty())
+        assertEquals("最新", session.library!!.current)
+    }
+
     @Test fun workLossReportsThenReloadsWithoutSubmittingTheSourceAgain() {
         for (code in listOf("crash", "interrupted")) {
             val session = opened()
@@ -98,6 +122,7 @@ class LibraryOrderTest {
             job.fail(code)
             val message = ActivityStatus.Failure(code, "刚才的导入没有做完，已收下的还在")
             assertEquals(message, session.status)
+            next("device-open").ok(buildJsonObject { put("state", "ready") })
             next("device-list").list("夜间")
             edit.fail("interrupted")
             job.advance(progress)

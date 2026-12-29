@@ -43,6 +43,7 @@ class MainActivity : Activity() {
         // Android 12 及以上保留启动画面，直到确定需要显示管理器。
         window.decorView.viewTreeObserver.addOnPreDrawListener { visible }
         val entry = intent.entry()
+        if (state == null) host?.launch?.arrive(entry)
         enter(if (state != null && entry == Entry.SHARE) Entry.SHORTCUT else entry, restoring = state != null)
         if (flow.trial != null && flow.trial.baseRoot(filesDir) == filesDir) {
             recovering = false
@@ -62,6 +63,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        host?.launch?.arrive(intent.entry())
         enter(intent.entry())
     }
 

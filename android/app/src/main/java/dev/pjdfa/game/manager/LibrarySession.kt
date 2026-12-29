@@ -97,6 +97,7 @@ internal class LibrarySession(
     private var editingStructure = false
     private var jobId = 0L
     private var cancelling = false
+    private var repair = false
     private var cancel: (() -> Unit)? = null
     var editError: String? = null
         private set
@@ -175,6 +176,7 @@ internal class LibrarySession(
             putJsonArray("mounted") { mounted().forEach { add(it) } }
         }
         process("device-apply", request, { ActivityStatus.Applying(it) }) {
+            repair = false
             status = ActivityStatus.Applied(it.string("result"))
             refresh()
         }
@@ -203,7 +205,7 @@ internal class LibrarySession(
                     editError = null
                     update(if (operation == "device-import")
                         error.copy(message = "刚才的导入没有做完，已收下的还在") else error)
-                    refresh()
+                    open()
                 }
                 else -> update(error)
             }
@@ -242,7 +244,25 @@ internal class LibrarySession(
             if (id != editId) return@call
             editId = 0
             editingStructure = false
-            response.failure()?.let(::reportFailure)
+            val error = response.failure()
+            if (error != null) reportFailure(error)
+            if (error?.code in listOf("interrupted", "crash")) open() else refresh()
+        }
+    }
+
+    // 先让内核收完 publishing，再读列表。保留中断提示，不能自动重做导入。
+    fun open() {
+        preparing = true
+        api!!.call("device-open", roots, {}) { response ->
+            preparing = false
+            val error = response.failure()
+            if (error != null) return@call reportFailure(error)
+            val data = response.getValue("ok").jsonObject
+            repair = data.string("state") == "base"
+            if (status !is ActivityStatus.Failure) {
+                val messages = data.array("messages").map { it.jsonPrimitive.content }
+                if (messages.isNotEmpty()) reportFailure(ActivityStatus.Failure("open", messages.joinToString("\n")))
+            }
             refresh()
         }
     }
@@ -256,7 +276,8 @@ internal class LibrarySession(
             listId = 0
             val error = response.failure()
             if (error == null) {
-                library = libraryFrom(response.getValue("ok").jsonObject)
+                val snapshot = libraryFrom(response.getValue("ok").jsonObject)
+                library = if (repair) snapshot.copy(pending = true) else snapshot
                 changed?.invoke()
             } else reportFailure(error)
         }

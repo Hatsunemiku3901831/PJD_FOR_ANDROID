@@ -2,6 +2,16 @@ package dev.pjdfa.game
 
 internal enum class Entry { ICON, SHORTCUT, GAME_MENU, SHARE, RECENTS, RETRY, WITHOUT_MODS }
 
+// 准备属于主进程，转屏不变。新的管理或分享意图只撤销自动启动，做底仍可完成。
+internal class LaunchRequest {
+    private var number = 0L
+    fun begin() = ++number
+    fun current(id: Long) = number == id
+    fun arrive(entry: Entry) {
+        if (entry == Entry.SHARE || entry == Entry.SHORTCUT || entry == Entry.GAME_MENU) number++
+    }
+}
+
 internal data class LaunchCheck(
     val game: GameStatus,
     val failure: GameFailure? = null,

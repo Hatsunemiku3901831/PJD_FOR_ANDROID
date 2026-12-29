@@ -2,6 +2,8 @@ package dev.pjdfa.game
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LaunchRouteTest {
@@ -26,6 +28,17 @@ class LaunchRouteTest {
                 assertEquals(Manage(reason), route(entry, false, LaunchCheck(Unavailable(reason))))
             }
             assertEquals(Manage("无法挂载 MOD 结果。", true), route(entry, false, mod))
+        }
+    }
+
+    @Test fun newIntentSupersedesAutomaticStartButRotationKeepsIt() {
+        val pending = LaunchRequest()
+        val first = pending.begin()
+        assertTrue(pending.current(first))
+        for (entry in listOf(Entry.SHARE, Entry.SHORTCUT)) {
+            val before = pending.begin()
+            pending.arrive(entry)
+            assertFalse(pending.current(before))
         }
     }
 

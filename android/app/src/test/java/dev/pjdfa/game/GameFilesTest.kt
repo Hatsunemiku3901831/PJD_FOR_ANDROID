@@ -82,6 +82,29 @@ class GameFilesTest {
     private fun checkMount(body: Boolean = false) =
         inspectGame(root, images, full = false, filesDir = root.resolve("internal"), bodyOnly = body)
 
+    @Test fun rebuildingTheSameKeyDoesNotPublishAnIncompleteBase() {
+        val map = mountBase()
+        val base = map.parentFile!!.parentFile!!
+        val sprite = map.resolveSibling("spr_db.bin")
+        assertTrue(sprite.delete())
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+            installBase(base) { work ->
+                assertTrue(work != base.parentFile)
+                assertTrue(map.isFile)
+                throw java.io.IOException("模拟失败")
+            }
+        }
+        assertTrue(map.isFile)
+        installBase(base) { work ->
+            val next = work.resolve(base.name)
+            base.copyRecursively(next)
+            next.resolve("mount/spr_db.bin").writeText("wide")
+            assertFalse(sprite.exists())
+        }
+        assertTrue(readyBase(base))
+        assertEquals("wide", sprite.readText())
+    }
+
     @Test fun launchChecksInputsBeforeRebuildingAndPreservesTheOriginalChoice() {
         val map = mountBase()
         val base = map.parentFile!!.parentFile!!

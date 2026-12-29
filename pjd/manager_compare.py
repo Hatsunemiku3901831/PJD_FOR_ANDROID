@@ -75,7 +75,7 @@ def run(cfg, logs, mode):
         require(not target.shell(f"pidof {PACKAGE}:game", check=False).strip(), "独立比对要求游戏已退出")
         occupied = target.shell(play_device.as_app(f"if test -d {MODS}; then ls -A {MODS}; fi"))
         require(not occupied.strip(), "隔离库不为空，保留现场")
-        made = probe.call("device-base")
+        made = probe.measure(probe.send("device-base")) if mode == "interrupt" else probe.call("device-base")
         require(made.get("ok", {}).get("key") == Path(roots["base"]).name, "设备和电脑的底键不一致")
         for pack in sorted(folder.glob("*.zip")):
             probe.upload(pack)
