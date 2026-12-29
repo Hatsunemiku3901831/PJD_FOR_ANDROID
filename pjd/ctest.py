@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from pjd import config, romfs_image, runtime, score_check
+from pjd import config, phone, romfs_image, runtime, score_check
 
 REMOTE = "/data/local/tmp/pjdfa-native"
 PROGRAMS = ("observe", "menu", "menu-action", "romfs_image", "input", "descriptor_pool", "autoplay", "font")
@@ -79,10 +79,10 @@ def romfs_fixtures(out):
 
 
 def test_device(devices):
-    for line in devices.splitlines():
-        fields = line.split()
-        if fields[1:2] == ["device"] and "model:ALT_AL00" in fields:
-            return fields[0]
+    candidates = [line for line in devices.splitlines() if "model:ALT_AL00" in line.split()]
+    if not any(line.split()[1:2] == ["device"] for line in candidates):
+        return None
+    return phone._select("\n".join(candidates))
 
 
 def run(adb, out):

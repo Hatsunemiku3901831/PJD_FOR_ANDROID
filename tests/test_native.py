@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,10 +9,20 @@ from tools import gate
 
 
 class NativeTests(unittest.TestCase):
+    @patch.dict(os.environ, ANDROID_SERIAL="")
     def test_test_device_only(self):
         listing = "List of devices attached\nx device model:other\ny unauthorized model:ALT_AL00\n"
         self.assertIsNone(ctest.test_device(listing))
         self.assertEqual(ctest.test_device(listing + "z device model:ALT_AL00\n"), "z")
+
+    def test_native_respects_selected_serial_without_fallback(self):
+        devices = ("a device model:ALT_AL00\nb device model:ALT_AL00\n"
+                   "c unauthorized model:ALT_AL00\nd device model:other\n")
+        with patch.dict(os.environ, ANDROID_SERIAL="b"):
+            self.assertEqual(ctest.test_device(devices), "b")
+        for serial in ("c", "d", "missing", ""):
+            with patch.dict(os.environ, ANDROID_SERIAL=serial), self.assertRaisesRegex(ValueError, "ANDROID_SERIAL"):
+                ctest.test_device(devices)
 
     def test_manifest_change_and_source_isolation(self):
         with tempfile.TemporaryDirectory() as tmp:
