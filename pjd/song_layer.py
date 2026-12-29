@@ -121,6 +121,22 @@ def narrow_table(wide):
     return result
 
 
+def relabel_tiles(raw, changes, *, shared=False):
+    """测试层重排三位号，只换短名表。压缩纹理可能包含同样的字节，不能全局替换。"""
+    _, txp, _, count, _, _, names, _ = struct.unpack_from("<8I", raw)
+    positions = struct.unpack_from(f"<{count}I", raw, names)
+    if shared:
+        # 自备母版只在末尾追加本批歌单，原小图及其短名不得改写。
+        positions = positions[count - len(changes):]
+    labels = [raw[p:p+3] for p in positions if p + 4 <= txp and not raw[p+3]]
+    if len(labels) != len(positions) or len(changes) != len(positions) or set(labels) != set(changes):
+        raise ValueError("试验层小图短名与歌单不匹配")
+    data = bytearray(raw)
+    for p, old in zip(positions, labels):
+        data[p:p+3] = changes[old]
+    return bytes(data)
+
+
 def export(folder, target, numbers, *, narrow=False):
     # 900 至 904 是 Eden 的保留号。只在隔离试验层改运行号，不碰库的正式发号和成绩身份。
     tables = target / "tables"
@@ -134,7 +150,7 @@ def export(folder, target, numbers, *, narrow=False):
                                 for line, pv in pairs))
 
     def rename(data):
-        return re.sub(rb"(pv_?|PV|SONG_(?:BG|JK|LOGO))(\d{3})(?!\d)",
+        return re.sub(rb"(pv_?|PV|PVTMB_|SONG_(?:BG|JK|LOGO))(\d{3})(?!\d)",
                       lambda m: m[1] + changes.get(m[2], m[2]), data)
 
     files = {}
@@ -156,6 +172,15 @@ def export(folder, target, numbers, *, narrow=False):
         elif dest.name in ("pv_db.txt", "spr_db.bin"):
             data = rename(src.read_bytes())
             dest.write_bytes(narrow_table(data) if narrow and dest.name == "spr_db.bin" else data)
+        elif dest.name in ("spr_sel_pvtmb_mod.farc", "spr_sel_pvtmb.farc"):
+            raw = src.read_bytes()
+            member = dest.stem + ".bin"
+            content = relabel_tiles(scene_model.farc(raw)[member], changes, shared=dest.name == "spr_sel_pvtmb.farc")
+            packed = gzip.compress(content, mtime=0)
+            start = 8 + struct.unpack_from(">I", raw, 4)[0]
+            dest.write_bytes(raw[:start-8] + struct.pack(">II", len(packed), len(content)) + packed)
+            if scene_model.farc(dest.read_bytes())[member] != content:
+                raise ValueError("试验层小图归档回读失败")
         elif dest.name.startswith("spr_sel_pv"):
             raw = src.read_bytes()
             dest.write_bytes(rename(raw[:raw.index(b"\0", 12)]) + raw[raw.index(b"\0", 12):])

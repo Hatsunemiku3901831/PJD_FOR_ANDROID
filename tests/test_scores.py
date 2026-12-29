@@ -67,6 +67,32 @@ class Scores(unittest.TestCase):
             with self.assertRaises(ValueError):
                 stack(invalid, lyrics=True)
 
+    def test_demo_tiles_move_only_sprite_labels(self):
+        import struct
+        from pjd.song_layer import relabel_tiles
+
+        labels = struct.pack("<II", 40, 44) + b"987\0" + b"986\0"
+        pixels = b"987\0" + bytes(28)
+        raw = struct.pack("<8I", 0, 48, 1, 2, 0, 0, 32, 0) + labels + pixels
+        changed = relabel_tiles(raw, {b"987": b"900", b"986": b"901"})
+        self.assertEqual(changed, raw[:40] + b"900\000901\0" + pixels)
+        with self.assertRaises(ValueError):
+            relabel_tiles(raw, {b"987": b"900"})
+
+    def test_demo_shared_tiles_leave_the_existing_sprites_and_pixels_alone(self):
+        import struct
+        from pjd.song_layer import relabel_tiles
+
+        # 前两格是母版，一格带额外难度后缀，只有后两格来自歌单。
+        labels = b"047\0" + b"047_EX\0" + b"985\0" + b"984\0"
+        prefix = struct.pack("<8I", 0, 48 + len(labels), 2, 4, 0, 0, 32, 0) + struct.pack("<4I", 48, 52, 59, 63)
+        pixels = b"984\0" + bytes(28)
+        raw = prefix + labels + pixels
+        changes = {b"985": b"901", b"984": b"900"}
+        self.assertEqual(relabel_tiles(raw, changes, shared=True), prefix + labels[:11] + b"901\000900\0" + pixels)
+        with self.assertRaisesRegex(ValueError, "歌单"):
+            relabel_tiles(raw, {b"047": b"900", b"985": b"901"}, shared=True)
+
     def test_narrow_preserves_group_and_position(self):
         import struct
         from pjd.song_layer import narrow_table
