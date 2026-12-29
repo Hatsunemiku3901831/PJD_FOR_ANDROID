@@ -108,7 +108,7 @@ def frame_metrics(log):
     return dict(begin_s=start, result_s=end, **frame_window(log, start, end))
 
 
-def frame_window(log, start, end):
+def frame_window(log, start, end, *, exclude=(), allow_empty=False):
     """整首及同一进程的短场共用。每两次上屏累计数之间必须没有暂停。"""
     pauses = []
     pattern = r"([\d.]+)s [^\n]*?(?:audio|graphics) (suspended|resumed)"
@@ -121,25 +121,28 @@ def frame_window(log, start, end):
     if any(b is None and a <= end for a, b in pauses):
         raise ValueError("上屏计数区间含未恢复的挂起")
     periods = [(a, b) for a, b in pauses if b is not None and a <= end and b >= start]
+    periods.extend((a, b) for a, b in exclude if a <= end and b >= start)
 
     def active(a, b):
         return not any(a < resume and b >= stop for stop, resume in periods)
 
     points = [(float(t), int(shown)) for t, _, shown in memory.REPLAY.findall(log) if start <= float(t) <= end]
-    frames = duration = 0
+    frames = duration = windows = 0
     for (a, before), (b, after) in zip(points, points[1:]):
         if active(a, b):
             if b <= a or after < before:
                 raise ValueError("上屏计数或时间倒退")
             frames += after - before
             duration += b - a
-    if not duration:
+            windows += 1
+    if not duration and not allow_empty:
         raise ValueError("演奏中没有完整的上屏计数区间")
     # 长帧诊断会晚八帧写出，括号内才是帧发生的时刻。
     pattern = r"\[longframe\] frame \d+ \(([\d.]+) s\) whole frame ([\d.]+) ms"
     slow = [float(ms) for t, ms in re.findall(pattern, log) if start <= float(t) <= end
             and active(float(t), float(t))]
-    return dict(fps=round(frames / duration, 3), counted_s=round(duration, 3), long_frames=len(slow),
+    return dict(fps=round(frames / duration, 3) if duration else None, counted_s=round(duration, 3),
+                frames=frames, windows=windows, counted_ms=round(duration * 1000), long_frames=len(slow),
                 longest_ms=max(slow, default=None), pauses=periods)
 
 
@@ -190,7 +193,8 @@ def attempt(target, folder, song, scores, end, group, *, allow_unlock=False):
     folder.mkdir(parents=True)
     data = dict.fromkeys((*RESULT, "fps", "long_frames", "peak_mib", "peak", "battery_c", "thermal", "failure"))
     data.update(pv=song.pv, difficulty=song.difficulty, seconds=song.seconds, reason=song.reason, mode=song.mode,
-                delay_ms=song.delay_ms, folder=folder.name, limit_s=song.seconds + 120)
+                delay_ms=song.delay_ms, folder=folder.name, limit_s=song.seconds + 120,
+                provenance=getattr(target, "provenance", None))
     start, wall = target.active_now(), time.monotonic()
     game = Game(target, folder, data, min(end, start + data["limit_s"]))
     try:
@@ -224,7 +228,7 @@ def attempt(target, folder, song, scores, end, group, *, allow_unlock=False):
             group.previous = None
         if isinstance(error, InterruptedByHeat):
             data["heat_interrupted"] = True
-        if isinstance(error, StopSegment):
+        if isinstance(error, (StopSegment, memory.OverBudget)):
             data["stop_segment"] = True
         game.failure(error)
     except KeyboardInterrupt:
@@ -295,6 +299,7 @@ def verified_target(cfg):
     result = target.shell(f"sha256sum {phone.ROOT}/generated/manifest.json", timeout=5).split()
     if not result or result[0] != expected:
         raise ValueError("设备清单与本机不符，请先执行 run --no-launch")
+    target.provenance = dict(apk_sha256=manifest.digest(package), manifest_sha256=expected)
     return target
 
 
@@ -342,7 +347,7 @@ def run(args):
                     row["stop_segment"] = True
                     row["failure"] = row["failure"] or "阶段有效时间超时"
                     write_result(folder, row)
-                result = dict(songs=rows, same_process=same,
+                result = dict(songs=rows, same_process=same, provenance=row["provenance"], active_raw_s=measured - start,
                               cooling_count=sum(r["total"]["cooling_count"] for r in rows), **elapsed)
                 write_result(root, result)
             outcome = row["failure"] or f"COOL {row['cool']}/{row['notes']}，分数 {row['score']}"

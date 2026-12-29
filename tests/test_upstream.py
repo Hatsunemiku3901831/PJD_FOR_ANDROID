@@ -170,11 +170,14 @@ class ConflictTest(Repositories):
         files = {"lib/" + path: "\n".join(messages) for path, messages in upstream.RUNTIME_LOGS.items()}
         files["lib/settings.tsv"] = "DM_OK\tint\t0\nDM_APP_EXTRA\tstr\tDM_APP\n# DM_DEBUG\tbool\n"
         files["lib/android/gfx_vk_present.c"] = 'VKLOG("replay up to present %llu: omitted");'
+        files["lib/android/gfx_vk_tex.c"] = ""
+        files["lib/host/hle_fpslock.c"] = ""
         files["lib/gfx/nvn/hle_nvn.c"] = ""
         files["lib/host/hle_audio.c"] = ""
         self.write(self.theirs, files)
         errors = self.tool("check", "nx2android", self.theirs, self.commit(self.theirs), code=2)
         for item in ("DM_APP", "DM_SAVE", "DM_DEBUG", "DM_GAME", "gfx_vk_present.c", "presents shown",
+                     "no program", "images: %llu live", "DM_CTL: peek", "not readable",
                      "[longframe]", "whole frame", "graphics suspended", "graphics resumed", "audio %s",
                      "suspended (background", "resumed (foreground", "input_log.h", "buttons=0x%x",
                      "[play] session", "[play] select", "[play] result"):

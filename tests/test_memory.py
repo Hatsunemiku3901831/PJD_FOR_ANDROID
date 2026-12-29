@@ -142,7 +142,7 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(memory.parse(small, 1, 17)["dmabuf_kib"], 1)
 
     def test_heat_limit_preserves_last_real_sample(self):
-        for index, reading in enumerate([SAMPLE.replace("376", "420"), SAMPLE.replace("Status: 1", "Status: 3")]):
+        for index, reading in enumerate([SAMPLE.replace("376", "420"), SAMPLE.replace("Status: 1", "Status: 4")]):
             target = Mock()
             target.shell.return_value = reading
             probe = memory.Recorder(target, self.logs / str(index), 17)
@@ -150,6 +150,17 @@ class MemoryTests(unittest.TestCase):
                 probe.sample(2)
             self.assertEqual(target.shell.call_count, 1)
             self.assertEqual(probe.finish()["corrected_kib"], 1205)
+
+    def test_memory_boundary_at_thermal_three(self):
+        probe = memory.Recorder(self.target, self.logs, 17)
+        sample = SAMPLE.replace("Status: 1", "Status: 3")
+        self.target.shell.return_value = sample.replace("1062", str(3072 * 1024 - 143))
+        with redirect_stdout(io.StringIO()):
+            probe.sample(1)
+        self.target.shell.return_value = sample.replace("1062", str(3072 * 1024 - 142))
+        with self.assertRaisesRegex(memory.OverBudget, "3072 MiB"):
+            probe.take(1)
+        self.assertEqual(probe.finish()["corrected_kib"], 3072 * 1024 + 1)
 
     def test_missed_tick_is_not_backfilled(self):
         probe = memory.Recorder(self.target, self.logs, 17)

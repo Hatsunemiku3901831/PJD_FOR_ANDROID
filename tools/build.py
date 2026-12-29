@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pjd import apk, deploy, generate, inputs, memory, play
+from pjd import apk, deploy, generate, inputs, memory, play, tour
 
 
 def main():
@@ -24,6 +24,7 @@ def main():
     device.add_argument("--no-launch", action="store_true", help="部署后不打开游戏，供测试会话使用")
     device.set_defaults(run=deploy.run)
     play.commands(sub)
+    tour.commands(sub)
     mem = sub.add_parser("mem", help="记录游戏进程内存、当前界面和温度")
     mem.add_argument("--card", required=True, help="日志所属卡号，如 B4")
     mem.add_argument("--seconds", type=int, required=True, help="采样秒数，每秒一次")

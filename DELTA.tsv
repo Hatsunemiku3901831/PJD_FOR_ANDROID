@@ -265,3 +265,4 @@ features/zh-hans/OFL.txt	new	C8	字形包的字体许可	否
 features/zh-hans/Unicode.txt	new	C8	规范汉字码位来源许可	否
 native/runtime/nxnative/dm/host/hle_movie.c	edit	C9	CPU 视频输出四槽，空末帧沿用末帧时间	可
 features/song-limit/feature.json	edit	C2	登记安卓恢复上次选曲观察门，避免换号后读取不存在的成绩	是
+profiles/v589824/0100F3100DA46000/tour.tsv	new	B9	固定困难巡检六十首次序、选曲依据与三首循环的整曲难度	否

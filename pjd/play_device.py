@@ -16,7 +16,7 @@ THERMAL = "dumpsys battery | grep temperature; dumpsys thermalservice | grep 'Th
 FOCUS = (memory.WINDOW_FOCUS + " | "
          rf"grep -E '[[:space:]]{re.escape(PACKAGE)}/({re.escape(PACKAGE)})?\.GameActivity([[:space:]}}]|$)'")
 BASELINE = "[memory] lazy=2 image_blocks=0 compact=1 sets=512"
-EVENTS = (r"\[play\] |\[scores\] |\[memory\] lazy=|DM_CTL: (press |env PJD_)|fs mount savedata:|save commit #1:|three plain renames|"
+EVENTS = (r"\[play\] |\[scores\] |\[memory\] lazy=|DM_CTL: (press |peek |env PJD_)|fs mount savedata:|save commit #1:|three plain renames|"
           r"\[movie\] (Stop|AVC: output)|\[nvn\] on-screen up to frame |FATAL |CRASH sig=")
 SESSION = "files/test/session"
 ERRORS = (OSError, ValueError)
@@ -96,6 +96,14 @@ def hot(battery, thermal):
 
 
 class Game:
+    functional = False
+
+    def overheated(self, battery, thermal):
+        return (battery >= 42 or thermal > 3) if self.functional else hot(battery, thermal)
+
+    def ready(self, battery, thermal):
+        return not self.overheated(battery, thermal) if self.functional else battery <= 38 and thermal <= 1
+
     def __init__(self, target, folder, data, deadline, *, keep_process=False):
         self.target, self.folder, self.data = target, folder, data
         self.now = target.active_now
@@ -152,13 +160,14 @@ class Game:
         battery, thermal = trigger or self.reading()
         if first:
             self.data.update(start_battery_c=battery, start_thermal=thermal, battery_c=battery, thermal=thermal)
-        ready = battery <= 38 and thermal <= 1 if first else not hot(battery, thermal)
+        ready = self.ready(battery, thermal) if first else not self.overheated(battery, thermal)
         if ready:
             return
         if self.pid and not self.target.shell(FOCUS, timeout=4, check=False).strip():
             raise ValueError("候温前游戏不在前台")
         phase = self.state
-        entry = dict(phase=self.phase, battery_c=battery, thermal=thermal)
+        entry = dict(phase=self.phase, pid=self.pid, battery_c=battery, thermal=thermal,
+                     start_ms=time.time_ns() // 1_000_000)
         self.data["cooling"].append(entry)
         self.event("熄屏候温", **entry)
         start = time.monotonic()
@@ -166,7 +175,7 @@ class Game:
             with self.target.pause_limits():
                 self.asleep = True
                 self.target.shell("input keyevent KEYCODE_SLEEP", timeout=5)
-                while battery > 38 or thermal > 1:
+                while not self.ready(battery, thermal):
                     left = 1800 - (time.monotonic() - start)
                     if left <= 15:
                         if left > 0:
@@ -174,13 +183,14 @@ class Game:
                         break
                     time.sleep(15)
                     battery, thermal = self.reading()
-            if battery > 38 or thermal > 1:
+            if not self.ready(battery, thermal):
                 # 满 30 分钟再实读一次。最后这条 adb 命令也要受外层有效时限约束。
                 battery, thermal = self.reading()
-                if battery > 38 or thermal > 2:
+                if self.overheated(battery, thermal) or (not self.functional and battery > 38):
                     raise StopSegment("等待散热 30 分钟后仍未达到起步条件")
         finally:
-            entry.update(wall_s=round(time.monotonic() - start, 3), end_battery_c=battery, end_thermal=thermal)
+            entry.update(wall_s=round(time.monotonic() - start, 3), end_battery_c=battery, end_thermal=thermal,
+                         end_ms=time.time_ns() // 1_000_000)
             self.event("候温结束", **entry)
         if first:
             self.data.update(start_battery_c=battery, start_thermal=thermal)
@@ -189,6 +199,10 @@ class Game:
             # 恢复时只核会话，不再触发候温。熄屏前的提交可能刚好让启动进入菜单。
             def resumed():
                 self.snapshot()
+                if self.keep_process and self.phase == "加载" and self.state == "playing" and "[play] begin" in self.log:
+                    return True
+                if self.keep_process and self.state == "menu" and "[play] return" in self.log:
+                    return True
                 return self.state == phase or (phase == "starting" and self.state == "menu")
 
             try:
@@ -265,14 +279,18 @@ class Game:
         if self.sampling:
             if now - self.next_sample >= 1:
                 raise ValueError(f"采样迟了至少一整秒，错过第 {len(self.recorder.rows)} 秒内存样本")
-            if "[play] result " in self.log:
+            if "[play] result " in self.log and not self.keep_process:
                 self.event("停止取样", next_due=self.next_sample, observed=now)
                 self.sampling = False
                 self.phase = "结算"
                 self.next_temperature = now
             else:
+                if self.keep_process and "[play] result " in self.log:
+                    self.phase = "结算"
+                elif self.keep_process and self.phase == "加载" and "[play] begin" in self.log:
+                    self.phase = "演奏"
                 self.sample()
-        if self.phase in ("启动", "结算") and self.started is not None and now >= self.next_temperature:
+        if not self.sampling and self.phase in ("启动", "结算") and self.started is not None and now >= self.next_temperature:
             self.next_temperature = now + 1
             self.cool()
         return self.log
@@ -280,11 +298,19 @@ class Game:
     def snapshot(self):
         # 只在本次 PID 存活时读会话和本包日志。首轮日志可能还没轮换。
         extra = r"|\[input\] sample " if not self.sampling or self.phase != "演奏" else ""
+        if self.keep_process:
+            extra += r"|present tick [0-9]+ Hz|graphics (suspended|resumed)|audio (suspended|resumed)|images: [0-9]+ live,"
         query = (f"echo pid=$(pidof {GAME}); run-as {PACKAGE} cat {SESSION}; "
                  f"{self.reader} | grep -E '{EVENTS}{extra}' || true")
-        result = self.target.shell(query, timeout=6)
+        try:
+            result = self.target.shell(query, timeout=6)
+        except TimeoutError:
+            self.event("日志查询超时，重查一次")
+            result = self.target.shell(query, timeout=6)
         pid, _, rest = result.partition("\n")
         if pid != f"pid={self.pid}":
+            if self.keep_process:
+                self.owned = False
             raise ValueError("游戏进程中途退出或 PID 改变")
         status, _, log = rest.partition("\n")
         match = re.fullmatch(r"(\w+)\t(\d+)\t(\d+)\ttest", status)
@@ -358,7 +384,7 @@ class Game:
             return
         row = self.recorder.take(len(self.recorder.rows), self.phase)
         self.next_sample += 1
-        if hot(row["battery_c"], row["thermal"]):
+        if self.overheated(row["battery_c"], row["thermal"]):
             if self.phase != "选曲" and not self.keep_process:
                 raise InterruptedByHeat(f"{self.phase}热中断，电池 {row['battery_c']} °C，热状态 {row['thermal']}")
             self.sampling = False
@@ -408,7 +434,7 @@ class Game:
         self.data["selection"] = row
         self.event("已选中", **row)
 
-    def perform(self, seconds):
+    def begin_song(self):
         self.phase = "加载"
         # 已经进场也可能仍在前奏。最后一次确认后继续采样等首判，不再补发按键。
         self.press(("A",), "首次判定", lambda s: "[play] begin" in s, 1.4, final_timeout=30)
@@ -418,7 +444,14 @@ class Game:
         self.phase = "演奏"
         self.wait("会话进入演奏", 3, lambda: self.poll() and self.state == "playing")
         self.event("开始")
+
+    def perform(self, seconds):
+        self.begin_song()
+        return self.wait_result(seconds)
+
+    def wait_result(self, seconds):
         self.wait("结算", seconds + 25, lambda: "[play] result " in self.poll(), interval=1)
+        self.phase = "结算"
         self.event("结算")
         return self.log
 
@@ -444,6 +477,9 @@ class Game:
             return "[play] return" in tail
 
         self.press(("A",), "回到选曲", returned, 1.4, before_retry="Down", final_timeout=5)
+        self.wait_menu()
+
+    def wait_menu(self):
         self.wait("恢复菜单状态", 4, lambda: self.poll() and self.state == "menu"
                   and "[play] select " in self.log.rpartition("[play] return")[2])
         self.event("回到选曲")
@@ -458,9 +494,18 @@ class Game:
         self.event("正常退出")
 
     def read_log(self):
-        content = self.target.exec_out(self.reader, timeout=6)
-        (self.folder / "log.txt").write_bytes(content)
-        return content.decode("utf-8", "replace")
+        return self.save_log("log.txt", self.reader, 6).decode("utf-8", "replace")
+
+    def save_log(self, name, command, timeout):
+        try:
+            content = self.target.exec_out(command, timeout=timeout)
+        except TimeoutError:
+            if self.data.get("failure"):
+                raise  # 已在失败取证，留出时间拿截图和线程状态。
+            self.event("日志读取超时，重查一次", file=name)
+            content = self.target.exec_out(command, timeout=timeout)
+        (self.folder / name).write_bytes(content)
+        return content
 
     def screenshot(self, name):
         if not self.target.shell(FOCUS, timeout=4, check=False).strip():

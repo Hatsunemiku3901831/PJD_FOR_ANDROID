@@ -18,6 +18,10 @@ GAME = PACKAGE + ":game"
 WINDOW_FOCUS = "dumpsys window displays | grep -F 'mCurrentFocus=Window{'"
 
 
+class OverBudget(ValueError):
+    """已经记录越线的原始样本，本段不能继续。"""
+
+
 def run(args):
     if args.seconds < 1 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", args.card):
         raise ValueError("请指定卡号和正整数秒数")
@@ -69,6 +73,8 @@ class Recorder:
         with self.journal.open("a", encoding="utf-8", newline="\n") as stream:
             print(json.dumps(row, ensure_ascii=False), file=stream)
         self.rows.append(row)
+        if row["corrected_kib"] > 3072 * 1024:
+            raise OverBudget(f"超过 3072 MiB，实测 {row['corrected_kib']} KiB")
         return row
 
     def sample(self, seconds, stage=None):
@@ -85,7 +91,7 @@ class Recorder:
                   f"脏页 {row['private_dirty_kib']} + 交换 {row['swap_pss_kib']} + 硬件 {row['dmabuf_kib']} KiB"
                   f" = {row['corrected_kib'] / 1024:.2f} MiB，文件驻留另计 {row['rss_file_kib']} KiB，"
                   f"电池 {row['battery_c']:.1f} °C，热状态 {row['thermal']}", flush=True)
-            if row["battery_c"] >= 42 or row["thermal"] >= 3:
+            if row["battery_c"] >= 42 or row["thermal"] > 3:
                 raise ValueError(f"第 {second} 秒达到温度限制，停止采样，请先降温")
         return self.rows
 
