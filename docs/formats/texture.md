@@ -25,7 +25,7 @@
 
 ### 封面缺图
 
-【静】[封面转换](../../modkit/Sources/PJDModKit/AndroidCovers.swift)在应用时处理。缺封面、读不懂格式或遇到加密归档时，有 128×64 小图就把它原样置于 128×128 的 JK 正中，上下各留 32 行透明像素。两者都没有就生成唱片占位图。补出的 BG 和 LOGO 是透明图。静图沿用同一份 JK。读盘错误、取消和空间不足仍中止本次应用。
+【静】[封面转换](../../modkit/Sources/PJDModKit/AndroidCovers.swift)在应用时处理。缺封面、读不懂格式或遇到加密归档时，有 128×64 小图就从左上角起算，在 (49, 4) 处裁取斜边以内的 56×56 方块，用最近邻放大到 448×448 作为 JK。选曲列表仍用原小图。两者都没有就生成唱片占位图。补出的 BG 和 LOGO 是透明图。静图沿用同一份 JK。读盘错误、取消和空间不足仍中止本次应用。
 
 【实，仅电脑】`art` 用红蓝图核对解码方向，另从本机 18 包读封面。小图在游戏里的挂载和显示另验。
 
@@ -74,7 +74,7 @@
 
 ## 5. 歌曲包的静态背景
 
-【实】`requires` 中的 `still-background` 排在 `relaxed-dsc` 后面，和 `source-movie` 互斥。静图放在 `art/background.farc`，不带 `movie/cover.mp4`。把 JK 等比缩到能装进 1280×720 的尺寸，小图不放大，居中贴到黑底上。
+【实】`requires` 中的 `still-background` 排在 `relaxed-dsc` 后面，和 `source-movie` 互斥。静图放在 `art/background.farc`，不带 `movie/cover.mp4`。把 JK 等比缩到能装进 1280×720 的尺寸，生成静图时不再放大，居中贴到黑底上。
 
 【实】精灵组名为 `SPR_EDIT_JK_` 加歌曲包标识的 SHA-256 前 16 个大写十六进制字符。归档名和其中唯一的成员名取小写组名，扩展名依次为 `.farc` 和 `.bin`。一张 RGBA 纹理和一个覆盖全图的 IMAGE 精灵。歌曲表用 `field.length=1` 和 `field.01.spr_set_back` 引用该组，不写 `movie_` 字段。
 

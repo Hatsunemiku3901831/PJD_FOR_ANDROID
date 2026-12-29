@@ -234,8 +234,8 @@ modkit/Sources/PJDModKit/AndroidSceneBatch.swift	new	K9	按完整原号判定素
 modkit/Tests/PJDModKitTests/AndroidSceneCacheTests.swift	new	K9、K10	核对单独公共登记再启用、同名道具的网格归属和动作号前移时的实物复用，各用例独立并行，核对整组动作、表情组依赖和未登记成员损坏	否
 modkit/Tests/PJDModKitTests/AndroidSceneRetentionTests.swift	new	K9	按实物标记和九步连续应用核对跨包素材复用、停用与空闲清理	否
 modkit/Sources/PJDModKit/AndroidSceneHistory.swift	new	K9	按上次实物登记保号，逐件核对来源和改名后复用缓存	否
-modkit/Sources/PJDModKit/AndroidCovers.swift	new	K7	封面与小图互补，生成占位图并修正整幅 LOGO，分开取封面与小图，格式 11 越界 LOGO 按透明度边界修正	否
-modkit/Tests/PJDModKitTests/AndroidCoverTests.swift	new	K7、C4	核对补图、读盘、矩形、分集和双级 BC5，另查独立组、容量、停用和回收	否
+modkit/Sources/PJDModKit/AndroidCovers.swift	new	K7、G5	封面与小图互补，裁取小图中心放大为方形封面，生成占位图并修正整幅 LOGO，分开取封面与小图，格式 11 越界 LOGO 按透明度边界修正	否
+modkit/Tests/PJDModKitTests/AndroidCoverTests.swift	new	K7、C4、G5	核对方形补图尺寸及方向、读盘、矩形、分集和双级 BC5，另查独立组、容量、停用和回收	否
 modkit/Tests/PJDModKitTests/AndroidArtSamplesTests.swift	new	K7	回读真实与自制图集，核对矩形、纹理和提示，核对格式 11 纹理、矩形和解码像素	否
 modkit/Sources/PJDModKit/AndroidFont.swift	new	K7	取最终生效的歌与衣装名	否
 modkit/Tests/PJDModKitTests/AndroidFontTests.swift	new	K7	验证满格取舍、字表、额外字形和缺字，独立导出并对照额外字形名单	否

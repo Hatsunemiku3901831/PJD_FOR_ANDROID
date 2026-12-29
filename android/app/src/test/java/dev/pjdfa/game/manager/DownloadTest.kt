@@ -96,9 +96,17 @@ class DownloadTest {
     }
 
     @Test fun allowedRedirectThenOriginalImportWithReceipt() {
-        answer = { if (path.startsWith("/dl")) redirect("https://files.gamebanana.com/ok") else send("abc") }
+        val files = "https://files.gamebanana.com/next"
+        val cache = "https://filecache53.gamebanana.com/ok"
+        answer = {
+            when {
+                path.startsWith("/dl") -> redirect(files)
+                path == "/next" -> redirect(cache)
+                else -> send("abc")
+            }
+        }
         assertTrue("ok" in download())
-        assertEquals(listOf(sample.url, "https://files.gamebanana.com/ok"), addresses)
+        assertEquals(listOf(sample.url, files, cache), addresses)
         val receipt = imported!!.getValue("origin").jsonObject
         assertEquals(sample.origin, JsonObject(receipt - "downloaded"))
         assertTrue(receipt.getValue("downloaded").jsonPrimitive.long > 0)
@@ -106,8 +114,8 @@ class DownloadTest {
     }
 
     @Test fun invalidRedirectsStopAtThatHop() {
-        for (target in listOf("https://gamebanana.com.x.y/a", "http://pixeldrain.com/x",
-            "https://me@gamebanana.com/x", "https://gamebanana.com:444/x")) {
+        for (target in listOf("https://filecachex.gamebanana.com/a", "https://gamebanana.com.x.y/a",
+            "http://pixeldrain.com/x", "https://me@gamebanana.com/x", "https://gamebanana.com:444/x")) {
             addresses.clear()
             answer = { if (path.startsWith("/dl")) redirect("https://files.gamebanana.com/a") else redirect(target) }
             assertTrue(URL(target).host in download().problem())

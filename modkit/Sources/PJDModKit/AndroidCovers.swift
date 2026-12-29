@@ -45,13 +45,21 @@ func fullLogo(_ row: Data, _ images: DeviceTextures) throws -> Data {
 }
 
 private func substituteCover(_ tile: Data?, _ code: String) throws -> Data {
-    var pixels = Data(count: 128 * 128 * 4)
+    let size = tile == nil ? 128 : 448
+    let pixels: Data
     if let tile {
-        // 小图的解码行自上而下，纹理行自下而上。上下各留 32 行。
-        for y in 0..<64 {
-            let row = (95 - y) * 512
-            pixels.replaceSubrange(row..<(row + 512), with: tile[(512 * y)..<(512 * y + 512)])
+        // 取斜切图内的 56×56 方块，放大八倍。解码行自上而下，纹理行自下而上。
+        var square = [UInt32](repeating: 0, count: size * size)
+        tile.withUnsafeBytes { (source: UnsafeRawBufferPointer) in
+            for y in 0..<size {
+                let row = (4 + y / 8) * 128 + 49
+                let start = (size - 1 - y) * size
+                for x in 0..<size {
+                    square[start + x] = source.loadUnaligned(fromByteOffset: (row + x / 8) * 4, as: UInt32.self)
+                }
+            }
         }
+        pixels = square.withUnsafeBytes { Data($0) }
     } else {
         // 深蓝唱片、青色中心标，按像素生成应用自带的占位图。
         var disc = [UInt32](repeating: 0xff473127, count: 128 * 128)
@@ -72,9 +80,10 @@ private func substituteCover(_ tile: Data?, _ code: String) throws -> Data {
         let mip = DeviceMip(width: size, height: size, format: 2, pixels: data)
         return DeviceTexture(version: 4, levels: 1, faces: 1, flags: 0x0101, mips: [mip])
     }
-    let images = DeviceTextures(tail: 0x01010102, items: [texture(128, pixels), texture(4, Data(count: 64))])
+    let images = DeviceTextures(tail: 0x01010102, items: [texture(size, pixels), texture(4, Data(count: 64))])
     let clear = Data.words([1, 0, 0, 0, 0x3f800000, 0x3f800000, 0, 0, 0x40800000, 0x40800000])
-    let jacket = Data.words([0, 0, 0, 0, 0x3f800000, 0x3f800000, 0, 0, 0x43000000, 0x43000000])
+    let side = Int(Float(size).bitPattern)
+    let jacket = Data.words([0, 0, 0, 0, 0x3f800000, 0x3f800000, 0, 0, side, side])
     let set = DeviceSprites(textures: ["MERGE_D5COMP_0", "MERGE_D5COMP_1"],
                             names: ["BG", "JK", "LOGO"].map { "SONG_\($0)\(code)" }, images: images,
                             rows: [clear, jacket, clear], modes: Array(repeating: .words([0, 14]), count: 3))

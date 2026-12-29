@@ -39,7 +39,7 @@
 
 - 【静】浏览器的 `divamodmanager:` 和「导入 → 粘贴链接」用同一个[解析器](../../android/app/src/main/java/dev/pjdfa/game/manager/InstallLink.kt)。前者沿用分享入口，不开关游戏。仅认 `https://gamebanana.com/mmdl/文件号,类型,帖子号`（Mod、Sound、Wip）和 `dma/帖子号`。号为正的 32 位有符号整数。原文超过 2048 字节、含转义分隔符或其他成分均不发请求。
 - 【静】打开时只请求这个公开帖子一次，帖子接口跳转时停止。[确认页](../../android/app/src/main/java/dev/pjdfa/game/manager/InstallPrompt.kt)显示网站、作者、文件和大小，按名称提示未启用的前置包，名称有差异时请自行核对。GameBanana 只取帖子中同号的文件，DivaModArchive 有多份时必须选一份。确认前不下载文件，不发送玩家资料。
-- 【静】点「下载并导入」才交给 `:work` 的导入队列。[联网](../../android/app/src/main/java/dev/pjdfa/game/manager/InstallHttp.kt)只用 HTTPS，逐跳限制在两站及 `files.gamebanana.com`、`pixeldrain.com`。[下载前](../../android/app/src/main/java/dev/pjdfa/game/manager/DownloadStore.kt)要留出文件大小两倍加 512 MiB。断网或重开后点「继续下载并导入」，不支持续传或版本变了就从头取。取消清理半份。大小不符、GameBanana 的 MD5 不符都不进库。导完删除压缩包。约百字节的占位文件被拒时，请到帖子里的外链手动下载。
+- 【静】点「下载并导入」才交给 `:work` 的导入队列。[联网](../../android/app/src/main/java/dev/pjdfa/game/manager/InstallHttp.kt)只用 HTTPS，逐跳限制在两站及 `files.gamebanana.com`、`pixeldrain.com`。只有从 GameBanana 发起的下载还允许跳转到 `filecache<数字>.gamebanana.com`。[下载前](../../android/app/src/main/java/dev/pjdfa/game/manager/DownloadStore.kt)要留出文件大小两倍加 512 MiB。断网或重开后点「继续下载并导入」，不支持续传或版本变了就从头取。取消清理半份。大小不符、GameBanana 的 MD5 不符都不进库。导完删除压缩包。约百字节的占位文件被拒时，请到帖子里的外链手动下载。
 - 【静】未完成时保留应用内部 `one-click/`，同一时间只允许一份。续传用强 ETag 或 Last-Modified 核对版本。两者都没有时，GameBanana 仍可用整包 MD5 验证，DivaModArchive 只能从头取。游戏没运行时，冷启会先展示未完成的下载。点「稍后」仍可手动启动游戏。没有设置 `DM_LAN`，运行层的联机页保持关闭。
 - 【实，仅电脑】[链接和接口用例](../../android/app/src/test/java/dev/pjdfa/game/manager/InstallLinkTest.kt)、[回环假服务器](../../android/app/src/test/java/dev/pjdfa/game/manager/DownloadTest.kt)用自制数据检查选文件、跳转、续传、空间、校验和清理。浏览器跳转、后台行为及真机游戏菜单另验。
 
