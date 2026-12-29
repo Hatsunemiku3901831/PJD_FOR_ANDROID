@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,6 +23,7 @@ class RomfsCTest(unittest.TestCase):
             rows = (out / "files.map").read_bytes().splitlines()
             self.assertEqual([row.split(b"\t")[0] for row in rows], [b"/a-b", b"/a.b", b"/a/key"])
 
+    @patch.dict(os.environ, ANDROID_SERIAL="z")
     def test_runner_sends_fixture_and_runs_romfs(self):
         with patch("pjd.ctest.subprocess.check_output", return_value="z device model:ALT_AL00\n"), \
                 patch("pjd.ctest.subprocess.run") as adb, patch("pjd.ctest.score_cases") as scores:

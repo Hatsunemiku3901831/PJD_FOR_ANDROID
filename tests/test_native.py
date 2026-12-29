@@ -84,10 +84,12 @@ class NativeTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "没有跑"):
                 ctest.run(["adb"], Path("empty"))
 
+    @patch.dict(os.environ, ANDROID_SERIAL="z")
     def test_cleanup_even_on_failure(self):
         with patch("pjd.ctest.subprocess.check_output", return_value="z device model:ALT_AL00\n"), \
                 patch("pjd.ctest.subprocess.run", side_effect=[None, None, RuntimeError, None]) as cmd:
             with self.assertRaises(RuntimeError):
                 ctest.run(["adb"], Path("out"))
+            self.assertTrue(all(call.args[0][:3] == ["adb", "-s", "z"] for call in cmd.call_args_list))
             self.assertIn("rmdir", cmd.call_args.args[0][-1])
             self.assertIn("/data/local/tmp/pjdfa-native", cmd.call_args.args[0][-1])
