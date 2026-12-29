@@ -105,7 +105,7 @@ python -B tools/gate.py check modkit
 
 产物在 `private/build/modkit/<linux 或 android>/<debug 或 release>/pjdmod`。Windows 负责调用 WSL2，Linux 版程序在发行版内运行。安卓产物的架构、段对齐和 NDK 标记由 [ELF 检查](../pjd/elf.py)核对。
 
-【实，仅电脑】Swift 6.4.4 在本机把 `DeviceCostumes.swift` 放到编译分组开头时，调试构建报 `JSON` 循环引用。未优化的调试构建现在每个模块用一个编译批次。优化构建和测试套件的并行方式不变。
+【实，仅电脑】Swift 6.4.4 在本机把 `DeviceCostumes.swift` 放到编译分组开头时，调试构建报 `JSON` 循环引用。调试构建每个模块固定一个编译批次，带 `-O` 的调试测试用三个批次。release 构建和测试套件的并行方式不变。
 
 `modkit` 用上面的命令单独跑，不与其他门同时点名。新增套件默认并行，必须共用可写状态时才标串行并在旁边说明原因。
 

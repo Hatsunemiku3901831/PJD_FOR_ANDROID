@@ -80,7 +80,7 @@ def prepare(cfg, runner, logs, kind, start):
     check(len(set(assets["modules"])) == 631 and 0 in assets["modules"], "日版原表的 0 号或衣装总数改变")
     check(len(set(assets["customs"])) == 846, "日版发型与配饰原表总数改变")
     print(f"{kind} 从开测到备妥日版底 {time.monotonic() - start:.3f} 秒", flush=True)
-    return base, assets
+    return scenes.stage_base(cfg, base, runner.rsplit("/", 1)[0] + "/private/lab/" + kind), assets
 
 
 def separate(source, target):
@@ -175,7 +175,7 @@ def sample(cfg, runner, root, prepared, rows, counts, full_x, pool):
         sources.append(source)
     sent = time.monotonic()
     base, assets = prepared.result()
-    request = dict(target=target, base=base.relative_to(cfg.root).as_posix(), sources=sources)
+    request = dict(target=target, base=base, sources=sources)
     ready = time.monotonic()
     timing = {"source": "tar", "prepare": round(sending - started, 3),
               "transfer": round(sent - sending, 3), "wait": round(ready - sent, 3)}

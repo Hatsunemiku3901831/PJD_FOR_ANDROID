@@ -48,7 +48,7 @@ def shard(cfg, runner, logs, key, base, facts, inputs, expected, sources):
         locked, rows, pins = inputs
         original = (base / "files/rom" / model.SONGS / "pv_db.txt").read_bytes()
         wanted = core_verify.official_database(original, rows, pins)
-        request = dict(base=base.relative_to(cfg.root).as_posix(),
+        request = dict(base=scenes.stage_base(cfg, base, runner.rsplit("/", 1)[0] + "/private/lab/K15"),
                        source=sources["EdenProject_Core"], paired=[sources[title] for title in EDITS.values()])
         metrics = scenes.invoke(cfg, runner, folder, request, cases={"AndroidCoreTests/official"})
         core_verify.official_result(folder, wanted, locked, pins)

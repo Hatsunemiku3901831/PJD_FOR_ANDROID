@@ -1,6 +1,6 @@
 # 工程入口
 
-规则见 [AGENTS](AGENTS.md)。本机另有 `PLAN.md`（正在做的计划）、`HANDOFF2.md`（交接）和 `local/`，不入库。
+规则见 [AGENTS](AGENTS.md)。本机计划 `PLAN.md`、交接 `HANDOFF2.md` 和 `local/` 不入库。
 
 把日版《Project DIVA MEGA39's》1.0.9 移植到安卓。
 
@@ -43,6 +43,7 @@ python -B tools/gate.py check index delta diff py doctor
 | `costumes`、`resources` | 核对[衣装和资源](docs/formats/costumes.md) |
 | `scenes` | 从[自制包](tests/SceneCases.tsv)和本机六包核对场景选择、引用实物、限额和峰值。单跑用 `python -B -m pjd.scenes fixtures`、`x` 或 `other` |
 | `art` | 核对封面、补图、方向和补字，见[贴图格式](docs/formats/texture.md) |
+| `packs` | 用两套空库核对 21 个代表包及自制坏包，见[代表包回归](docs/formats/packs.md) |
 | `core` | [素材库](docs/cards/media.md)、官方另唱和十轮开关 |
 | `movies` | 核对[影片规则](tests/MovieCases.tsv)、120 部影片的 K1 摘要和逐帧时间、载荷。单片用 `python -B -m pjd.movies --shard 1/6`，首次录基准见[影片卡](docs/cards/media.md) |
 | `eden` | 逐项比对本机 14 个 Eden 曲包的身份与号，独立复算 Doatz 七首歌的整曲修订 |
@@ -79,13 +80,13 @@ python -B tools/gate.py check index delta diff py doctor
 | 装环境 | [安装说明](docs/SETUP.md) |
 | 第三方代码和许可 | [THIRD-PARTY](THIRD-PARTY.md) |
 
-每张入口卡末尾有“归属”，写明哪些目录归它。一个文件只归一张卡。
+文件只归一张卡，见卡末“归属”。
 
 ## 目录
 
 | 目录 | 放什么 | 来源 |
 | --- | --- | --- |
-| [android/](android/README.md) | 唯一的应用：入口、管理器、服务、游戏界面 | 自己写 |
+| [android/](android/README.md) | 应用入口、管理器、服务、游戏界面 | 自己写 |
 | [native/](native/README.md) | 运行层、扩展、本游戏的接入 | `runtime`、`eden`、`devmods` 来自上游，别的自己写 |
 | `modkit/` | MOD 内核，Swift | PJDIOS |
 | `features/` | 功能插件，不写地址 | PJDIOS，`autoplay` 自己写 |

@@ -27,6 +27,15 @@ def wsl_path(cfg, path):
                                    timeout=10, encoding="utf-8").strip()
 
 
+def stage_base(cfg, base, scratch):
+    # 与空库放在同一文件系统，每次重新传入刚核对的底。
+    target = scratch + "/base/" + base.name
+    script = 'set -e; mkdir -p "$1"; cp -r "$2/." "$1/"; test -f "$1/base.json"'
+    subprocess.run(wsl_command(cfg.tools, "sh", "-c", script, "base", target, base.relative_to(cfg.root).as_posix()),
+                   check=True, cwd=cfg.root, timeout=35)
+    return target
+
+
 def invoke(cfg, runner, folder, request=None, *, cases=None):
     relative = folder.relative_to(cfg.root).as_posix()
     if cases is None:

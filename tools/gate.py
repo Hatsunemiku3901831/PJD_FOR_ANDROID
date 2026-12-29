@@ -37,6 +37,7 @@ GATES = {
     "songs": [*PYTHON, "-m", "pjd.songs"],
     "voices": [*PYTHON, "-m", "pjd.voices"],
     "art": [*PYTHON, "-m", "pjd.art"],
+    "packs": [*PYTHON, "tools/packs.py"],
     "scenes": [*PYTHON, "-m", "pjd.scenes"],
     "core": [*PYTHON, "-m", "pjd.core"],
     "costumes": [*PYTHON, "-m", "pjd.modules", "costumes"],
@@ -47,7 +48,7 @@ GATES = {
     "android": [*PYTHON, "tools/build.py", "apk"],
 }
 # core 和 scenes 的首次运行会向同一个底和场景缓存目录发布。
-ALONE = {"native", "modkit-phone", "work", "core"}
+ALONE = {"native", "modkit-phone", "work", "core", "packs"}
 
 
 def main():
