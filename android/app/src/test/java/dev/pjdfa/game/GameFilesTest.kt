@@ -82,6 +82,48 @@ class GameFilesTest {
     private fun checkMount(body: Boolean = false) =
         inspectGame(root, images, full = false, filesDir = root.resolve("internal"), bodyOnly = body)
 
+    @Test fun launchChecksInputsBeforeRebuildingAndPreservesTheOriginalChoice() {
+        val map = mountBase()
+        val base = map.parentFile!!.parentFile!!
+        val mods = root.resolve("internal/mods")
+        fun open(entry: Entry = Entry.ICON, failed: String? = null): Destination {
+            val game = inspectGame(root, images, full = false, filesDir = root.resolve("internal"),
+                mods = mods.takeUnless { entry == Entry.WITHOUT_MODS }, allowOld = failed != null)
+            return route(entry, false, LaunchCheck(game, preparationError = failed))
+        }
+        assertEquals(map, (open() as Start).game.baseMap)
+        val oldKit = "a".repeat(64)
+        val aoc = root.resolve("game/aoc")
+        val old = base.resolveSibling(baseKey(aoc, oldKit))
+        base.resolve("base.json").writeText("""{"images":"${imageKey(aoc)}","kit":"$oldKit"}""")
+        assertTrue(base.renameTo(old))
+        assertEquals(Prepare(Entry.ICON, buildBase = true), open())
+        val failed = "空间不足"
+        assertEquals(Manage(failed, canBypass = true), open(failed = failed))
+        val fallback = open(Entry.WITHOUT_MODS, failed) as Start
+        assertEquals(old.resolve("mount/files.map"), fallback.game.baseMap)
+        assertTrue(fallback.withoutMods)
+        root.resolve("game/aoc/7.img").writeBytes(body)
+        assertEquals(Manage(failed, canBypass = false), open(failed = failed))
+        root.resolve("game/aoc/7.img").delete()
+        assertTrue(old.renameTo(base))
+        val layer = folder.newFolder("internal/mods", "applied", "2")
+        mods.resolve("current").writeText("""{"result":"applied/2/result.json"}""")
+        assertTrue((open() as Manage).reason!!.contains("result.json"))
+        assertTrue((open(Entry.WITHOUT_MODS) as Start).withoutMods)
+        val tables = """["tables/roster.tsv","tables/names.tsv","tables/font.tsv"]"""
+        layer.resolve("result.json").writeText("""{"format":"pjdfa-result/1","base":"${old.name}",
+            "packs":["A"],"tables":$tables,"map":"files.map"}""")
+        assertEquals(Prepare(Entry.ICON, buildBase = false), open())
+        assertEquals(Manage(failed), open(failed = failed))
+        assertEquals(map, (open(Entry.WITHOUT_MODS) as Start).game.baseMap)
+        manifest.delete()
+        assertTrue((open() as Manage).reason!!.contains("manifest.json"))
+        publish(wide = true)
+        root.resolve("game/romfs.img").delete()
+        assertTrue((open() as Manage).reason!!.contains("本体镜像"))
+    }
+
     @Test fun wideRequiresTheBaseForTheSelectedImages() {
         val map = mountBase()
         fun blocked() = assertEquals(Unavailable("底还没准备好。"), checkMount())

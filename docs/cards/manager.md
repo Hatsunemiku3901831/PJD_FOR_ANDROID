@@ -2,7 +2,7 @@
 
 **范围** 管理器界面、方案、导入流程、`:work` 服务、一键安装。
 
-**现状** 【实】[内核接口](../formats/kernel.md)已从 Mate X3 的调试入口经 Binder 和 JNI 调用。自制单曲包的应答和电脑命令行逐字节相同。【静】管理页先用调试数据。导入、方案和应用更改只影响预览，M2 才接工作服务。
+**现状** 【实】[内核接口](../formats/kernel.md)已从 Mate X3 的调试入口经 Binder 和 JNI 调用。自制单曲包的应答和电脑命令行逐字节相同。【静】两种变体的管理页都经[工作服务](../../android/app/src/main/java/dev/pjdfa/game/manager/DeviceLibrary.kt)读写真库。调试专用的预览页保留自制数据。
 
 出处：`R/` = 本机 `local/research/`，`旧/` = 旧工程 `96b04b0`。
 
@@ -24,19 +24,19 @@
 
 - 【静】[列表](../../android/app/src/main/java/dev/pjdfa/game/manager/PackList.kt)最上面的包优先。长按行或直接拖左侧手柄，靠近上下边缘会滚动，松手提交次序。轻点手柄可移到顶部、底部，或确认删除。搜索包名、作者或项目名后，排序仍提交全部包的身份，未拖动的包保持相对顺序。
 - 【静】点名称看[详情](../../android/app/src/main/java/dev/pjdfa/game/manager/PackDetail.kt)。说明与来源按纯文字显示，长说明可展开。宽屏左侧放方案和余量，右侧仍是一列包。看详情时，左侧改放作者和说明。返回先关详情、搜索，再沿用原来的游戏去向。
-- 【静】[主进程状态](../../android/app/src/main/java/dev/pjdfa/game/manager/LibrarySession.kt)保留当前操作、结果、搜索和滚动位置，换页或转屏不重复开始应用。调试版的[独立入口](../../android/app/src/debug/java/dev/pjdfa/game/ManagerProbeActivity.kt)要求 DUMP 权限，单独持有一套自制数据，不启动游戏、不操作存档。正式源集未接库时保留游戏、存档和演奏入口。
+- 【静】[主进程状态](../../android/app/src/main/java/dev/pjdfa/game/manager/LibrarySession.kt)保留当前操作、结果、搜索和滚动位置，换页或转屏不重复开始应用。调试版的[独立入口](../../android/app/src/debug/java/dev/pjdfa/game/ManagerProbeActivity.kt)要求 DUMP 权限，单独持有一套自制数据，不启动游戏、不操作存档。另有[自制库对照入口](../formats/manager-test.md)走与真实页面相同的服务，正式包没有这两个入口。
 - 【实，仅电脑】[调试用例](../../android/app/src/testDebug/java/dev/pjdfa/game/manager/LibrarySessionTest.kt)在 300 个包里核对 1,500 组拖动位置。开关、同号遮盖、缺号、半数收下、取消和应用失败的预览通过。[正式用例](../../android/app/src/testRelease/java/dev/pjdfa/game/manager/NoSamplesTest.kt)核对正式类路径中没有预览入口和样本。系统触摸及滑动慢帧另上真机验收。
 
 **导入和方案**
 
-- 【静】[系统选择器与分享](../../android/app/src/main/java/dev/pjdfa/game/manager/ImportPicker.kt)都先显示确认页。可多选压缩包或选一个文件夹，按内容地址去重。调试版仅查询名称，用自制内容演示。正式版未接库时不能确认入库。
-- 【静】每个来源发一次 `device-import`。调试版把内容地址交给模拟实现，另带 `name` 和 `folder`。M2 在调用真实内核前准备本地路径。横幅显示第几个来源、当前步骤、进度和取消按钮。已完成的来源保留，取消当前来源后不继续导入后面的文件。
+- 【静】[系统选择器与分享](../../android/app/src/main/java/dev/pjdfa/game/manager/ImportPicker.kt)都先显示确认页。可多选压缩包或选一个文件夹，按内容地址去重。确认前只查名称、类型和已知大小。
+- 【静】每个来源发一次 `device-import`。工作进程按授权把所选内容[暂存](../../android/app/src/main/java/dev/pjdfa/game/manager/ImportFiles.kt)到缓存，确认空间后将本地路径交给内核，结束清理。横幅显示第几个来源、当前步骤、进度和取消按钮。已完成的来源保留，取消当前来源后不继续导入后面的文件。
 - 【静】点[当前方案](../../android/app/src/main/java/dev/pjdfa/game/manager/PlanPicker.kt)切换，或给当前方案改名、删除。按 U10，新建用 `device-plan-copy` 复制当前方案并切换。删除最后一个方案的按钮停用。
 - 【实，仅电脑】[导入和方案用例](../../android/app/src/testDebug/java/dev/pjdfa/game/manager/ImportPlanTest.kt)核对导入一半时改开关和次序、取消、空间不足、多个来源、方案切换和删除。真机转屏、重开和屏幕截图另验。
 
-**调试数据字段**
+**列表应答**
 
-【静】[调试实现](../../android/app/src/debug/java/dev/pjdfa/game/manager/SampleLibrary.kt)沿用[库操作](../formats/kernel.md#3-库)的请求和成功、失败结构。开关、排序、删除或应用成功后再取一次 `device-list`。下列补充显示字段待 M2 在工作服务一侧接齐。
+【静】[调试实现](../../android/app/src/debug/java/dev/pjdfa/game/manager/SampleLibrary.kt)沿用[库操作](../formats/kernel.md#3-库)的请求和成功、失败结构。开关、排序、删除或应用成功后再取一次 `device-list`。工作服务传入 `available` 时，内核返回下列显示字段。
 
 | 位置 | 内容 |
 | --- | --- |
@@ -44,8 +44,9 @@
 | 包 | `source` 用 `name` 或 `site`、`type`、`id`。`description` 为配置原文。`labels` 可列 `song`、`scene`、`costume`、`resource`，`summary` 是给列表的简短提示 |
 | 逐项 | `songs`、`scenes`、`costumes`、`items`、`resources` 各项用 `title` 和 `status`。`ok` 收下，`rejected` 未收，`covered` 被盖住，`deferred` 待分号，`off` 停用。`winner` 为胜者身份，`reason` 写出包名和原因，`notice` 为附注 |
 
-**进程** 【实】[WorkClient](../../android/app/src/main/java/dev/pjdfa/game/work/WorkClient.kt) 把导入交给 `:work`。只有明确提交任务才启动服务，断开后不自动再拉起。在 Mate X3 上用自制包核对了 344122 字节应答、排队、取消和六次有意退出。主进程与游戏进程均未装载 Swift 内核或工作 JNI。
+**进程** 【实】[WorkClient](../../android/app/src/main/java/dev/pjdfa/game/work/WorkClient.kt) 把导入交给 `:work`。原独立入口只在提交任务时启动服务。在 Mate X3 上用自制包核对了 344122 字节应答、排队、取消和六次有意退出。主进程与游戏进程均未装载 Swift 内核或工作 JNI。
 
+- 【实，仅电脑】列表、编辑和长任务用递增序号分别识别当前请求。替身核过迟到列表、取消后进度、进程中断、导入期间切方案和排序。工作进程断开后界面提示，核对结束重读库，导入由用户决定何时重试。存档操作和长任务互斥。
 - 【静】同一来源里的多个包先暂存，成功后一起写入库。取消时内核清掉自己的暂存。工作进程死亡时由客户端核对任务开始前的文件摘要，给出崩溃或中断提示。若在读取初始摘要时中断，只提示上次没有做完。连续两次因同一操作和来源崩溃后只能手动重试。
 - 【静】[服务](../../android/app/src/main/java/dev/pjdfa/game/WorkService.kt)把通知上的取消按钮绑定到当前任务。划掉管理任务时取消，划掉游戏任务不取消。界面读应答时，超过 256 KiB 的内容从内部临时文件取，用完清掉。
 

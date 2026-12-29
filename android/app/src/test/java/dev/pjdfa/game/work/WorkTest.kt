@@ -220,7 +220,7 @@ class WorkTest {
         queue.submit(first)
         queue.submit(second)
         queue.submit(task("c"))
-        for (name in listOf("device-list", "device-disable", "device-enable", "device-order")) {
+        for (name in listOf("device-list", "device-disable", "device-enable", "device-order", "device-plan-switch")) {
             val short = task(name, name)
             queue.submit(short)
             assertSame(short, launched.last())

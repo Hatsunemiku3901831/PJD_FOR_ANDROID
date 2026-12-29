@@ -6,6 +6,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.os.*
 import dev.pjdfa.game.work.*
+import dev.pjdfa.game.manager.runLibraryOperation
 import java.io.IOException
 import java.util.concurrent.Executors
 
@@ -15,7 +16,7 @@ class WorkService : Service() {
     private val queue = WorkQueue(::launch, ::idle)
     private val longJobs = Executors.newSingleThreadExecutor()
     private val shortJobs = Executors.newSingleThreadExecutor()
-    private val journal by lazy { WorkJournal(filesDir) }
+    private val journal by lazy { WorkJournal(entryTrial(filesDir)?.root ?: filesDir) }
     private val notices by lazy { getSystemService(NotificationManager::class.java) }
     private val stopIdle = Runnable { finishService(false) }
     private var stopping = false
@@ -67,7 +68,7 @@ class WorkService : Service() {
                     notices.notify(NOTICE, notice(status, id, event))
                 }
             }
-        }, { bytes -> answer(peer, id, bytes) }))
+        }, { bytes -> answer(peer, id, bytes) }, fromManager = data.getBoolean("manager")))
     }
 
     private fun launch(task: WorkTask) {
@@ -77,7 +78,8 @@ class WorkService : Service() {
             val result = try {
                 journal.execute(task, Process.myPid()) {
                     version = Kit.version()
-                    Kit.call(task.operation, task.request, task)
+                    if (task.fromManager) runLibraryOperation(task, version)
+                    else Kit.call(task.operation, task.request, task)
                 }
             } catch (_: Exception) {
                 workError("io", "无法核对库或完成操作，请重新打开应用检查")

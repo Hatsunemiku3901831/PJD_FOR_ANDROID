@@ -22,8 +22,9 @@ internal enum class WorkStop { USER, TIMEOUT, REMOVED }
 internal class WorkTask(
     val id: String, val operation: String, val request: ByteArray,
     private val report: (WorkProgress) -> Unit, val reply: (ByteArray) -> Unit,
+    val fromManager: Boolean = false,
 ) : WorkCallbacks {
-    val short = operation in listOf("device-list", "device-enable", "device-disable", "device-order")
+    val short = operation in listOf("device-list", "device-enable", "device-disable", "device-order", "device-plan-switch")
     @Volatile var stop: WorkStop? = null
         private set
 

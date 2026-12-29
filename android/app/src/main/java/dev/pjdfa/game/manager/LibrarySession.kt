@@ -12,7 +12,7 @@ internal fun interface LibraryApi {
 }
 
 internal data class Position(val index: Int = 0, val top: Int = 0)
-internal data class ImportSource(val uri: String, val name: String, val folder: Boolean = false)
+internal data class ImportSource(val uri: String, val name: String, val folder: Boolean = false, val bytes: Long? = null)
 internal data class ImportItem(val name: String, val result: String, val reason: String?)
 
 internal class LibraryCursor {
@@ -65,6 +65,7 @@ internal sealed interface ActivityStatus {
 internal class LibrarySession(
     private val api: LibraryApi?,
     private val roots: JsonObject = JsonObject(emptyMap()),
+    initiallyPreparing: Boolean = false,
     private val mounted: () -> List<String> = { emptyList() },
 ) {
     val cursor = LibraryCursor()
@@ -72,37 +73,60 @@ internal class LibrarySession(
         private set
     var status: ActivityStatus? = null
         private set
-    val applying get() = status is ActivityStatus.Applying
-    val busy get() = applying || status is ActivityStatus.Importing
-    val canImport get() = !busy && library?.preparing == false
-    val canApply get() = canImport && library?.pending == true
     var changed: (() -> Unit)? = null
+    var preparing = initiallyPreparing
+        set(value) {
+            field = value
+            if (value) {
+                listId = 0
+                library = null
+            }
+            changed?.invoke()
+        }
+    var transferring = false
+        set(value) { field = value; changed?.invoke() }
+    val applying get() = status is ActivityStatus.Applying
+    val busy get() = preparing || transferring || jobId != 0L || editId != 0L
+    val canEdit get() = !preparing && !transferring && !editingStructure && library != null
+    val canImport get() = !busy && library?.preparing == false
+    val canApply get() = canImport && listId == 0L && library?.pending == true
+    // 三种应答共用递增序号。换方案使旧列表失效，不能同时让导入完成通知失效。
+    private var nextId = 0L
+    private var listId = 0L
+    private var editId = 0L
+    private var editingStructure = false
+    private var jobId = 0L
+    private var cancelling = false
     private var cancel: (() -> Unit)? = null
+    var editError: String? = null
+        private set
 
-    init { read() }
+    init { refresh() }
 
     fun enable(id: String, enabled: Boolean) {
         edit(if (enabled) "device-enable" else "device-disable") { put("id", id) }
     }
 
     fun move(id: String, target: String) {
-        if (id == target) return
+        if (id == target || !canEdit) return
         val order = library!!.moving(id, target)
         edit("device-order") { putJsonArray("order") { order.forEach { add(it) } } }
     }
 
-    fun delete(id: String) = edit("device-delete") { put("id", id) }
+    fun delete(id: String) {
+        edit("device-delete", structure = true) { put("id", id) }
+    }
 
     fun copyPlan(name: String) {
-        if (!busy) edit("device-plan-copy") { put("name", name) }
+        edit("device-plan-copy", structure = true) { put("name", name) }
     }
 
     fun renamePlan(name: String, to: String) {
-        if (!busy) edit("device-plan-rename") { put("name", name); put("to", to) }
+        edit("device-plan-rename", structure = true) { put("name", name); put("to", to) }
     }
 
     fun deletePlan(name: String) {
-        if (!busy) edit("device-plan-delete") { put("name", name) }
+        edit("device-plan-delete", structure = true) { put("name", name) }
     }
 
     fun switchPlan(name: String) = edit("device-plan-switch") { put("name", name) }
@@ -114,23 +138,21 @@ internal class LibrarySession(
         fun submit(index: Int) {
             val source = sources[index]
             val task = ActivityStatus.Importing(index + 1, sources.size, source.name)
-            update(task)
             val request = buildJsonObject {
                 roots.forEach { (name, value) -> put(name, value) }
                 put("source", source.uri)
                 put("name", source.name)
                 put("folder", source.folder)
+                source.bytes?.let { put("sourceBytes", it) }
                 put("available", library!!.freeBytes)
                 put("imported", java.time.Instant.now().toString())
             }
-            cancel = api!!.call("device-import", request, { update(task.copy(progress = it)) }) { response ->
-                cancel = null
-                answer(response) { result ->
-                    items += importItems(source, result)
-                    if (index == sources.lastIndex) status = ActivityStatus.Imported(items)
-                    read()
-                    if (index < sources.lastIndex) submit(index + 1)
-                }
+            process("device-import", request, { task.copy(progress = it) }) { result ->
+                items += importItems(source, result)
+                val last = cancelling || index == sources.lastIndex
+                if (last) status = ActivityStatus.Imported(items)
+                refresh()
+                if (!last) submit(index + 1)
             }
         }
         submit(0)
@@ -148,45 +170,108 @@ internal class LibrarySession(
 
     fun apply() {
         if (!canApply) return
-        update(ActivityStatus.Applying())
         val request = buildJsonObject {
             roots.forEach { (name, value) -> put(name, value) }
             putJsonArray("mounted") { mounted().forEach { add(it) } }
         }
-        cancel = api!!.call("device-apply", request, { update(ActivityStatus.Applying(it)) }) { response ->
-            cancel = null
-            answer(response) {
-                status = ActivityStatus.Applied(it.string("result"))
-                read()
-            }
+        process("device-apply", request, { ActivityStatus.Applying(it) }) {
+            status = ActivityStatus.Applied(it.string("result"))
+            refresh()
         }
     }
 
-    fun cancelTask() = cancel?.invoke()
-    fun dismiss() { if (!busy) update(null) }
+    private fun process(
+        operation: String, request: JsonObject, state: (WorkProgress?) -> ActivityStatus,
+        done: (JsonObject) -> Unit,
+    ) {
+        val id = ++nextId
+        jobId = id
+        cancelling = false
+        editError = null
+        update(state(null))
+        val stop = api!!.call(operation, request, { progress ->
+            if (id == jobId && !cancelling) update(state(progress))
+        }) { response ->
+            if (id != jobId) return@call
+            jobId = 0
+            cancel = null
+            val error = response.failure()
+            when {
+                error == null -> done(response.getValue("ok").jsonObject)
+                error.code == "crash" || error.code == "interrupted" -> {
+                    editId = 0
+                    editError = null
+                    update(if (operation == "device-import")
+                        error.copy(message = "刚才的导入没有做完，已收下的还在") else error)
+                    refresh()
+                }
+                else -> update(error)
+            }
+        }
+        if (jobId == id) cancel = stop
+    }
+
+    // 等待内核确认收尾，拒收后续进度。若当前来源已落盘，保留结果但不再提交下一个。
+    fun cancelTask() {
+        cancelling = true
+        cancel?.invoke()
+        cancel = null
+    }
+    fun dismiss() {
+        if (!busy) {
+            editError = null
+            update(null)
+        }
+    }
     fun saved(message: String) = update(ActivityStatus.Save(message))
 
-    private fun edit(operation: String, fill: JsonObjectBuilder.() -> Unit) {
+    private fun edit(operation: String, structure: Boolean = false, fill: JsonObjectBuilder.() -> Unit) {
+        if (!canEdit || (structure && busy)) return
         val request = buildJsonObject {
             roots.forEach { (name, value) -> put(name, value) }
             fill()
         }
-        api!!.call(operation, request, {}) { response -> answer(response) { read() } }
-    }
-
-    private fun read() {
-        api?.call("device-list", roots, {}) { response ->
-            answer(response) { data ->
-                library = libraryFrom(data)
-                changed?.invoke()
-            }
+        val id = ++nextId
+        editId = id
+        listId = 0
+        editError = null
+        // 删除和方案增删改名走长队列，完成前不能让短队列先改掉同一份方案。
+        editingStructure = structure
+        if (structure) changed?.invoke()
+        api!!.call(operation, request, {}) { response ->
+            if (id != editId) return@call
+            editId = 0
+            editingStructure = false
+            response.failure()?.let(::reportFailure)
+            refresh()
         }
     }
 
-    private fun answer(response: JsonObject, done: (JsonObject) -> Unit) {
-        val error = response["error"]?.jsonObject
-        if (error == null) done(response.getValue("ok").jsonObject)
-        else update(ActivityStatus.Failure(error.string("code"), error.string("message")))
+    fun refresh() {
+        if (preparing || api == null) return
+        val id = ++nextId
+        listId = id
+        api.call("device-list", roots, {}) { response ->
+            if (listId != id) return@call
+            listId = 0
+            val error = response.failure()
+            if (error == null) {
+                library = libraryFrom(response.getValue("ok").jsonObject)
+                changed?.invoke()
+            } else reportFailure(error)
+        }
+    }
+
+    private fun JsonObject.failure() = this["error"]?.jsonObject?.let {
+        ActivityStatus.Failure(it.string("code"), it.string("message"))
+    }
+
+    private fun reportFailure(error: ActivityStatus.Failure) {
+        if (jobId == 0L) update(error)
+        else {
+            editError = error.message
+            changed?.invoke()
+        }
     }
 
     private fun update(value: ActivityStatus?) {

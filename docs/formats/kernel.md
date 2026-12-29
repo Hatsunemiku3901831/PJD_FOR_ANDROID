@@ -39,7 +39,7 @@
 | 操作 | 另传什么 | 成功结果 |
 | --- | --- | --- |
 | `device-open` | `mounted` 游戏在用的编号列表，`busy` 表示有长任务或游戏运行中。可选 [`limits`](scenes.md) | 空闲开库时先完成提交并清理。`state` 是 `ready`、`base` 或 `busy`，`result` 是可挂载结果的相对路径或 null。`messages` 说明损坏，`unavailable` 列出失效的包 |
-| `device-list` | 可选 [`limits`](scenes.md) | `current` 为当前方案名，`plans` 为方案数组，`packs` 按当前次序列出包，含 `id` 和 `enabled`。`pending` 表示有变更待应用。`pv` 是歌曲身份到背景状态的表，`bootError` 是启动错误文字或 null。`shortage` 为差的普通曲号数，`deferred` 列出待用歌曲身份 |
+| `device-list` | 可选 [`limits`](scenes.md)。管理器传 `available`，为库所在卷可用字节数 | `current` 为当前方案名，`plans` 为方案数组，`packs` 按当前次序列出包，含 `id` 和 `enabled`。`pending` 表示有变更待应用。`pv` 是歌曲身份到背景状态的表，`bootError` 是启动错误文字或 null。`shortage` 为差的普通曲号数，`deferred` 列出待用歌曲身份 |
 | `device-import` | `source` 文件夹或包路径，`available` 可用字节数，`media` 媒体目录，`imported` 导入时间字符串 | `source` 是来源名，整份拒收时 `rejected` 为原因，其余为 null。`packs` 逐包列出 `result` 及各项报告。待分号的歌 `status` 为 `deferred`，`slot` 为空，原因见 `reason`。重新分配曲号时有 `notice` |
 | `device-enable` | `id` 包身份 | 空对象 |
 | `device-disable` | `id` 包身份 | 空对象 |
@@ -50,6 +50,11 @@
 | `device-plan-switch` | `name` 要切到的方案 | 空对象 |
 | `device-plan-delete` | `name` 要删除的方案 | 空对象 |
 | `device-apply` | `mounted` 游戏正在用的结果编号字符串数组，无挂载时传空数组。可选 [`limits`](scenes.md) | `result` 是相对库根的路径，如 `applied/1/result.json` |
+| `device-reapply` | 同 `device-apply`，传新底目录 | 同 `device-apply`，按上一次发布的选择重合 |
+
+【静】管理器传入 `available` 时，[展示列表](../../modkit/Sources/PJDModKit/AndroidManager.swift)沿用同一份预览的判定。`preparing=false`，`enabledCount` 为开关打开的包数，`remaining` 的 `songs`、`costumes`、`bytes` 分别是普通曲号余量、衣装号余量和可用字节。号不足时 `warning` 点出待用歌名。包只传来源、作者、版本、说明、体积、提示、内容类别 `labels` 和逐项状态。未传 `available` 时保留内核的完整包记录，其中 `labels` 仍是衣装文字表。
+
+【静】换底时先从 `current`、结果清单和 `cache/<摘要>/selection.json` 核对上次生效的原件版本和次序，再按新底重查。已更新、已删除但尚未应用的包仍用旧原件。缺件或结果损坏时报错，保留上次发布，不能直接改用当前方案。空方案重合后仍只挂底。切换方案、排序、开关在导入期间可用，导入发布前按最新选择重算整批结果。
 
 一次导入可以有多个包。结果 `imported` 为新收，`updated` 为更新，`rejected` 的原因在 `reason` 里。每首歌再看 `songs` 中的 `status`。同一来源的结果先暂存，最后一道取消检查通过后一起入库。多包应答按来源顺序返回，各歌只报整批最终的状态和曲号。若中间曾收回曲号分给另一首歌，保有该号的新歌带换号提示。
 
@@ -120,7 +125,9 @@
 
 ## 3.4 影片选择和限额
 
-【静】`device-list`、`device-apply` 和 `device-open` 接收同一个可选的 [`limits` 对象](scenes.md)。每个数均为非负整数。省略整个对象时不查影片限额。传入对象后，`movieBytes` 默认 536870912 字节，取片源与成品字节数的较大值。`vp9.width` 和 `vp9.height` 默认分别为 3840 和 2160 像素。`h264` 省略时不设设备上限。传入 `h264` 时应用按解码器能力提供 `width`、`height` 和 `pixelsPerSecond`，前两项为像素，后一项为像素每秒。
+【静】`device-list`、`device-apply`、`device-reapply` 和 `device-open` 接收同一个可选的 [`limits` 对象](scenes.md)。每个数均为非负整数。省略整个对象时不查影片限额。传入对象后，`movieBytes` 默认 536870912 字节，取片源与成品字节数的较大值。`vp9.width` 和 `vp9.height` 默认分别为 3840 和 2160 像素。`h264` 省略时不设设备上限。传入 `h264` 时应用按解码器能力提供 `width`、`height` 和 `pixelsPerSecond`，前两项为像素，后一项为像素每秒。
+
+【静】安卓[设备能力](../../android/app/src/main/java/dev/pjdfa/game/manager/DeviceLimits.kt)读取系统首选 AVC 解码器支持的最大宽、该宽下最大高和这一组尺寸的帧率上限，三者相乘取整。查不到时使用 1920×1080 和每秒 124416000 像素。其他字段使用上表初值。
 
 【静】H.264 的每秒像素取整条视频轨的平均值。成品 MP4 的 `stts` 给出各段帧数及每帧时钟数，逐段相乘并相加得到总时钟，`mdhd` 给出时间基。仅在 `宽 × 高 × 总帧数 × 时间基 > pixelsPerSecond × 总时钟` 时超过该项上限。相等时可用。毫秒应答已截短，不参与上限比较。
 

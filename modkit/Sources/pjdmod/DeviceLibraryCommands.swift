@@ -97,12 +97,15 @@ let libraryCommands: [String: Operation] = [
                                kit: androidVersion().map { String(cString: $0) },
                                limits: SceneLimits(request.get("limits")), movieLimits: MovieLimits(request.get("limits")))
     },
-    "device-list": { try $0.library.list() },
+    "device-list": { try $0.library.list(available: $0.get("available")?.integer) },
     "device-order": { request in
         try request.library.setOrder(request["order"].strings)
         return [:]
     },
     "device-apply": { request in
         ["result": .string(try request.library.apply(mounted: request["mounted"].strings))]
+    },
+    "device-reapply": { request in
+        ["result": .string(try request.library.reapply(mounted: request["mounted"].strings))]
     },
 ]

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import dev.pjdfa.game.manager.ManagerPage
+import dev.pjdfa.game.manager.LibraryHost
 import dev.pjdfa.game.manager.importSources
 import dev.pjdfa.game.work.WorkClient
 import java.io.IOException
@@ -17,18 +18,25 @@ class MainActivity : Activity() {
     companion object {
         internal const val GAME_MENU = "dev.pjdfa.game.GAME_MENU"
         internal const val RECENTS = "dev.pjdfa.game.RECENTS"
+        internal const val WITHOUT_MODS = "dev.pjdfa.game.WITHOUT_MODS"
+        private var host: LibraryHost? = null
 
         // 重新打开快捷方式会重建界面。换档和下一次启动始终在同一条队列上。
         private val disk = Executors.newSingleThreadExecutor()
     }
 
     private val flow by lazy { LaunchFlow(applicationContext) }
-    private val manager by lazy { ManagerPage(this, { enter(it) }, ::transfer, flow.trial != null) }
+    private val library get() = host ?: LibraryHost(applicationContext).also { host = it }
+    private val manager by lazy { ManagerPage(this, { enter(it) }, ::transfer, flow.trial != null, library.session) }
     private var request = 0
     private var visible = false
     private var playing = false
     private var handedOff = false
     private var recovering = true
+    private var started = false
+    private val prepared: (Entry, String?) -> Unit = { entry, error ->
+        enter(entry, preparationError = error)
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -36,7 +44,7 @@ class MainActivity : Activity() {
         window.decorView.viewTreeObserver.addOnPreDrawListener { visible }
         val entry = intent.entry()
         enter(if (state != null && entry == Entry.SHARE) Entry.SHORTCUT else entry, restoring = state != null)
-        if (flow.trial != null) {
+        if (flow.trial != null && flow.trial.baseRoot(filesDir) == filesDir) {
             recovering = false
             return
         }
@@ -47,7 +55,7 @@ class MainActivity : Activity() {
                 Toast.makeText(applicationContext, error.getString("message"), Toast.LENGTH_LONG).show()
             }
             recovering = false
-            if (handedOff && isDestroyed) exitProcess(0)
+            if (handedOff && isDestroyed && host?.session?.busy != true) exitProcess(0)
         }
     }
 
@@ -61,20 +69,43 @@ class MainActivity : Activity() {
         "dev.pjdfa.game.MANAGE" -> Entry.SHORTCUT
         GAME_MENU -> Entry.GAME_MENU
         RECENTS -> Entry.RECENTS
+        WITHOUT_MODS -> Entry.WITHOUT_MODS
         Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> Entry.SHARE
         else -> Entry.ICON
     }
 
-    private fun enter(entry: Entry, restoring: Boolean = false) {
+    private fun enter(entry: Entry, restoring: Boolean = false, preparationError: String? = null) {
+        if (!playing && host?.session?.busy == true && entry != Entry.SHARE) {
+            showManager(Manage(), restoring = restoring)
+            return
+        }
         val from = intent
+        val failure = preparationError ?: host?.failure?.takeIf { entry == Entry.WITHOUT_MODS }
         dispatch {
-            val decision = flow.open(entry)
+            val decision = flow.open(entry, failure)
             val page = decision.destination
             val sources = if (page == ConfirmImport) importSources(from) else emptyList()
-            return@dispatch {
+            return@dispatch display@{
                 playing = decision.running
+                if (!playing && host?.session?.busy == true && page != ConfirmImport) {
+                    showManager(Manage(), restoring = restoring)
+                    return@display
+                }
                 when (page) {
-                    is Start -> startGame(page)
+                    is Start -> if (started) startGame(page) else library.notifyReady(entry)
+                    is Prepare -> {
+                        if (!started) {
+                            library.notifyReady(entry)
+                            return@display
+                        }
+                        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 5)
+                        }
+                        library.prepare(page)
+                        showManager(Manage())
+                    }
                     Resume -> resumeGame()
                     is Manage -> showManager(page, restoring = restoring)
                     ConfirmImport -> {
@@ -111,7 +142,8 @@ class MainActivity : Activity() {
             return
         }
         game.moveToFront()
-        handOff()
+        // 授权来自当前任务。移除它既会撤销分享权限，也会触发服务取消。
+        if (host?.session?.busy != true) handOff()
     }
 
     private fun handOff() {
@@ -119,7 +151,15 @@ class MainActivity : Activity() {
         finishAndRemoveTask()
     }
 
+    override fun onStart() {
+        super.onStart()
+        started = true
+        if (visible) library.finish = prepared
+    }
+
     override fun onStop() {
+        started = false
+        if (host?.finish === prepared) host?.finish = null
         if (visible) manager.remember()
         super.onStop()
     }
@@ -127,7 +167,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (visible) manager.detach()
         super.onDestroy()
-        if (handedOff && !recovering) exitProcess(0)
+        if (handedOff && !recovering && host?.session?.busy != true) exitProcess(0)
     }
 
     @Deprecated("主任务返回时要显式切回独立的游戏任务")
@@ -137,14 +177,20 @@ class MainActivity : Activity() {
     }
 
     private fun showManager(page: Manage, notice: String? = null, restoring: Boolean = false) {
+        if (started) library.finish = prepared
+        library.open()
         manager.show(page, playing, notice, restoring)
         visible = true
     }
 
     private fun transfer(operation: (SaveArchive) -> String) {
+        if (library.session.busy || playing) return
+        val session = library.session
+        session.transferring = true
         manager.busy()
         dispatch {
-            val message = operation(flow.history.archive)
+            val message = try { operation(flow.history.archive) }
+                finally { runOnUiThread { session.transferring = false } }
             return@dispatch { showManager(Manage(), message) }
         }
     }

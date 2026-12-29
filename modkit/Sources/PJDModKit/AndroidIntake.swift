@@ -49,6 +49,9 @@ struct AndroidIntake {
         let metadata = try androidMetadata(input.folder, supplied: supplied, view: choice.view)
         let doc = try parts.merging(info).merging(metadata).merging(["kit": library.base.doc["kit"]])
         var row = try doc.merging(["enabled": .bool(enabled)])
+        if case .string(let text) = input.config.get("description"), !text.isEmpty {
+            row = try row.merging(["description": .string(text)])
+        }
         if let rule = choice.rule { row = try row.merging(["updateRule": .string(rule)]) }
         // 重导不让中间版本参加选歌和发号。只有上一次最后收下的那份可以更新外部资料。
         if let replay {
@@ -93,15 +96,22 @@ struct AndroidIntake {
 
     mutating func publish() throws {
         guard !changes.isEmpty else { return }
+        // 导入期间短队列可以切换方案、排序或拨开关。用最后一次选择重算回执和登记。
+        var plans = try library.plans()
+        let rows = try Dictionary(uniqueKeysWithValues: packs.map { (try $0["id"].text, $0) })
+        for row in packs {
+            try plans.add(row["id"].text, enabled: row["enabled"].boolean)
+        }
+        packs = try plans.order.map { id in
+            try rows[id]!.merging(["enabled": .bool(!plans.disabled.contains(id))])
+        }
         let plan = try AndroidSongPlan(library: library, previous: ledger, packs: packs, storage: storage)
         try updateReports(plan)
-        var plans = try library.plans()
         try library.edit { update in
             try publishFiles(&update)
             for row in packs {
                 let id = try row["id"].text
                 guard changes[id] != nil else { continue }
-                try plans.add(id, enabled: row["enabled"].boolean)
                 let doc = try JSON.object(row.pairs.filter { $0.0 != "enabled" })
                 update.titles[id] = try displayName(doc)
                 try update.save(doc.withRecordDigest(), as: "Packs/\(id)/pack.json")

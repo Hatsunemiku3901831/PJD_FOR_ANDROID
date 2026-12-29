@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.*
 import dev.pjdfa.game.WorkService
+import dev.pjdfa.game.entryTrial
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -22,19 +23,20 @@ internal fun workMessage(type: Int, id: String, fill: Bundle.() -> Unit = {}) =
         data = Bundle().apply { putString("id", id); fill() }
     }
 
-internal class WorkClient(context: Context) : ServiceConnection {
+internal class WorkClient(context: Context, private val fromManager: Boolean = false) : ServiceConnection {
     private class Pending(
         val operation: String, val request: ByteArray, val progress: (WorkProgress) -> Unit,
         val complete: (WorkResult) -> Unit,
     )
 
     private val app = context.applicationContext
-    private val journal = WorkJournal(app.filesDir)
+    private val journal = WorkJournal(entryTrial(app.filesDir)?.root ?: app.filesDir)
     private val main = Handler(Looper.getMainLooper())
     private val responses = Messenger(Handler(Looper.getMainLooper()) { receive(it); true })
     private val pending = linkedMapOf<String, Pending>()
     private var worker: Messenger? = null
     private var bound = false
+    private var recovering = false
 
     fun submit(
         operation: String, request: ByteArray, automatic: Boolean = false,
@@ -47,6 +49,11 @@ internal class WorkClient(context: Context) : ServiceConnection {
         }
         val task = Pending(operation, request, progress, complete)
         pending[id] = task
+        if (!recovering) connect(id, task)
+        return id
+    }
+
+    private fun connect(id: String, task: Pending) {
         if (!bound) {
             // 只由当前请求启动，绑定本身绝不重启崩溃的进程。
             val intent = Intent(app, WorkService::class.java)
@@ -58,12 +65,11 @@ internal class WorkClient(context: Context) : ServiceConnection {
             }
             if (!bound) {
                 pending.remove(id)
-                main.post { complete(failure("io", "无法启动工作进程，请打开应用后重试")) }
+                main.post { task.complete(failure("io", "无法启动工作进程，请打开应用后重试")) }
             }
         } else if (worker != null) {
             send(id, task)
         }
-        return id
     }
 
     fun cancel(id: String) {
@@ -98,6 +104,7 @@ internal class WorkClient(context: Context) : ServiceConnection {
     private fun send(id: String, task: Pending) {
         val message = workMessage(SUBMIT, id) {
             putString("operation", task.operation)
+            putBoolean("manager", fromManager)
             putByteArray("request", task.request)
         }
         message.replyTo = responses
@@ -142,6 +149,20 @@ internal class WorkClient(context: Context) : ServiceConnection {
         if (pending.isEmpty()) return
         val failed = pending.toMap()
         pending.clear()
+        // 真正的库可能有十多 GB。先通知管理页中断，再在磁盘队列核对全库。
+        if (fromManager) {
+            // 库的下一次写入不能覆盖正在核对的 active.json。
+            recovering = true
+            disk.execute {
+                recovery(liveCheck = false)
+                main.post {
+                    recovering = false
+                    for ((id, task) in pending.toMap()) connect(id, task)
+                }
+            }
+            for (task in failed.values) task.complete(failure("interrupted", "刚才的导入没有做完，已收下的还在"))
+            return
+        }
         disk.execute {
             val answer = recovery(liveCheck = false)
             main.post {

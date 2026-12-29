@@ -36,9 +36,10 @@ internal class PackList(
     }
 
     fun show(packs: List<Pack>) {
-        if (rows.packs === packs) return
+        if (rows.packs === packs && rows.editable == session.canEdit) return
         if (lift != null) release(commit = false)
         rows.packs = packs
+        rows.editable = session.canEdit
         rows.notifyDataSetChanged()
     }
 
@@ -80,6 +81,7 @@ internal class PackList(
     }
 
     private fun begin(source: PackRow) {
+        if (!rows.editable) return
         val now = SystemClock.uptimeMillis()
         val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, down, 0)
         super.dispatchTouchEvent(cancel)
@@ -144,6 +146,7 @@ internal class PackList(
 
     private inner class Rows : BaseAdapter() {
         var packs = emptyList<Pack>()
+        var editable = false
         override fun getCount() = packs.size
         override fun getItem(position: Int) = packs[position]
         override fun getItemId(position: Int) = position.toLong()
@@ -222,6 +225,8 @@ internal class PackList(
             attention.text = item.summary
             attention.visibility = if (item.summary.isBlank()) GONE else VISIBLE
             handle.contentDescription = context.getString(R.string.manager_drag, position + 1, item.name)
+            handle.isEnabled = rows.editable
+            toggle.isEnabled = rows.editable
             toggle.contentDescription = context.getString(R.string.manager_switch, item.name)
             toggle.isChecked = item.enabled
             toggle.jumpDrawablesToCurrentState()
@@ -229,6 +234,7 @@ internal class PackList(
     }
 
     private fun menu(anchor: View, pack: Pack) {
+        if (!session.canEdit) return
         val all = session.library!!.packs
         val popup = PopupMenu(context, anchor)
         fun entry(label: Int, enabled: Boolean, click: () -> Unit) {
@@ -245,7 +251,7 @@ internal class PackList(
             session.move(pack.id, all.last().id)
             setSelection(count - 1)
         }
-        entry(R.string.manager_delete, !session.applying) {
+        entry(R.string.manager_delete, !session.busy) {
             AlertDialog.Builder(context).setTitle(R.string.manager_delete)
                 .setMessage(context.getString(R.string.manager_remove, pack.name))
                 .setNegativeButton(R.string.manager_cancel, null)

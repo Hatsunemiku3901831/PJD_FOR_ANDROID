@@ -40,7 +40,7 @@ extension DeviceLibrary {
         }
     }
 
-    package func list() throws -> JSON {
+    package func list(available: Int? = nil) throws -> JSON {
         let preview = try AndroidPreview(self)
         let plan = preview.plan, packs = try preview.reported()
         let selected = preview.prior?.get("pv")
@@ -52,10 +52,12 @@ extension DeviceLibrary {
             return try (id, songBackground(background, scene: scenes?.states[id]))
         })
         let error = root.appendingPathComponent("boot-error.txt")
-        return try ["packs": .array(packs), "plans": preview.plans.plans, "current": .string(preview.plans.current),
+        let result: JSON = try ["packs": .array(packs), "plans": preview.plans.plans, "current": .string(preview.plans.current),
                     "pending": .bool(preview.pending), "pv": pv,
                     "deferred": .strings(plan.numbers.deferred), "shortage": .int(plan.numbers.shortage),
                     "bootError": exists(error) ? .string(String(contentsOf: error, encoding: .utf8)) : .null]
+        guard let available else { return result }
+        return try preview.managerList(result, available: available)
     }
 
     // Songs imported before this was recorded have no entry.
@@ -146,16 +148,19 @@ extension DeviceLibrary {
         let installed = exists(root.appendingPathComponent("library.json"))
         return try state.order.map { id in
             let path = root.appendingPathComponent("Packs/\(id)/pack.json")
-            var pack = try installed ? installedRecord(id) : JSON.read(path.path)
-            let limit = try pack.get("atlasBytes")?.integer ?? sceneLimits.atlasBytes
-            if !state.disabled.contains(id), let key = pack.get("base"),
-               try key.text != catalog.manifest || limit != sceneLimits.atlasBytes {
-                // 补删 DLC 或单份图集的限额变化后，只重查受影响的包，保留原件和旧结果。
-                let input = try AndroidPack(pack, library: self).input
-                pack = try refreshParts(pack, input: input, facts: catalog.facts())
-            }
-            return try pack.merging(["enabled": .bool(!state.disabled.contains(id))])
+            let pack = try installed ? installedRecord(id) : JSON.read(path.path)
+            return try selectedPackage(pack, enabled: !state.disabled.contains(id))
         }
+    }
+
+    func selectedPackage(_ pack: JSON, enabled: Bool) throws -> JSON {
+        let limit = try pack.get("atlasBytes")?.integer ?? sceneLimits.atlasBytes
+        var row = pack
+        if enabled, let key = pack.get("base"), try key.text != catalog.manifest || limit != sceneLimits.atlasBytes {
+            let input = try AndroidPack(pack, library: self).input
+            row = try refreshParts(pack, input: input, facts: catalog.facts())
+        }
+        return try row.merging(["enabled": .bool(enabled)])
     }
 
     func sceneSelection(_ packs: [JSON], songs: [JSON], limits: SceneLimits = SceneLimits()) throws -> SceneLayerPlan {

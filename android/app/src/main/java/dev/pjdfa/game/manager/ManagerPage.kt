@@ -18,6 +18,7 @@ internal class ManagerPage(
     private val enter: (Entry) -> Unit,
     private val transfer: ((SaveArchive) -> String) -> Unit,
     private val trial: Boolean,
+    private val appLibrary: LibrarySession,
 ) {
     companion object {
         private const val EXPORT = 1
@@ -28,14 +29,24 @@ internal class ManagerPage(
 
     private var screen: LibraryScreen? = null
     private var dialog: AlertDialog? = null
+    private var canBypass = true
 
     fun show(page: Manage, playing: Boolean, notice: String?, restoring: Boolean) {
         detach()
+        canBypass = page.canBypass
         if (notice != null) appLibrary.saved(notice)
         // 新的启动失败先展示处理办法，转屏则保留正在读的内容。
         if (page.reason != null && !restoring) appLibrary.cursor.launchProblem()
         screen = LibraryScreen(context, appLibrary, page, playing, enter, { tools(playing) }, ::pickMod)
             .also { it.show() }
+        val refresh = appLibrary.changed
+        appLibrary.changed = {
+            refresh?.invoke()
+            if (appLibrary.canImport && appLibrary.cursor.confirm != null) {
+                dialog?.dismiss()
+                confirmation(appLibrary.cursor.confirm!!)
+            }
+        }
         appLibrary.cursor.confirm?.let { confirmation(it) }
     }
 
@@ -45,6 +56,7 @@ internal class ManagerPage(
     fun detach() {
         dialog?.dismiss()
         dialog = null
+        if (screen != null) appLibrary.changed = null
         screen?.detach()
         screen = null
     }
@@ -55,7 +67,7 @@ internal class ManagerPage(
         fun choice(label: Int, enabled: Boolean = true, click: () -> Unit) {
             box.place(action(label, enabled = enabled) { dialog?.dismiss(); click() }, top = 8)
         }
-        if (!playing) choice(R.string.manager_without) { enter(Entry.WITHOUT_MODS) }
+        if (!playing && canBypass) choice(R.string.manager_without, !appLibrary.busy) { enter(Entry.WITHOUT_MODS) }
         if (!trial) {
             box.place(AutoPlaySetting(this).view().apply {
                 setTextColor(PAPER)

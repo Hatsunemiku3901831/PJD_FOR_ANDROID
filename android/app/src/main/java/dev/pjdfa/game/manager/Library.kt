@@ -87,6 +87,7 @@ private fun JsonObject.text(key: String) = this[key]?.jsonPrimitive?.contentOrNu
 // 沿用 B7 的去向，只决定同一组按钮的先后，不再做启动判断。
 internal fun Manage.actions(playing: Boolean) = when {
     playing -> listOf(Entry.ICON)
+    !canBypass -> listOf(Entry.RETRY)
     withoutModsFirst -> listOf(Entry.WITHOUT_MODS, Entry.RETRY)
     else -> listOf(Entry.RETRY, Entry.WITHOUT_MODS)
 }

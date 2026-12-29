@@ -20,6 +20,10 @@ internal fun entryTrial(filesDir: File): SessionFiles? {
     return null
 }
 
+// B11 借用已部署的底，M2 另在隔离区从镜像制作。
+internal fun SessionFiles?.baseRoot(files: File): File =
+    if (BuildConfig.DEBUG && this != null && filesDir.resolve("local-base").isFile) root else files
+
 internal class SessionFiles(val filesDir: File, val mode: GameMode) {
     val root = if (mode == GameMode.TEST) filesDir.resolve("test") else filesDir
     val session = root.resolve("session")

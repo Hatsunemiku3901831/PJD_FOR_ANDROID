@@ -27,6 +27,7 @@ internal class Dashboard(
             view.place(plan(library), top = 6)
             if (library.warning != null) view.place(message(library.warning, GOLD), top = 10)
         }
+        session.editError?.let { view.place(message(it, PINK), top = 10) }
         val status = session.status ?: return
         val panel = when (status) {
             is ActivityStatus.Applying -> progress(status.progress, null)
@@ -63,7 +64,8 @@ internal class Dashboard(
                 Entry.ICON -> R.string.manager_return
                 else -> R.string.manager_retry
             }
-            val button = action(text, if (i == 0) PAPER else 0xff5a4148.toInt(), if (i == 0) INK else PAPER) {
+            val button = action(text, if (i == 0) PAPER else 0xff5a4148.toInt(), if (i == 0) INK else PAPER,
+                enabled = playing || !session.busy) {
                 enter(entry)
             }
             choices.place(button, 0, weight = 1f, left = i * 8)
@@ -81,6 +83,7 @@ internal class Dashboard(
         scheme.background = press(0)
         scheme.minimumHeight = dp(48)
         scheme.setOnClickListener { plans() }
+        scheme.isEnabled = session.canEdit
         scheme.place(words(getString(R.string.manager_current), 12, MINT))
         scheme.place(words(data.current, 19, bold = true).apply { limit() }, top = 2)
         head.place(scheme, 0, weight = 1f)

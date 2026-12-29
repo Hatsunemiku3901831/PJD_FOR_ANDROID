@@ -105,6 +105,7 @@
     <string name="save_error_create">无法创建备份。</string>
     <string name="save_error_read">无法读取所选的文件。</string>
     <string name="work_channel">MOD 管理</string>
+    <string name="manager_ready">准备完成，点按进入游戏</string>
     <string name="work_start">正在准备处理文件</string>
     <string name="work_progress">%1$s %2$d/%3$d，已写 %4$d 字节</string>
     <string name="work_cancel">取消</string>

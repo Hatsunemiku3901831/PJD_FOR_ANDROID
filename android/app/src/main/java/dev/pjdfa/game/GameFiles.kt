@@ -16,9 +16,11 @@ import kotlinx.serialization.json.longOrNull
 
 internal sealed interface GameStatus
 internal data class Unavailable(val reason: String) : GameStatus
+internal val missingBase = Unavailable("底还没准备好。")
 internal data class Ready(
     val files: GameFiles, val memory: String = "111",
     val baseMap: File? = null, val layer: File? = null, val modError: String? = null,
+    val reapply: Boolean = false, val oldBase: Boolean = false, val cleanup: Boolean = false,
 ) : GameStatus {
     fun environment(debug: Boolean, withoutMods: Boolean = false) = buildMap {
         put("EXT_APP_MODULES", files.modules.path)
@@ -79,6 +81,7 @@ internal fun inspectGame(
     root: File?, images: Map<String, ImageRecord> = knownImages,
     full: Boolean = true, debug: Boolean = BuildConfig.DEBUG,
     filesDir: File? = null, bodyOnly: Boolean = false, mods: File? = filesDir?.resolve("mods"),
+    allowOld: Boolean = false,
 ): GameStatus {
     if (root == null) return Unavailable("无法访问应用的外部文件目录。")
     val files = GameFiles(root, bodyOnly)
@@ -94,8 +97,13 @@ internal fun inspectGame(
         val status = if (wide) {
             val key = baseKey(files.aoc)
             val base = filesDir?.resolve("base/$key")
-            if (base == null || !readyBase(base)) return Unavailable("底还没准备好。")
-            game.copy(baseMap = base.resolve("mount/files.map")).withResult(mods, key)
+            if (base != null && readyBase(base)) {
+                game.copy(baseMap = base.resolve("mount/files.map")).withResult(mods, key)
+            } else {
+                if (!allowOld || base == null) return missingBase
+                val old = compatibleBase(base.parentFile!!, files.aoc) ?: return missingBase
+                game.copy(baseMap = old.resolve("mount/files.map"), oldBase = true)
+            }
         } else game
         if (!debug || !files.memoryControl.isFile) return status
         val stage = files.memoryControl.readText().removeSuffix("\n").removeSuffix("\r")

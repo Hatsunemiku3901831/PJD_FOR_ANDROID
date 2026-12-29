@@ -25,14 +25,20 @@ internal fun Context.importSources(intent: Intent, folder: Boolean = false): Lis
             if (!DocumentsContract.isTreeUri(uri)) return@mapNotNull null
             DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
         } else uri
-        val displayName = try {
-            contentResolver.query(doc, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        val fields = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        val source = try {
+            contentResolver.query(doc, fields, null, null, null)?.use { row ->
+                if (!row.moveToFirst()) return@use null
+                val name = row.getString(0) ?: return@use null
+                val size = row.getColumnIndex(OpenableColumns.SIZE)
+                val bytes = if (folder || size < 0 || row.isNull(size)) null else row.getLong(size).takeIf { it >= 0 }
+                ImportSource(doc.toString(), name, folder, bytes)
+            }
         } catch (_: SecurityException) {
             null
         } catch (_: IllegalArgumentException) {
             null
         }
-        ImportSource(uri.toString(), displayName ?: uri.lastPathSegment ?: getString(R.string.manager_file), folder)
+        source ?: ImportSource(doc.toString(), uri.lastPathSegment?.substringAfterLast('/') ?: getString(R.string.manager_file), folder)
     }
 }

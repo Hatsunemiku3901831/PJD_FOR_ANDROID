@@ -2,6 +2,13 @@ import Foundation
 
 // 只由工作进程的开库操作进入。列表和短编辑不清理其他任务的暂存。
 extension DeviceLibrary {
+    // 换底只重合已发布版本。包索引可能已经更新或删除，选择快照仍引用旧原件。
+    package func reapply(mounted: [String]) throws -> String {
+        let current = try AndroidCurrent(self, changingBase: true)
+        let rows = try current.packs.map { try selectedPackage($0, enabled: true) }
+        return try apply(mounted: mounted, preview: AndroidPreview(self, restoring: rows))
+    }
+
     package static func open(mods: URL, base: URL, mounted: [String], busy: Bool, kit: String?,
                              limits: SceneLimits = SceneLimits(), movieLimits: MovieLimits = MovieLimits()) throws -> JSON {
         if busy || !mounted.isEmpty { return ["state": .string("busy"), "result": .null] }
@@ -73,7 +80,7 @@ private struct AndroidCurrent {
     let result: String, key: String, packs: [JSON]
     let originals: [Data: Int]
 
-    init(_ library: DeviceLibrary) throws {
+    init(_ library: DeviceLibrary, changingBase: Bool = false) throws {
         let root = library.root
         let current = try JSON.read(root.appendingPathComponent("current").path)
         let result = try current["result"].text
@@ -86,7 +93,9 @@ private struct AndroidCurrent {
         let folder = file.deletingLastPathComponent()
         let doc = try JSON.read(file.path)
         let base = try androidBaseKey(images: library.base.doc["images"].text, kit: library.base.doc["kit"].text)
-        try require(doc["format"].text == "pjdfa-result/1" && doc["base"].text == base, result)
+        let prior = try doc["base"].text
+        try require(doc["format"].text == "pjdfa-result/1" &&
+                    (prior == base || (changingBase && prior.wholeMatch(of: #/[0-9a-f]{64}/#) != nil)), result)
         let ids = try doc["packs"].strings
         try require(Set(ids).count == ids.count && doc["tables"].strings == AndroidResult.tables, result)
         let files = try Dictionary(uniqueKeysWithValues: doc["files"].pairs.map { (Data($0.0.utf8), try $0.1.integer) })

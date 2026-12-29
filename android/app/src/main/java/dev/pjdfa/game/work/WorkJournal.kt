@@ -146,7 +146,9 @@ internal class WorkJournal(files: File, private val open: (File) -> InputStream 
     }
 
     private fun source(request: JsonObject): String =
-        (request["source"] as? JsonPrimitive)?.content?.let { File(it).canonicalPath } ?: ""
+        (request["source"] as? JsonPrimitive)?.content?.let {
+            if (it.startsWith("content://")) it else File(it).canonicalPath
+        } ?: ""
 
     private fun File.record(): JsonObject = Json.parseToJsonElement(readText()).jsonObject
     private fun JsonObject.text(key: String) = getValue(key).jsonPrimitive.content

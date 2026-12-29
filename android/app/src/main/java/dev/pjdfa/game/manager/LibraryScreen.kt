@@ -44,6 +44,7 @@ internal class LibraryScreen(
     private var detail: PackDetail? = null
     private val redraw = { refresh() }
     private var withSearch = false
+    private var canStart = false
 
     fun show() = with(activity) {
         top.setPadding(dp(16), dp(4), dp(4), dp(4))
@@ -142,8 +143,9 @@ internal class LibraryScreen(
                     .apply { limit(2) })
             }
             top.place(title, 0, weight = 1f, left = 9)
+            canStart = playing || !session.busy
             if (launch.reason == null || playing) {
-                top.place(action(if (playing) R.string.manager_return else R.string.manager_start, MINT, INK) {
+                top.place(action(if (playing) R.string.manager_return else R.string.manager_start, MINT, INK, canStart) {
                     enter(if (playing) Entry.ICON else Entry.RETRY)
                 }, WRAP_CONTENT, left = 6)
             }
@@ -192,7 +194,8 @@ internal class LibraryScreen(
 
     private fun refresh() {
         if (detail != null) return
-        if (!cursor.searching && withSearch != (session.library?.packs?.isNotEmpty() == true)) bar(false)
+        if (!cursor.searching && (withSearch != (session.library?.packs?.isNotEmpty() == true) ||
+                canStart != (playing || !session.busy))) bar(false)
         controls.update()
         controls.view.visibility = if (cursor.searching && !activity.wide) View.GONE else View.VISIBLE
         results()
@@ -209,6 +212,7 @@ internal class LibraryScreen(
         placeholder.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
         placeholder.removeAllViews()
         when {
+            session.preparing -> empty(R.string.manager_preparing)
             library == null -> empty(R.string.manager_unavailable)
             library.preparing -> empty(R.string.manager_preparing)
             library.packs.isEmpty() -> empty(R.string.manager_empty)

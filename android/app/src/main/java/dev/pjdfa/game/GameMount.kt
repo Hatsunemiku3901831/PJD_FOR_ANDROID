@@ -12,15 +12,29 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 // 对齐 AndroidImages 和 androidBaseKey。清单行包括说明文字，保留原来的引号。
-internal fun baseKey(aoc: File, kernel: String = BuildConfig.KERNEL): String {
-    val rows = BuildConfig.GAME_IMAGES.lines()
-    val selected = rows.drop(1).filter {
-        val name = it.substringBefore('\t')
-        name == "romfs" || aoc.resolve("$name.img").isFile
-    }.sortedBy { it.substringBefore('\t').toIntOrNull() ?: 0 }
-    fun digest(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).toHexString()
-    val images = digest((listOf(rows.first()) + selected).joinToString("\n", postfix = "\n"))
-    return digest("""{"images":"$images","kit":"$kernel"}""")
+internal fun selectedImages(aoc: File) = BuildConfig.GAME_IMAGES.lines().drop(1).filter {
+    val name = it.substringBefore('\t')
+    name == "romfs" || aoc.resolve("$name.img").isFile
+}.sortedBy { it.substringBefore('\t').toIntOrNull() ?: 0 }
+
+private fun digest(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).toHexString()
+
+internal fun imageKey(aoc: File) = digest(
+    (listOf(BuildConfig.GAME_IMAGES.substringBefore('\n')) + selectedImages(aoc)).joinToString("\n", postfix = "\n")
+)
+
+internal fun baseKey(aoc: File, kernel: String = BuildConfig.KERNEL) =
+    digest("""{"images":"${imageKey(aoc)}","kit":"$kernel"}""")
+
+// 只在新底失败后检查同一组镜像的旧底，旧版的 MOD 结果不参与这次启动。
+internal fun compatibleBase(parent: File, aoc: File): File? {
+    val images = JsonPrimitive(imageKey(aoc))
+    return parent.listFiles().orEmpty().firstOrNull { base ->
+        if (!readyBase(base)) return@firstOrNull false
+        val doc = try { base.resolve("base.json").document() } catch (_: IOException) { return@firstOrNull false }
+        val kit = (doc["kit"] as? JsonPrimitive)?.content ?: return@firstOrNull false
+        images == doc["images"] && base.name == baseKey(aoc, kit)
+    }
 }
 
 // 发布时已核整份底的摘要。启动只查挂载表和它用的文件。
@@ -49,23 +63,26 @@ internal fun Ready.withResult(mods: File?, key: String): Ready {
         if (!resultPath.matches(relative)) return copy(modError = "MOD 结果路径无效。")
         val file = mods.resolve(relative)
         val result = file.document()
+        val folder = file.parentFile!!
+        val cleanup = folder.parentFile!!.list().orEmpty().any { it != folder.name && it.toLongOrNull() != null }
         val packs = result["packs"] as? JsonArray
-        if (result["format"] != JsonPrimitive("pjdfa-result/1") || result["base"] != JsonPrimitive(key) ||
+        val from = (result["base"] as? JsonPrimitive)?.content.orEmpty()
+        if (result["format"] != JsonPrimitive("pjdfa-result/1") || !from.matches(Regex("[a-f0-9]{64}")) ||
             packs == null || result["tables"] != JsonArray(tables.map { JsonPrimitive(it) })
         ) return copy(modError = "$relative 格式或底不符。")
-        if (packs.isEmpty() && result["map"] == JsonNull) return this
+        if (packs.isEmpty() && result["map"] == JsonNull) return copy(cleanup = cleanup)
+        if (from != key) return copy(reapply = true, modError = "$relative 需要按新底重新应用。")
         val sizes = result["files"] as? JsonObject
         if (packs.isEmpty() || result["map"] != JsonPrimitive("files.map") || sizes == null ||
             !sizes.keys.containsAll(tables + "files.map")
         ) return copy(modError = "$relative 缺少路径表或三张表的记录。")
-        val folder = file.parentFile!!
         for ((name, size) in sizes) {
             val target = folder.resolve(name)
             if (!target.isFile || target.length() != (size as? JsonPrimitive)?.longOrNull) {
                 return copy(modError = "MOD 结果缺少 $name 或大小不符。")
             }
         }
-        copy(layer = folder)
+        copy(layer = folder, cleanup = cleanup)
     } catch (error: IOException) {
         copy(modError = "读取 MOD 结果失败，${error.message.orEmpty()}")
     }

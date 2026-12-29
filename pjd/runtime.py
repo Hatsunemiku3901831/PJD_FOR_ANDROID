@@ -42,7 +42,8 @@ def app_assets(profile):
     theme = android_profile.theme(profile.name)
     layouts = ["theme.tsv", *(f"{name}.png" for name in android_profile.LAYOUTS)]
     from pjd import glyphs
-    return glyphs.assets() | ui_font_assets() | {f"overlay/{name}": theme / name for name in layouts}
+    rules = {f"catalog/{name}": profile / name for name in ("game.tsv", "images.tsv", "modkit.json")}
+    return rules | glyphs.assets() | ui_font_assets() | {f"overlay/{name}": theme / name for name in layouts}
 
 
 def build_host(config, profile, out, sources=(), *, release=False, adrenotools=False):
