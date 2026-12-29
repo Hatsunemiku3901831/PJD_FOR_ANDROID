@@ -24,6 +24,8 @@ PATH = re.compile(DRIVE + b"|" + UNIX, re.I)
 # 盘符之后要有可读的开头，或至少一层完整目录。Unix 前缀自身已能辨认。
 COMPONENT = rb'(?:[\w. -]{2,}|[^\x00-\x1f<>:"/\\|?*]{1,255}[\\/])'
 BINARY_PATH = re.compile(DRIVE + COMPONENT + b"|" + UNIX, re.I)
+# 网址路径段不是本机目录。后接冒号的段可能是盘符，不遮。
+URL = re.compile(rb"https?://[\w.-]+(?::\d+)?(?![\w.:-])(?:/[\w.~%+@-]+(?![\w.~%+@:-]))*", re.I)
 LINK = re.compile(rb"\]\(([^)\n]+)\)")
 VENDOR = re.compile(r"^((?:.*/)?(?:third_party|Vendor)/[^/]+)/")
 ADDRESS_TABLES = {"hooks.tsv", "hooks-android.tsv", "display.tsv", "patches.py"}
@@ -206,7 +208,7 @@ def scan(root, username):
         binary = b"\0" in data
         views = binary_views(data) if binary else (data,)
         pattern = BINARY_PATH if binary else PATH
-        if any(pattern.search(view) or account.search(view) for view in views):
+        if any(pattern.search(URL.sub(b"\0", view)) or account.search(view) for view in views):
             raw = data if binary else data.replace(b"\r\n", b"\n")
             if sha256(raw).hexdigest() != EXAMPLES.get(path):
                 errors.append(f"当前 {path} 本机路径或用户名")

@@ -102,6 +102,38 @@ class Release(unittest.TestCase):
         for name in clean:
             self.assertNotIn(f"当前 {name} 本机路径或用户名", hits)
 
+    def test_web_and_local_paths(self):
+        base = "https://example.invalid/"
+        prefixes = (base, "HTTPS://example.invalid:443/", base + "next/" + base)
+        tails = ("users/x/profile", "home/x/a", "mnt/c/x/a")
+        clean = {"random": bytes(range(256))}
+        local = {}
+        unix = "/" + "Users" + "/review-user/file"
+        drive = "D:" + "\\x\\review-user\\build.pdb"
+        for prefix in prefixes:
+            for tail in tails:
+                url = prefix + tail
+                clean[f"text-{len(clean)}"] = url.encode()
+                for encoding in ("utf8", "gbk", "utf-16-le", "utf-16-be"):
+                    for offset in (1, 2):
+                        clean[f"url-{len(clean)}"] = bytes(offset) + url.encode(encoding)
+                    for sep in ("\0", " ", ","):
+                        for path in (unix, drive):
+                            local[f"both-{len(local)}"] = b"\0" + (url + sep + path).encode(encoding)
+                    local[f"user-{len(local)}"] = b"\0" + (url + "\0owner=review-user").encode(encoding)
+        local["query"] = (base + "a?p=" + unix).encode()
+        local["drive"] = (base + drive).encode()
+        local["file"] = ("file://" + unix).encode()
+        sample = (base + tails[0] + "\nmaster_key_00 = " + "a"*32).encode()
+        errors = self.scan_fixtures(clean | local | {"secret": sample})
+        for name in clean:
+            with self.subTest(clean=name):
+                self.assertNotIn(f"当前 {name} 本机路径或用户名", errors)
+        for name in local:
+            with self.subTest(local=name):
+                self.assertIn(f"当前 {name} 本机路径或用户名", errors)
+        self.assertIn("当前 secret 密钥赋值", errors)
+
     def test_table_errors(self):
         for kind in ("utf16", "key", "header"):
             with self.subTest(kind=kind):
