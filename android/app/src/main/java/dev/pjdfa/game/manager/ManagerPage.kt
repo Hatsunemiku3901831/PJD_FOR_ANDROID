@@ -17,6 +17,7 @@ internal class ManagerPage(
     private val context: Activity,
     private val enter: (Entry) -> Unit,
     private val transfer: ((SaveArchive) -> String) -> Unit,
+    private val trial: Boolean,
 ) {
     companion object {
         private const val EXPORT = 1
@@ -55,13 +56,15 @@ internal class ManagerPage(
             box.place(action(label, enabled = enabled) { dialog?.dismiss(); click() }, top = 8)
         }
         if (!playing) choice(R.string.manager_without) { enter(Entry.WITHOUT_MODS) }
-        box.place(AutoPlaySetting(this).view().apply {
-            setTextColor(PAPER)
-            minimumHeight = dp(52)
-        }, top = 6)
-        lastRefreshReason()?.let { box.place(words(it, 15, SOFT), top = 10) }
+        if (!trial) {
+            box.place(AutoPlaySetting(this).view().apply {
+                setTextColor(PAPER)
+                minimumHeight = dp(52)
+            }, top = 6)
+            lastRefreshReason()?.let { box.place(words(it, 15, SOFT), top = 10) }
+        }
         box.place(words(getString(if (playing) R.string.save_disabled else R.string.save_heading), 15, SOFT), top = 10)
-        val available = !playing && !appLibrary.busy
+        val available = !trial && !playing && !appLibrary.busy
         choice(R.string.save_export, available) { choose(EXPORT) }
         choice(R.string.save_import, available) { choose(IMPORT) }
         choice(R.string.save_restore, available) {

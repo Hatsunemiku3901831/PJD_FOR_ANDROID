@@ -10,7 +10,9 @@ from pjd.tour_game import TourGame
 
 def commands(sub):
     task = sub.add_parser("tour", help="同一进程巡检六十首，或将三首整曲循环三轮")
-    task.add_argument("kind", choices=("warm", "scan", "repeat", "six", "restart", "twenty"), help="warm 校准，six 六首，restart 同曲重开十次，twenty 连换二十首，scan 六十首，repeat 整曲循环")
+    task.add_argument("kind", choices=("warm", "scan", "repeat", *report.SHORT),
+                      help="warm 校准，six 六首，restart 同曲重开十次，twenty 首尾同曲二十场，"
+                           "vanilla 原版二十首不同曲，scan 六十首，repeat 整曲循环")
     task.add_argument("--card", required=True, help="日志所属卡号")
     history = task.add_mutually_exclusive_group()
     history.add_argument("--resume", help="上次打印的本组目录名，从同一会话接续下一段")

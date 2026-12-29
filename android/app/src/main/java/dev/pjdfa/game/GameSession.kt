@@ -11,7 +11,16 @@ internal enum class GameMode { NORMAL, NO_MODS, TEST }
 
 internal const val SCORES_DB = "records.sqlite3"
 
-internal class SessionFiles(filesDir: File, val mode: GameMode) {
+// 真实入口验收只认应用内部的固定标记。标记的内容和外部 Intent 都不能指定路径。
+internal fun entryTrial(filesDir: File): SessionFiles? {
+    if (BuildConfig.DEBUG) {
+        val dir = filesDir.resolve("test/entry")
+        if (dir.resolve("armed").isFile) return SessionFiles(dir, GameMode.TEST)
+    }
+    return null
+}
+
+internal class SessionFiles(val filesDir: File, val mode: GameMode) {
     val root = if (mode == GameMode.TEST) filesDir.resolve("test") else filesDir
     val session = root.resolve("session")
     val save = root.resolve("save")

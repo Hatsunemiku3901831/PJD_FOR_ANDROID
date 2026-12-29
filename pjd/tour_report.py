@@ -10,7 +10,7 @@ from PIL import Image
 
 from pjd import memory, play, play_device as dev
 
-SHORT = ("six", "restart", "twenty")
+SHORT = ("six", "restart", "twenty", "vanilla")
 ROUNDS = 3
 LIMIT = 25 * 60
 FIELDS = {"total": "corrected_kib", "buffers": "dmabuf_kib", "gl": "category_GL mtrack_kib",
@@ -25,6 +25,8 @@ def sections(profile, kind):
     if kind in ("scan", "warm", *SHORT):
         songs = [play.Song(int(r["pv"]), r["difficulty"], 20, r["reason"]) for r in rows]
         if kind in SHORT:
+            if kind == "vanilla":
+                return [songs[:10], songs[10:20]]
             by_id = {s.pv: s for s in songs}
             if kind == "restart":
                 return [[play.Song(40, "Extreme", 20)] * 11]
@@ -267,7 +269,10 @@ def summary(kind, rows, log):
                   **shader_check(rows, log))
     if kind in SHORT:
         peak = max(r["peak"]["corrected_kib"] for r in rows)
-        result.update(peak_mib=peak / 1024, memory_ok=peak <= 3072 * 1024, within_2560=peak <= 2560 * 1024)
+        if kind == "vanilla" and (len(rows) != 20 or len({r["pv"] for r in rows}) != 20):
+            raise ValueError("原版巡检必须是 20 首不同的歌")
+        limit = 2560 if kind == "vanilla" else 3072
+        result.update(peak_mib=peak / 1024, memory_ok=peak <= limit * 1024, within_2560=peak <= 2560 * 1024)
         if kind == "restart":
             result["slopes"] = {name: float(fit(rows, field)[0]) for name, field in FIELDS.items()}
     elif kind != "warm":

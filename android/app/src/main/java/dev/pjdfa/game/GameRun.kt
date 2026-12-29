@@ -12,8 +12,7 @@ import java.io.IOException
 import java.nio.file.Files
 
 // GameActivity 在装载原生库之前启动记录，在运行层的 on_destroy 之前结束记录。
-internal class GameRun(filesDir: File, mode: GameMode) {
-    private val files = SessionFiles(filesDir, mode)
+internal class GameRun(private val files: SessionFiles) {
     private val journal = SessionJournal(files, Process.myPid(), System.currentTimeMillis())
     private val main = Handler(Looper.getMainLooper())
     private val observer = object : FileObserver(files.root, MOVED_TO or CLOSE_WRITE) {
@@ -46,10 +45,10 @@ internal class GameRun(filesDir: File, mode: GameMode) {
 }
 
 // 主进程在启动新游戏之前恢复未完成的换档、读取上次会话，绝不改写会话文件。
-internal class GameHistory(private val context: Context) {
+internal class GameHistory(private val context: Context, private val trial: SessionFiles? = null) {
     private val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     private val process = "${context.packageName}:game"
-    val archive = SaveArchive(context.filesDir, ::running)
+    val archive = SaveArchive(trial?.root ?: context.filesDir, ::running)
 
     fun running(): Boolean {
         val processes = manager.runningAppProcesses ?: throw IOException("无法确认游戏进程是否已结束。")
@@ -58,7 +57,7 @@ internal class GameHistory(private val context: Context) {
 
     fun lastFailure(mode: GameMode = GameMode.NORMAL): GameFailure? {
         val log = context.getExternalFilesDir(null)?.resolve("log.txt")
-        return previousFailure(context.filesDir, log, process, mode) { pid ->
+        return previousFailure(trial?.filesDir ?: context.filesDir, log, process, trial?.mode ?: mode) { pid ->
             manager.getHistoricalProcessExitReasons(context.packageName, pid, 0).map {
                 GameExit(it.processName, it.pid, it.timestamp, it.reason, it.status)
             }

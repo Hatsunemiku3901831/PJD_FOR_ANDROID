@@ -23,7 +23,7 @@ class MainActivity : Activity() {
     }
 
     private val flow by lazy { LaunchFlow(applicationContext) }
-    private val manager by lazy { ManagerPage(this, { enter(it) }, ::transfer) }
+    private val manager by lazy { ManagerPage(this, { enter(it) }, ::transfer, flow.trial != null) }
     private var request = 0
     private var visible = false
     private var playing = false
@@ -36,6 +36,10 @@ class MainActivity : Activity() {
         window.decorView.viewTreeObserver.addOnPreDrawListener { visible }
         val entry = intent.entry()
         enter(if (state != null && entry == Entry.SHARE) Entry.SHORTCUT else entry, restoring = state != null)
+        if (flow.trial != null) {
+            recovering = false
+            return
+        }
         // 内核中断后的核对可能要读整座库，独立于图标的快速检查。
         WorkClient(this).recover { previous ->
             previous?.let {
@@ -84,9 +88,17 @@ class MainActivity : Activity() {
     }
 
     private fun startGame(start: Start) {
-        val selected = AutoPlaySetting(this).mode()
+        val trial = flow.trial
+        val selected = trial?.mode ?: AutoPlaySetting(this).mode()
         val mode = if (start.withoutMods && selected != GameMode.TEST) GameMode.NO_MODS else selected
-        startActivity(GameActivity.launch(this, start.game, mode, start.withoutMods))
+        val launch = GameActivity.launch(this, start.game, mode, start.withoutMods, probe = trial != null)
+        if (BuildConfig.DEBUG && trial != null) {
+            launch.putExtra("entry-test", true)
+            val env = launch.getBundleExtra(GameActivity.ENVIRONMENT)!!
+            env.putString("PJD_AUTOPLAY", "off")
+            env.putString("DM_CTL", trial.root.resolve("play.ctl").path)
+        }
+        startActivity(launch)
         handOff()
     }
 

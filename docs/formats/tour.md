@@ -10,6 +10,7 @@ python -B tools/build.py tour six --card B9 --warm <预热目录名>
 python -B tools/build.py tour restart --card B9 --warm <预热目录名>
 python -B tools/build.py tour twenty --card B9 --warm <预热目录名> --all
 python -B tools/build.py tour warm --card B11
+python -B tools/build.py tour vanilla --card B11 --warm <预热目录名> --all
 python -B tools/build.py tour scan --card B11 --warm <预热目录名> --all
 python -B tools/build.py tour repeat --card B11 --warm <预热目录名> --all
 python -B tools/build.py accept 1 --card B11 --frames 60
@@ -18,6 +19,7 @@ python -B tools/build.py accept 1 --card B11 --frames 60
 - `warm` 用一个独立的预热进程。先在选曲页校准，再让[固定名单](../../profiles/v589824/0100F3100DA46000/tour.tsv)的首曲和两首固定困难曲各演奏 20 秒，核查四次读数和退歌。三首都回选曲，再正常退出。换包要重做。校准两次不通过就保留两份原始错误，暂停实测。
 - `six` 在同一进程按 48、728、609、637、631、48 换曲。`restart` 新开进程，40 Extreme 首次进歌后再从选曲重进十次。两组每场从首判起演奏至少 20 秒，退出回到选曲。比较首尾峰值时同时列出同秒分项和游戏侧纹理。
 - `twenty` 按名单前 14 首，加 609、637、631、268、266、48，分两段，每段十场。首尾都是 48，共 19 个不同曲号，不能代替总验收前 20 首不同曲目的数据。
+- 【静】原版验收前先确认没有挂 MOD，保留底。`vanilla` 在同一进程分两段打名单前 20 首不同的困难曲，峰值上限 2560 MiB。换包或改挂载后单独校准。
 - `scan` 从首曲新开进程，固定 60 首困难曲，各判定演奏 20 秒。前 51 首照原次序。最后四首从困难表排除已测曲，按登场人数降序、曲号升序取。每十首一段。
 - `repeat` 另开进程，按 `round` 列的三个难度每轮三场、共三轮，整曲结算。曲长沿用[阶段歌单](../../profiles/v589824/0100F3100DA46000/accept.tsv)。不使用短曲退歌键。第一轮与第二轮之间不主动熄屏。仍查第二轮起步温度，若须候温，就不能兼作连续两轮证据。
 - 启动时打印本组路径。`--warm` 只给同卡下已通过的目录名，如 `tour-warm-123`。`--all` 自动跑完各段。去掉它时一次跑一段，首次 `repeat` 自动跑两段。未完成时停在选曲页熄屏，恢复时用 `python -B tools/build.py tour scan --card B11 --resume <巡检目录名> --all`，三首循环换成 `repeat`。继续前核对包、清单、已测次序、玩家区和同一 PID 及启动时间。任一场失败或会话变更，整轮不得接续。保留原记录，查明原因后从第一首重新开始。

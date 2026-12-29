@@ -47,7 +47,11 @@ class GameActivity : NativeActivity(), InputManager.InputDeviceListener {
         val environment = intent.getBundleExtra(ENVIRONMENT)!!
         for (name in environment.keySet()) Os.setenv(name, environment.getString(name)!!, true)
         if (!BuildConfig.DEBUG) Os.unsetenv("DM_CTL")
-        gameRun = GameRun(filesDir, GameMode.valueOf(intent.getStringExtra(MODE)!!))
+        val files = if (BuildConfig.DEBUG && intent.getBooleanExtra("entry-test", false)) {
+            // 仅 MainActivity 内部构造这个启动项。标记已撤时不能回落到玩家区。
+            checkNotNull(entryTrial(filesDir))
+        } else SessionFiles(filesDir, GameMode.valueOf(intent.getStringExtra(MODE)!!))
+        gameRun = GameRun(files)
         gameRun.start()
         super.onCreate(savedInstanceState)
         // 这里运行层已经处理完调试环境文件，只记录验收需要的开关。

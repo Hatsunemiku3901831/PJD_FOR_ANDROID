@@ -379,6 +379,20 @@ class DeviceFlow(unittest.TestCase):
         opts.run(opts)
         return max((self.folder / "DEMO").glob(f"tour-{args[0]}-*"), key=lambda p: len(p.name))
 
+    def test_vanilla_twenty_distinct_and_memory_boundary(self):
+        folder = self.execute("vanilla", "--warm", self.warm.name, "--all")
+        parts = [report.read(folder / n) for n in ("01", "02")]
+        rows = [row for part in parts for row in part["songs"]]
+        self.assertEqual([row["pv"] for row in rows], list(range(135, 155)))
+        self.assertTrue(report.read(folder)["passed"])
+        rows[-1]["peak"]["corrected_kib"] = 2560 * 1024
+        self.assertTrue(report.compute(folder, parts, "vanilla")["passed"])
+        rows[-1]["peak"]["corrected_kib"] += 1
+        self.assertFalse(report.compute(folder, parts, "vanilla")["passed"])
+        rows[-1]["pv"] = rows[0]["pv"]
+        with self.assertRaisesRegex(ValueError, "20 首不同"):
+            report.compute(folder, parts, "vanilla")
+
     def test_final_session_log_timeout_does_not_discard_sixty_songs(self):
         original = self.target.exec_out
         queries = []
