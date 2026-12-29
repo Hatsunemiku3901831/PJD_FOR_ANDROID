@@ -33,6 +33,13 @@ OTHERS = (CORE, "Green Peony", "Miku sings SEGA")
 REVERSED = bytes(int(f"{i:08b}"[::-1], 2) for i in range(256))
 
 
+def page_crc(page):
+    # Ogg 按高位在前算，zlib 按低位在前算。逐字节翻位，抵消初、终异或。
+    payload = (page[:22] + bytes(4) + page[26:]).translate(REVERSED)
+    crc = zlib.crc32(payload, 0xffffffff) ^ 0xffffffff
+    return crc.to_bytes(4, "big").translate(REVERSED)
+
+
 def vorbis(data):
     """S16。逐页验长度、流号、CRC、识别头和最后的采样位置。"""
     serial, position = None, 0
@@ -52,10 +59,7 @@ def vorbis(data):
                 return False
         elif flags & 2 or serial != index:
             return False
-        # Ogg 按高位在前算，zlib 按低位在前算。逐字节翻位，抵消初、终异或。
-        payload = (page[:22] + bytes(4) + page[26:]).translate(REVERSED)
-        crc = zlib.crc32(payload, 0xffffffff) ^ 0xffffffff
-        if crc.to_bytes(4, "big").translate(REVERSED) != page[22:26]:
+        if page_crc(page) != page[22:26]:
             return False
         if flags & 4:
             return end == len(data) and int.from_bytes(page[6:14], "little", signed=True) > 0

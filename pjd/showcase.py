@@ -111,6 +111,14 @@ def run_cases(cfg, trial, cases, bad, hz):
 
 
 class ShowcaseGame(refresh.MeasuredGame, LibraryGame):
+    def wear(self, slot, title):
+        print(f"请在 60 秒内换上{title}，回到原曲 Hard 选曲页，不要开始演奏。", flush=True)
+        until = self.now() + 60
+        self.wait("衣装试穿", 65, lambda: self.poll() and self.now() >= until)
+        row = play_device.position(self.log)[1]
+        require(row["pv"] == slot and play_device.level(row) == play_device.LEVELS.index("Hard"),
+                "试穿后选曲或难度改变")
+
     def pictures(self):
         paths = []
         start = self.now()
@@ -134,10 +142,7 @@ def capture(trial, folder, key, slot, hz, shown):
         game.enter()
         game.select(slot, case.difficulty)
         if case.package == GREEN:
-            print("请在 60 秒内为 266 换上绿牡丹，返回原曲 Hard 选曲页，不要开始演奏。", flush=True)
-            until = game.now() + 60
-            game.wait("衣装试穿", 65, lambda: game.poll() and game.now() >= until)
-            require(play_device.position(game.log)[1]["pv"] == slot, "试穿后选曲变化")
+            game.wear(slot, "绿牡丹")
         game.screenshot("selection.png")
         game.begin_song()
         frames = [] if hz else game.pictures()
