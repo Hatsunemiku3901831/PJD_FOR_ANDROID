@@ -10,7 +10,7 @@ from pjd.sky_reference import KEY, MOVED, SLOT
 from pjd.work_verify import require
 
 
-class SkyGame(device.Game):
+class LibraryGame(device.Game):
     functional = True
 
     def worker_busy(self):
@@ -25,6 +25,8 @@ class SkyGame(device.Game):
                 args += " --ez withoutMods true"
         super().rpc(operation, args)
 
+
+class SkyGame(LibraryGame):
     def cool(self, *, first=False, trigger=None):
         battery, thermal = trigger or self.reading()
         require(not self.overheated(battery, thermal), f"到达功能热停线 {battery} °C，热状态 {thermal}")
