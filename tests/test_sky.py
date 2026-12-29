@@ -75,8 +75,13 @@ class Device(FakeAdb):
         if cmd.startswith("mkdir ") or "test.before-" in cmd or "first-mods" in cmd:
             return ""
         if "find . -type f" in cmd:
-            changed = self.fault == "mounted" and self.running and self.applied != self.slot
-            return "2\n" + ("2" if changed else "1") * 64 + "  ./base/item\n"
+            applied = self.running and self.applied != self.slot
+            changed = applied and self.fault == "mounted"
+            result = "2\n" + ("2" if changed else "1") * 64 + "  ./base/item\n"
+            if "done < files.map" in cmd:
+                changed = applied and self.fault == "chart"
+                result += "2\n" + ("4" if changed else "3") * 64 + "  ./../../cache/extreme.dsc\n"
+            return result
         if ".building-pjdfa-" in cmd:
             return "stage"
         if "resolve-activity" in cmd:
@@ -188,6 +193,10 @@ class SkyTests(unittest.TestCase):
     def test_apply_cannot_change_mounted_files(self):
         with self.assertRaisesRegex(ValueError, "mounted.*摘要不同"):
             self.run_case(fault="mounted")
+
+    def test_apply_cannot_change_external_chart(self):
+        with self.assertRaisesRegex(ValueError, "mounted.*extreme.dsc"):
+            self.run_case(fault="chart")
 
     def test_busy_journal_prohibits_launch(self):
         with self.assertRaisesRegex(ValueError, "工作进程"):

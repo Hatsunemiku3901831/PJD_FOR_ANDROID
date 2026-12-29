@@ -140,9 +140,13 @@ class Trial:
         expected = {self.doc["base"] + "/" + n: row for n, row in self.doc["files"].items()}
         compare(self.logs, "base", expected, self.inventory(BASE))
 
-    def inventory(self, root):
-        command = ('set -e; cd ' + root + '; find . -type f | while read -r f; do '
-                   'stat -c %s "$f"; sha256sum "$f"; done')
+    def inventory(self, root, *, mounted=False):
+        command = ('set -e; cd ' + root + '; record() { stat -c %s "$1"; sha256sum "$1"; }; '
+                   'find . -type f | while IFS= read -r f; do record "$f"; done')
+        if mounted:
+            # 影片、谱和音轨可以留在库和缓存里，目录清单本身覆盖不到。
+            command += ('; while IFS="\t" read -r virtual file size; do '
+                        'record "./$file"; done < files.map')
         lines = self.target.shell(device.as_app(command), timeout=60).splitlines()
         result = {}
         for size, digest in zip(lines[::2], lines[1::2], strict=True):
@@ -225,9 +229,9 @@ class Trial:
         current = self.target.shell(device.as_app(f"cat {AREA}/mounted")).strip()
         require(current.isdecimal(), "运行中的游戏未登记挂载编号")
         path = self.previous_layer = f"{MODS}/applied/{current}"
-        before = self.inventory(path)
+        before = self.inventory(path, mounted=True)
         self.apply(None)
-        compare(self.logs, "mounted", before, self.inventory(path))
+        compare(self.logs, "mounted", before, self.inventory(path, mounted=True))
         game.rpc("resume", "")
 
     def visit(self, label, slot, *, perform=False, without=False, during=None):
