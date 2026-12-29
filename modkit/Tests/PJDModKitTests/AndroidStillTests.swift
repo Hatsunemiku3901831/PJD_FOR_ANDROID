@@ -62,6 +62,9 @@ struct AndroidStillTests {
         let image = try appliedFile(f.mods, "rom_switch/rom/2d/" + group.lowercased() + ".farc")
         let art = try Artwork(Data(contentsOf: image))
         #expect(art.member == set.file)
+        // 纹理尺寸正确时，误写 1080p 仍会让 720p 背景只占左上角。
+        let modes = try art.data.word(28)
+        #expect(try art.data.words(modes, 2) == [0, 13])
         let (width, height, pixels) = try art.decode("IMAGE")
         #expect(width == 1280 && height == 720)
         for (x, y) in [(0,0), (637,358), (642,361), (638,357), (641,362), (1279,719)] {

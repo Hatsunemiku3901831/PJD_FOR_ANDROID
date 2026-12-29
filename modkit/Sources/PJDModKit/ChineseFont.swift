@@ -2,7 +2,6 @@ import Foundation
 
 package let fontPath = "romfs/" + switchRoot + "fontmap.farc"
 private let fontHash = try! baseTables["FONT_SHA"].text
-private let fallbackGlyphs = Set(try! baseTables["EXTRA"].text.unicodeScalars)
 private let selectedTextPattern = #/pv_([0-9]+)\.(song_name|lyric\.([0-9]+))=(.*)/#.matchingSemantics(.unicodeScalar)
 
 package typealias Glyphs = Set<Unicode.Scalar>
@@ -108,7 +107,7 @@ package struct ChineseFont {
     }
 
     // F05。先按生效次序留格，再按原有的码点次序写表，容量充足时产物不变。
-    func allocate(_ groups: [Glyphs], fallback: Glyphs = fallbackGlyphs) throws -> FontPlan {
+    func allocate(_ groups: [Glyphs], fallback: Glyphs = androidGlyphs) throws -> FontPlan {
         var seen = tables[15]!, needed = Glyphs(), dropped = Glyphs()
         let requested = groups.flatMap { $0.sorted().filter { seen.insert($0).inserted } }
         if requested.isEmpty { return FontPlan(raw: nil, cells: [], extra: []) }

@@ -111,7 +111,7 @@ package struct Artwork {
             let pos = start+offset, limit = i+1 < count ? start+offsets[i+1] : end
             try require(pos+24 <= limit, "truncated mip")
             let m = try b.words(pos, 6), w = m[1], height = m[2], fmt = m[3], size = m[5]
-            try require(m[0] == 0x02505854 && [2,6,9].contains(fmt) &&
+            try require(m[0] == 0x02505854 && [2,6,9,11].contains(fmt) &&
                         (1...16384).contains(w) && (1...16384).contains(height), "unsupported mip format")
             let expected = fmt == 2 ? w*height*4 : ((w+3)/4) * ((height+3)/4) * (fmt == 6 ? 8 : 16)
             try require(size == expected && pos+24+size <= limit, "invalid mip size")
@@ -120,6 +120,9 @@ package struct Artwork {
                             fmt == previous.format, "inconsistent mip chain")
             }
             levels.append(Mip(width: w, height: height, format: fmt, field: m[4], offset: pos+24, size: size))
+        }
+        if levels[0].format == 11 {
+            try require(count == 2 && h[2] & 65535 == 0x0102, "格式 11 需要亮度和色度两级")
         }
         return (h[2], levels)
     }
@@ -141,6 +144,9 @@ package struct Artwork {
         try require(sprite.matches, "sprite UV disagrees with rectangle; manual review required")
         let bounds = sprite.bounds, level = textures[bounds.texture].levels[0]
         let x = Int(bounds.x), y = Int(bounds.y), w = Int(bounds.width), h = Int(bounds.height)
+        if level.format == 11 {
+            return (w, h, decodeBC5(data, textures[bounds.texture].levels, x: x, y: y, width: w, height: h))
+        }
         var pixels = [UInt8](repeating: 0, count: w*h*4)
         if level.format == 2 {
             for j in 0..<h {
@@ -174,8 +180,7 @@ package struct Artwork {
 private struct BCBlock {
     let colors: [SIMD3<Int>]
     let selectors: UInt32
-    let alpha: [Int]
-    let alphaIndices: UInt64
+    let alpha: BCChannel?
 
     init(_ data: Data, _ offset: Int, alpha hasAlpha: Bool) {
         let start = offset + (hasAlpha ? 8 : 0)
@@ -192,17 +197,7 @@ private struct BCBlock {
             colors = [a, b, (a &+ b) / 2, .zero]
         }
         selectors = data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: start+4, as: UInt32.self).littleEndian }
-        if hasAlpha {
-            let u = Int(data[offset]), v = Int(data[offset+1]), divisor = u > v ? 7 : 5
-            var values = [u, v]
-            for i in 1..<divisor { values.append(((divisor-i)*u + i*v) / divisor) }
-            if u <= v { values += [0,255] }
-            alpha = values
-            alphaIndices = data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt64.self).littleEndian } >> 16
-        } else {
-            alpha = [255]
-            alphaIndices = 0
-        }
+        alpha = hasAlpha ? BCChannel(data, offset) : nil
     }
 
     func write(_ i: Int, into bytes: inout [UInt8], at offset: Int) {
@@ -210,6 +205,6 @@ private struct BCBlock {
         bytes[offset] = UInt8(c.x)
         bytes[offset+1] = UInt8(c.y)
         bytes[offset+2] = UInt8(c.z)
-        bytes[offset+3] = UInt8(alpha[Int((alphaIndices >> (3*i)) & 7)])
+        bytes[offset+3] = alpha?[i] ?? 255
     }
 }

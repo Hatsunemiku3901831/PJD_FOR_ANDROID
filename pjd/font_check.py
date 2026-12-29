@@ -72,7 +72,13 @@ def verify(original, archive, tsv, cells, extra):
     check(tsv == "".join(lines).encode(), "font.tsv 行序、坐标或附加码位与字表不同")
 
 
+def host_glyphs():
+    from pjd.glyphs import characters
+    return "\u200b" + "".join(c for c in characters() if ord(c) <= 65535)
+
+
 def fixtures(out):
+    check((out / "known.txt").read_text("utf-8") == host_glyphs(), "内核额外字形与宿主的可用名单不同")
     original = (out / "original.bin").read_bytes()
     source = {r[0] & 0xffff: r[1:3] for r in tables(original)[18]}
     positions = {(x, y) for y in range(12) for x in range(100 if y < 10 else 50)}
@@ -112,8 +118,7 @@ def prepare(cfg, out):
         raw = farc(stream.read(size))["fontmap.bin"]
     source = tables(raw)
     supported = {row[0] & 0xffff for index in (15, 18) for row in source[index]}
-    # 现有 EXTRA 的 8 个码位。字形来源和名单更新另验。
-    supported.update([0x200B, 0x2197, 0x2588, 0x5570, 0x5695, 0x5AF2, 0x6A11, 0x9607])
+    supported.update(map(ord, host_glyphs()))
     chars, missing, total = {}, {}, 0
     for name in song_model.samples(cfg)[:18]:
         text, count = characters(cfg.mods / name)

@@ -1,10 +1,17 @@
 import Foundation
 
 // B16。只对输入格式退让。读盘、写盘和取消错误由调用方照常处理。
-func androidArt(_ files: DevicePackFiles, pv: Int, doatzAt folder: URL? = nil) throws
+func androidArt(_ files: DevicePackFiles, pv: Int, doatzAt folder: URL? = nil,
+                tileSources: [DevicePackFiles]? = nil) throws
     -> (cover: Data, thumbs: Data, note: String?) {
     let code = String(format: "%03d", pv)
-    let tile = try packedThumbnail(files.thumbnails, code)
+    var tile: Data?
+    for pack in tileSources ?? [files] {
+        if let found = try pack.tileIndex.read(pack, code) {
+            tile = found
+            break
+        }
+    }
     let reason: String
     if let file = files.files["2d/spr_sel_pv\(code).farc"]?.url {
         do {
@@ -28,6 +35,10 @@ func androidArt(_ files: DevicePackFiles, pv: Int, doatzAt folder: URL? = nil) t
 func fullLogo(_ row: Data, _ images: DeviceTextures) throws -> Data {
     let b = try SpriteBounds(row), mip = images.items[b.texture].mips[0]
     let w = Double(mip.width), h = Double(mip.height)
+    if mip.format == 11 && (b.x >= w || b.y >= h), let box = opaqueBox(mip),
+       b.width == Double(box.width), b.height == Double(box.height) {
+        return b.moved(box.x, box.y, mip.width, mip.height, texture: b.texture)
+    }
     guard b.width == w, b.height == h, b.x == 2, b.y == 2,
           abs(b.uv[0] - 2 / w) < 1e-5, abs(b.uv[1] - 2 / h) < 1e-5 else { return row }
     return b.moved(0, 0, mip.width, mip.height, texture: b.texture)

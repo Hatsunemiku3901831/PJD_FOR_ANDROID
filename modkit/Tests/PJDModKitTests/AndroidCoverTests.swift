@@ -84,10 +84,95 @@ struct AndroidCoverTests {
         let both = try androidArt(files(), pv: 7)
         #expect(both.note == nil && both.thumbs == tile.thumbs)
         #expect(try Jacket(both.cover).pixels == bands(32))
-        try FileManager.default.removeItem(at: files().thumbnails[0])
+        try FileManager.default.removeItem(at: root.appendingPathComponent("rom/2d/spr_sel_pvtmb.farc"))
         let single = try androidArt(files(), pv: 7)
         #expect(single.cover == both.cover && single.thumbs != both.thumbs)
         #expect(try deviceArt([root], pv: 7).thumbs == single.thumbs)
+    }
+
+    @Test func splitNames() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let dir = root.appendingPathComponent("rom/2d")
+        let rect = rectangle(0, 0, 0, 128, 64, 128, 64)
+        func put(_ file: String, _ title: String, _ pixels: Data) throws {
+            let raw = spriteData([("T", texture(128, 64, 2, pixels))], [(title, rect)])
+            try farcPack(file + ".bin", raw).writeFile(dir.appendingPathComponent(file + ".farc"))
+        }
+        func pixels() throws -> Data { try Artwork(androidArt(files(), pv: 7).thumbs).decode("007").2 }
+        // _EX 可以单独用，仍要先找齐所有分集的普通图。
+        try put("a", "007_EX", bands(4096))
+        #expect(try pixels() == bands(4096, stored: true))
+        try put("b", "SPR_SEL_PVTMB_007", bands(4096, stored: true))
+        #expect(try pixels() == bands(4096))
+        try put("c", "arbitrary", bands(4096))
+        let table = SpriteDB([SpriteGroup(2, "OTHER", "c.bin", 0)], [SpriteRow(9, "SPR_SEL_PVTMB_007", 0)])
+        try table.serialized().writeFile(dir.appendingPathComponent("mod_spr_db.bin"))
+        #expect(try pixels() == bands(4096, stored: true))
+        try put("c", "arbitrary", Data(count: 16))
+        #expect(try pixels() == bands(4096))
+        // 重复路径选高优先级根。
+        let other = root.appendingPathComponent("other")
+        try put("z", "007", Data(count: 128 * 64 * 4))
+        try writeCover()
+        try Data([0]).writeFile(other.appendingPathComponent("rom/2d/spr_sel_pv007.farc"))
+        let indexed = try DevicePackFiles(root, config: [:], roots: [root, other])
+        #expect(try androidArt(indexed, pv: 7).note == nil)
+    }
+
+    @Test func attached() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try writeCover()
+        try writeTile()
+        let item = try androidArt(files(), pv: 7)
+        let slots = [900, 901, 902, 903, 904, 905]
+        let out = ProcessInfo.processInfo.environment["PJD_WIDE_CASE"].map { URL(fileURLWithPath: $0) }
+        let db: SpriteDB
+        if let out {
+            db = try SpriteDB(Data(contentsOf: out.appendingPathComponent("original.bin")))
+        } else {
+            let fixture = try DeviceFixture()
+            db = try withExtendedLifetime(fixture) { try SpriteDB(Data(contentsOf: fixture.library.base.inputs.sprites)) }
+        }
+        let applied = try appendArt(db, nil, slots.map { (7, $0, item.cover, item.thumbs) }, jpShape, wide: true)
+        let wide = try SpriteDB(#require(applied.first { $0.0 == spritePath }).1, wide: true)
+        for slot in slots {
+            let group = try #require(wide.groups.first { $0.name == "SPR_SEL_PV\(slot)" })
+            #expect(wide.rows.contains { $0.name == "SPR_SEL_PVTMB_\(slot)" && $0.info == group.index << 15 | 3 })
+            let file = try #require(applied.first { $0.0.hasSuffix("/spr_sel_pv\(slot).farc") })
+            #expect(try Artwork(file.1).decode(String(slot)).2 == bands(4096))
+        }
+        if let out {
+            for (path, bytes) in applied { try bytes.writeFile(out.appendingPathComponent(path)) }
+        }
+    }
+
+    @Test func spriteLimit() throws {
+        let names = (0..<8191).map { SpriteGroup($0, "G\($0)", "\($0).bin", $0) }
+        var patch = try [spritePath: SpriteDB(names, [SpriteRow(0, "S", 0)]).serialized()]
+        try registerStills(["SPR_FIRST"], in: &patch, wide: true)
+        let old = patch
+        let error = #expect(throws: ModKitError.self) {
+            try registerStills(["SPR_TWO", "SPR_THREE"], in: &patch, wide: true)
+        }
+        #expect(error?.message.contains("还差 2 组") == true)
+        #expect(old == patch)
+    }
+
+    @Test func bc5() throws {
+        // 两块亮度、透明度按倒置行排列。第二级为中性色度。
+        func block(_ first: UInt8, _ second: UInt8) -> Data {
+            Data([first, 0, 0, 0, 0, 0, 0, 0, second, 0, 0, 0, 0, 0, 0, 0])
+        }
+        let plane = DeviceMip(width: 4, height: 8, format: 11, pixels: block(20, 33) + block(239, 255))
+        let tint = DeviceMip(width: 2, height: 4, format: 11, pixels: block(128, 128))
+        let tex = DeviceTexture(version: 4, levels: 2, faces: 1, flags: 0x101, mips: [plane, tint])
+        let data = DeviceSprites(textures: ["T"], names: ["A"], images: DeviceTextures(tail: 0x1010101, items: [tex]),
+                                 rows: [rectangle(0, 0, 0, 4, 8, 4, 8)], modes: [.words([0, 14])])
+        let result = try Artwork(member: "a.bin", data: Data(data.parts.joined())).decode("A")
+        let expected = Data.words(Array(repeating: 0xffefefef, count: 16) + Array(repeating: 0x21141414, count: 16))
+        #expect(result.2 == expected)
+        let short = spriteData([("T", texture(4, 8, 11, plane.pixels))], [("A", data.rows[0])])
+        #expect(throws: ModKitError.self) { try Artwork(member: "b.bin", data: short) }
     }
 
     @Test func readFailure() throws {

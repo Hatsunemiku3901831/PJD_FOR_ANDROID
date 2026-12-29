@@ -37,6 +37,21 @@ struct AndroidArtSamplesTests {
         let (w, h, _) = try Artwork(output.thumbs).decode(code)
         #expect(w == 128 && h == 64)
         if pv == 1521 { try checkLogo(files, cover) }
+        if pv == 4130 {
+            let raw = try files.read("2d/spr_sel_pv4130.farc")
+            let source = try DeviceSprites(DeviceArchive(raw).data(0))
+            let result = try DeviceSprites(cover.data)
+            #expect(source.images.parts == result.images.parts)
+            #expect(cover.sprites.map(\.bounds.x) == [2, 1286, 2])
+            #expect(cover.sprites.map(\.bounds.y) == [2, 2, 2])
+            #expect(cover.sprites.map(\.bounds.width) == [1280, 502, 870])
+            #expect(cover.sprites.map(\.bounds.height) == [720, 502, 330])
+            if let path = ProcessInfo.processInfo.environment["PJD_ART_CASE"] {
+                let out = URL(fileURLWithPath: path)
+                try cover.decode("SONG_JK4130").2.writeFile(out.appendingPathComponent("jk.rgba"))
+                try Artwork(output.thumbs).decode(code).2.writeFile(out.appendingPathComponent("tile.rgba"))
+            }
+        }
         if let note = output.note {
             let empty = DevicePackFiles(URL(fileURLWithPath: "."), config: [:], ordered: [])
             let blank = try androidArt(empty, pv: pv)

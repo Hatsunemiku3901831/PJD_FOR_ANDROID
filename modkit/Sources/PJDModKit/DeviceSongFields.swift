@@ -21,7 +21,9 @@ struct DeviceSong {
         let owner = library?.media(cover, preferring: presentation?.id ?? files.id)?.owner
         let artFiles = owner.flatMap { library?[$0]?.input.files } ?? files
         let checked = item.sourceHash == doatz && artFiles.id == (presentation ?? files).id
-        let art = try androidArt(artFiles, pv: item.pv, doatzAt: checked ? out : nil)
+        let first = presentation ?? files
+        let tiles = [first] + (library?.packs.map(\.input.files).filter { $0.id != first.id } ?? [])
+        let art = try androidArt(artFiles, pv: item.pv, doatzAt: checked ? out : nil, tileSources: tiles)
         coverNote = art.note
         try art.cover.writeFile(out.appendingPathComponent("rom/2d/spr_sel_\(name.replacing("_", with: "")).farc"))
         try art.thumbs.writeFile(out.appendingPathComponent("rom/2d/spr_sel_pvtmb.farc"))

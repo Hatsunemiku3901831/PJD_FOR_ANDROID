@@ -61,6 +61,18 @@ struct AndroidFontTests {
         try Data(lost.utf8).writeFile(out.appendingPathComponent("missing.txt"))
     }
 
+    @Test func hostGlyphs() throws {
+        let f = try font()
+        let plan = try f.allocate([["㑇", "龢", "嫲", "𠅤", "\u{200b}"]])
+        #expect(plan.extra == ["㑇", "嫲", "龢"])
+        #expect(plan.missing == ["𠅤"])
+        #expect(try fontTables(#require(plan.raw))[15]?.contains("\u{200b}") == true)
+        if let folder = ProcessInfo.processInfo.environment["PJD_FONT_CASE"] {
+            let known = String(String.UnicodeScalarView(androidGlyphs.sorted()))
+            try Data(known.utf8).writeFile(URL(fileURLWithPath: folder).appendingPathComponent("known.txt"))
+        }
+    }
+
     @Test func emptyAndOverflow() throws {
         let input = try font()
         let none = try input.allocate([["A", "㌔"]])

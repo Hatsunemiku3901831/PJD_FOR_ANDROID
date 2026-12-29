@@ -89,7 +89,14 @@ package func checkExtension(_ rom: URL, slots: [Int], wide: Bool, fromJP: Bool =
             refs["\(name)_SONG_\(kind)\(code)"] == (group << shift | j)
         }
         try require(db.groups[group].name == name && matches, "PV\(code) 封面指向错误")
-        guard let atlas else { continue }
+        guard let atlas else {
+            if wide {
+                try require(refs["SPR_SEL_PVTMB_\(code)"] == (group << shift | 3) &&
+                            refs["SPRTEX_SEL_PV\(code)_MERGE_D5COMP_2"] == (textureFlag | group << shift | 2),
+                            "PV\(code) 封面中的小图引用不符")
+            }
+            continue
+        }
         let thumb = oldCount+i
         let page = try atlas.data.word(atlas.rect + 40*thumb)
         try require(refs["SPR_SEL_PVTMB_\(code)"] == (sharedGroup << shift | thumb)
@@ -103,7 +110,7 @@ func appendArt(_ base: SpriteDB, _ thumb: Data?, _ art: [CoverInput], _ shape: [
     let shift = wide ? 15 : 16, capacity = wide ? wideCapacity : setCapacity
     let available = capacity - base.groups.count
     try require(!art.isEmpty, "未指定新增封面")
-    try require(art.count <= available, "spr_db.bin 的组索引最多容纳 \(capacity) 组，已用 \(base.groups.count) 组，还可新增 \(available) 首，本批需要 \(art.count) 首")
+    try require(art.count <= available, "spr_db.bin 的组索引最多容纳 \(capacity) 组，已用 \(base.groups.count) 组，还可新增 \(available) 首，本批需要 \(art.count) 首，还差 \(art.count - available) 组")
     let oldRows = wide ? try wideRows(base.rows) : base.rows
     var db = SpriteDB(base.groups, oldRows)
     try require(db.groups.count > sharedGroup && db.groups[sharedGroup].name == "SPR_SEL_PVTMB", "shared atlas index differs")
@@ -142,7 +149,15 @@ func appendArt(_ base: SpriteDB, _ thumb: Data?, _ art: [CoverInput], _ shape: [
             let kind = name.dropFirst(5).prefix { !$0.isNumber }
             add("\(group)_SONG_\(kind)\(code)", index << shift | i)
         }
-        output.append((artRoot+"spr_sel_pv\(code).farc", try farcPack(filename, packed: packed, plain: payload.count)))
+        let outputFile: Data
+        if thumb == nil && wide {
+            outputFile = try attachThumbnail(payload, thumbnail, source: src, target: code, filename: filename)
+            add("SPRTEX_SEL_PV\(code)_MERGE_D5COMP_2", textureFlag | index << shift | 2)
+            add("SPR_SEL_PVTMB_\(code)", index << shift | 3)
+        } else {
+            outputFile = try farcPack(filename, packed: packed, plain: payload.count)
+        }
+        output.append((artRoot+"spr_sel_pv\(code).farc", outputFile))
     }
     if let thumb {
         let original = try Atlas(thumb)

@@ -15,11 +15,11 @@ func deviceArt(_ files: DevicePackFiles, pv: Int, doatzAt folder: URL? = nil) th
     let source = try folder.map { try doatzRectangles(file, $0) } ?? file
     guard let cover = try? normalCover(source, code) else { throw ModKitError("封面图的格式不认识") }
     // Losing the tile is no reason to lose the song.
-    let tile = try (try? packedThumbnail(files.thumbnails, code)) ?? drawnThumbnail(Jacket(cover))
+    let tile = try (try? files.tileIndex.read(files, code)) ?? drawnThumbnail(Jacket(cover))
     return (cover, try thumbnailArchive(tile, code))
 }
 
-private func spriteSet(_ file: URL) throws -> DeviceSprites {
+func spriteSet(_ file: URL) throws -> DeviceSprites {
     let archive = try DeviceArchive(Data(contentsOf: file, options: .alwaysMapped))
     try require(archive.names.count == 1, "\(file.lastPathComponent) 里应当只有一份图集")
     return try DeviceSprites(archive.data(0))
@@ -37,36 +37,19 @@ func normalCover(_ file: URL, _ code: String) throws -> Data {
                                     return try squared(kinds[index] == "LOGO" ? fullLogo(row, set.images) : row, set.images)
                                 },
                                 modes: picked.map { set.modes[$0] })
-    let cover = try farcPack("spr_sel_pv\(code).bin", Data(art.parts.joined()))
+    var data = Data()
+    for part in art.parts { data.append(part) }
+    let cover = try farcPack("spr_sel_pv\(code).bin", data)
     _ = try Artwork(cover).coverNames()
     return cover
 }
 
 // Some packs store UVs a pixel or two off their rectangles, which Artwork.decode refuses.
-private func squared(_ row: Data, _ images: DeviceTextures) throws -> Data {
+func squared(_ row: Data, _ images: DeviceTextures) throws -> Data {
     let bounds = try SpriteBounds(row), mip = images.items[bounds.texture].mips[0]
     var row = Data(row)
     row.put(8, bounds.normalized(bounds.x, bounds.y, mip.width, mip.height).map { Int(Float($0).bitPattern) })
     return row
-}
-
-func packedThumbnail(_ files: [URL], _ code: String) throws -> Data? {
-    for file in files {
-        do {
-            let set = try spriteSet(file)
-            guard set.names.contains(code) else { continue }
-            let one = try set.arranged([code])
-            let fixed = try DeviceSprites(textures: one.textures, names: one.names, images: one.images,
-                                          rows: [squared(one.rows[0], one.images)], modes: one.modes)
-            let raw = Data(fixed.parts.joined())
-            try checkFarcSize(raw.count)
-            let (w, h, pixels) = try Artwork(member: "tile.bin", data: raw).decode(code)
-            return w == 128 && h == 64 ? pixels : nil
-        } catch let error as ModKitError {
-            try AndroidWork.propagate(error)
-        }
-    }
-    return nil
 }
 
 // The game's own tiles are this slanted shape. Corners count from the top left.
@@ -111,5 +94,7 @@ func thumbnailArchive(_ tile: Data, _ code: String) throws -> Data {
     let bounds = [0, 0, 0, 0, 2, 2, 128, 64].map { Int(Float($0).bitPattern) }
     let set = try DeviceSprites(textures: ["MERGE_D5COMP_0"], names: [code], images: images,
                                 rows: [squared(.words([0, 0] + bounds), images)], modes: [.words([0, 14])])
-    return try farcPack("spr_sel_pvtmb.bin", Data(set.parts.joined()))
+    var raw = Data()
+    for part in set.parts { raw.append(part) }
+    return try farcPack("spr_sel_pvtmb.bin", raw)
 }

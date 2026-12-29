@@ -7,6 +7,7 @@ struct DevicePackFiles {
     let files: [String: (path: String, url: URL)]
     private(set) var registrations = [String: [URL]]()
     private(set) var thumbnails = [URL]()
+    let tileIndex = TileIndex()
     private(set) var notes = [String]()
     var movieRecords = [String: JSON]()
     var originals: URL?
@@ -40,7 +41,7 @@ struct DevicePackFiles {
             if key == "pv_field.txt" || file.lastPathComponent.lowercased().hasPrefix("mod_") {
                 registrations[key, default: []].append(file)
             }
-            if key.hasPrefix("2d/spr_sel_pvtmb"), key.hasSuffix(".farc") { thumbnails.append(file) }
+            if key.hasPrefix("2d/"), key.hasSuffix(".farc"), found[key]?.url == file { thumbnails.append(file) }
         }
         files = found
         keys = found.keys.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }

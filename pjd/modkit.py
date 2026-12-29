@@ -148,8 +148,9 @@ SCENE_CASES = {
     "AndroidSceneLimitsTests/brokenLimit",
     "AndroidSceneRangeTests/setRange", "AndroidSceneLimitsTests/adjustable", "AndroidSceneLimitsTests/invalid",
 }
-ART = {"AndroidCoverTests/" + name for name in ("fullLogo", "rejectBounds", "combinations", "readFailure")}
-FONTS = {"AndroidFontTests/priority", "AndroidFontTests/emptyAndOverflow"}
+ART = {"AndroidCoverTests/" + name for name in ("fullLogo", "rejectBounds", "combinations", "readFailure",
+                                                  "splitNames", "attached", "spriteLimit", "bc5")}
+FONTS = {"AndroidFontTests/priority", "AndroidFontTests/emptyAndOverflow", "AndroidFontTests/hostGlyphs"}
 MODULES = {
     "costumes": {"AndroidCostumeTests/" + case for case in ("own", "unique", "several", "official", "missing",
                                                              "numbers", "names", "mixed", "collision", "skin", "disabled")},
@@ -302,6 +303,9 @@ def swift(cfg, action, *args, android=False, capture=False, fixture=None, eden=N
     if "PJDKit" in args:
         name += "-kit" + ("-release" if android and "release" in args else "")
     sdk = ("--swift-sdk", ANDROID, "-Xlinker", "-z", "-Xlinker", "common-page-size=16384") if android else ()
+    # Swift 6.4.4 以 DeviceCostumes 开始编译分片时误报 JSON 循环引用。固定调试分片。
+    if "release" not in args and "-O" not in args:
+        sdk += ("-Xswiftc", "-driver-batch-count", "-Xswiftc", "1")
     command = wsl_command(cfg.tools, "sh", "-c", script, "swift", cfg.executable("swift").parent,
                           ndk.parent.parent, name, action, cxx if android and not tests else "", fixture or "", eden or "",
                           *sdk, *args)

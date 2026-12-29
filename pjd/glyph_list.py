@@ -35,6 +35,15 @@ def main():
         raise SystemExit("与 features/zh-hans/glyphs.txt 不同，请先核对名单")
 
 
+def write_swift():
+    """从已登记名单写入内核可使用的 16 位码位，不依赖游戏原件。"""
+    points = "".join(c for c in glyphs.characters() if ord(c) <= 65535)
+    target = config.ROOT / "modkit/Sources/PJDModKit/AndroidGlyphs.generated.swift"
+    target.write_text('// 由 pjd.glyph_list.write_swift() 从 features/zh-hans/glyphs.txt 生成。\n'
+                      f'let androidGlyphs = Glyphs("\\u{{200b}}{points}".unicodeScalars)\n',
+                      "utf-8", newline="\n")
+
+
 def standard(text):
     rows = re.findall(r"^U\+([0-9A-F]+)\tkTGH\t2013:([0-9]+)$", text, re.MULTILINE)
     if sorted(int(n) for _, n in rows) != list(range(1, 8106)):

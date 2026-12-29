@@ -35,7 +35,7 @@ extension Jacket {
         let images = DeviceTextures(tail: 0x01010101, items: [texture])
         let bounds = [0, 0, 1, 1, 0, 0, 1280, 720].map { Int(Float($0).bitPattern) }
         let sheet = DeviceSprites(textures: ["RGBA"], names: ["IMAGE"], images: images,
-                                  rows: [.words([0, 0] + bounds)], modes: [.words([0, 14])])
+                                  rows: [.words([0, 0] + bounds)], modes: [.words([0, 13])])
         // 调试编译下 joined() 会逐字节取，整张图要三百多毫秒。
         let parts = sheet.parts
         var raw = Data()
@@ -129,7 +129,8 @@ extension Additions {
 func registerStills(_ groups: [String], in patch: inout [String: Data], wide: Bool) throws {
     guard !groups.isEmpty else { return }
     var db = try SpriteDB(patch[spritePath]!, wide: wide)
-    try require(db.groups.count + groups.count <= (wide ? wideCapacity : setCapacity), "静态背景图集超过精灵表容量")
+    let shortage = db.groups.count + groups.count - (wide ? wideCapacity : setCapacity)
+    try require(shortage <= 0, "静态背景图集超过精灵表容量，还差 \(shortage) 组")
     var groupID = db.groups.map(\.id).max()! + 1, rowID = db.rows.map(\.id).max()! + 1
     for group in groups {
         let index = db.groups.count, bits = index << (wide ? 15 : 16)
