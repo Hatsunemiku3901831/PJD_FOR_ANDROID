@@ -18,9 +18,12 @@ KEY = re.compile(rb"(?im)^[ \t]*[a-z0-9_]*(?:key|kek|source|seed|master|secret|m
 PEM = re.compile(rb"-----BEGIN (?:[A-Z0-9 ]*PRIVATE KEY|[A-Z0-9 ]*CERTIFICATE|PKCS7|PKCS12)-----")
 DER = re.compile(rb"^\x30\x82..(?:\x30\x82..(?:\xa0|\x02)|\x02\x01[\x00-\x03](?:\x30|\x02|\x04))", re.S)
 LOCAL = re.compile(r"(?i)(?:^|/)(?:(?:plans?|handoff2?)\.md$|local/|private/|docs/handoffbackup/)")
-PATH = re.compile(rb"(?i)(?<![a-z0-9])(?:[a-z]:[\\/]+(?!/)|/(?:home|Users)/[^/\s]+/|/mnt/[a-z]/)")
-# 二进制里的随机三字节也会碰巧拼出盘符。要求能读出目录或文件名。
-BINARY_PATH = re.compile(PATH.pattern + rb"[\w. -]{2,}")
+DRIVE = rb"(?<![a-z0-9])[a-z]:[\\/]+(?!/)"
+UNIX = rb"/(?:home|Users)/[^/\s\0]+/|/mnt/[a-z]/"
+PATH = re.compile(DRIVE + b"|" + UNIX, re.I)
+# 盘符之后要有可读的开头，或至少一层完整目录。Unix 前缀自身已能辨认。
+COMPONENT = rb'(?:[\w. -]{2,}|[^\x00-\x1f<>:"/\\|?*]{1,255}[\\/])'
+BINARY_PATH = re.compile(DRIVE + COMPONENT + b"|" + UNIX, re.I)
 LINK = re.compile(rb"\]\(([^)\n]+)\)")
 VENDOR = re.compile(r"^((?:.*/)?(?:third_party|Vendor)/[^/]+)/")
 ADDRESS_TABLES = {"hooks.tsv", "hooks-android.tsv", "display.tsv", "patches.py"}
@@ -28,7 +31,8 @@ ADDRESS_TABLES = {"hooks.tsv", "hooks-android.tsv", "display.tsv", "patches.py"}
 
 # 已逐行核过的上游示例、系统字体默认值和路径反例。仅这些原样文件免路径误报。
 EXAMPLES = {
-    # 上游翻译器带的三个二进制内有其原作者或构建服务器的调试路径。
+    # 上游翻译器带的四个二进制内有其原作者或构建服务器的调试路径。
+    "native/runtime/nxnative/dm/gfx/tools/dmsh_xlate_bin/System.CodeDom.dll": "5aec78c69334fc1cd1c926f4a9c857260dd2e03ff1739e96def1d68296b86b8b",
     "native/runtime/nxnative/dm/gfx/tools/dmsh_xlate_bin/Gommon.dll": "1648a882b8986d660e8e0063445c41abb0641fe57edc49143af165c3f00f2bd7",
     "native/runtime/nxnative/dm/gfx/tools/dmsh_xlate_bin/MsgPack.dll": "c7fe37ad67035bffbb634a497847a94496b96de755d42bbce1a3518cac0dd889",
     "native/runtime/nxnative/dm/gfx/tools/dmsh_xlate_bin/dmsh_xlate.pdb": "dfa4e5631dd5b2473fe3b3d873e5600139955c080f30ae44debe99f75e6db264",
@@ -67,7 +71,7 @@ def originals(name, data):
                         else:
                             raise ValueError("未知原字节写法")
     else:
-        for row in data.decode().splitlines():
+        for row in data.decode("utf-8-sig").splitlines():
             if not row or row.startswith("#"):
                 continue
             fields = row.split("\t")
@@ -81,22 +85,30 @@ def originals(name, data):
 
 def content(path, data):
     if data.startswith(MAGIC) or data[512:516] == b"NCA3":
-        return "游戏格式头"
+        return "游戏格式头", 0
     if data.startswith((b"\xfe\xed\xfe\xed", b"\xce\xce\xce\xce", b"openssh-key-v1\0")) or DER.match(data):
-        return "私钥、证书或密钥库"
+        return "私钥、证书或密钥库", 0
     if b"-----BEGIN" in data and PEM.search(data):
-        return "私钥或证书"
+        return "私钥或证书", 0
+    keys = data.removeprefix(b"\xef\xbb\xbf")
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
-        data = data.decode("utf-16", errors="replace").encode()
-    if (b"=" in data or b":" in data) and KEY.search(data.removeprefix(b"\xef\xbb\xbf")):
-        return "密钥赋值"
+        keys = data.decode("utf-16", errors="replace").encode()
+    if (b"=" in keys or b":" in keys) and KEY.search(keys):
+        return "密钥赋值", 0
     if path.startswith("profiles/") and Path(path).name in ADDRESS_TABLES:
         try:
-            if originals(Path(path).name, data)[1]:
-                return "原字节超过 16"
+            count, bad = originals(Path(path).name, data)
+            return ("原字节超过 16" if bad else ""), count
         except (ValueError, IndexError, AttributeError, SyntaxError):
-            return "无法核对原字节"
-    return ""
+            return "无法核对原字节", 0
+    return "", 0
+
+
+def binary_views(data):
+    yield data
+    for encoding in ("utf-16-le", "utf-16-be"):
+        for offset in (0, 1):
+            yield data[offset:].decode(encoding, errors="replace").encode()
 
 
 def history(root):
@@ -128,7 +140,8 @@ def read_batch(root, pairs, ids):
             if proc.stdout.read(1) != b"\n":
                 raise ValueError("未完整读取文件对象")
             for path in pairs[oid]:
-                if reason := content(path, data):
+                reason, _ = content(path, data)
+                if reason:
                     errors.append(f"历史或暂存 {path} {oid.decode()[:12]} {reason}")
         proc.stdin.close()
         if proc.wait():
@@ -186,14 +199,14 @@ def scan(root, username):
     account = re.compile(rb"(?i)(?:author|username|user|owner|login)[ \t]*[:=][ \t]*" + user + rb"\b")
     for path in sorted(paths):
         data = (root / path).read_bytes()
-        if reason := content(path, data):
+        reason, sites = content(path, data)
+        count += sites
+        if reason:
             errors.append(f"当前 {path} {reason}")
-        if path.startswith("profiles/") and Path(path).name in ADDRESS_TABLES and reason != "无法核对原字节":
-            count += originals(Path(path).name, data)[0]
-        binary = b"\0" in data[:8192]
-        view = data.replace(b"\0", b"") if binary else data
+        binary = b"\0" in data
+        views = binary_views(data) if binary else (data,)
         pattern = BINARY_PATH if binary else PATH
-        if pattern.search(view) or (binary and pattern.search(data)) or account.search(view):
+        if any(pattern.search(view) or account.search(view) for view in views):
             raw = data if binary else data.replace(b"\r\n", b"\n")
             if sha256(raw).hexdigest() != EXAMPLES.get(path):
                 errors.append(f"当前 {path} 本机路径或用户名")

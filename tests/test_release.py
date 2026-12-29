@@ -80,6 +80,55 @@ class Release(unittest.TestCase):
             self.assertNotIn("c"*32, report)
             self.assertEqual(count, 1)
 
+    def test_binary_paths(self):
+        samples = {}
+        for i, folder in enumerate(("x", "xx", "项目")):
+            path = "D:" + "\\" + folder + "\\review-user\\build.pdb"
+            for encoding in ("utf8", "gbk", "utf-16-le", "utf-16-be"):
+                name = f"path-{i}-{encoding}"
+                samples[name] = bytes(32) + path.encode(encoding)
+                if encoding.startswith("utf-16"):
+                    for offset in (0, 1):
+                        samples[f"{name}-{offset}"] = bytes(offset) + ("abc\0" + path).encode(encoding)
+                    samples["late-" + encoding] = b"z"*8193 + bytes(2) + path.encode(encoding)
+                    samples["account-" + encoding] = bytes(3) + "owner=review-user".encode(encoding)
+        for prefix in ("home/项目", "Users/x", "mnt/c/x"):
+            samples[prefix.split("/")[0]] = b"\0/" + prefix.encode() + b"/review-user/file"
+        clean = {"url": b"\0https://example.invalid/file", "random": bytes(range(256))}
+        hits = self.scan_fixtures(samples | clean)
+        for name in samples:
+            with self.subTest(name=name):
+                self.assertIn(f"当前 {name} 本机路径或用户名", hits)
+        for name in clean:
+            self.assertNotIn(f"当前 {name} 本机路径或用户名", hits)
+
+    def test_table_errors(self):
+        for kind in ("utf16", "key", "header"):
+            with self.subTest(kind=kind):
+                name = "profiles/v1/" + kind + "/hooks.tsv"
+                data, reason = {
+                    "utf16": ("cut\tp\t0x100\t00000000\t00000000\tnote".encode("utf16"), "无法核对原字节"),
+                    "key": (b"master_key_00 = " + b"f"*32, "密钥赋值"),
+                    "header": (b"NSO0", "游戏格式头"),
+                }[kind]
+                hits = self.scan_fixtures({name: data, "z": b"FArc"})
+                self.assertIn(f"当前 {name} {reason}", hits)
+                self.assertIn("当前 z 游戏格式头", hits)
+
+    def scan_fixtures(self, samples):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / ".gitignore").write_bytes(b"")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "-c", "user.name=fixture", "-c", "user.email=f@example.invalid",
+                            "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-q", "-m", "start"],
+                           cwd=root, check=True)
+            for name, data in samples.items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+            return check.scan(root, "review-user")[0]
+
     def test_nested_notice(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -100,6 +149,6 @@ class Release(unittest.TestCase):
             count, bad = check.originals("hooks-android.tsv", data)
             self.assertEqual((count, bool(bad)), (1, width > 16))
         self.assertEqual(check.originals("patches.py", b"CUTS={x:[(1, words(1,2,3,4,5),0)]}"), (1, True))
-        self.assertFalse(check.content("source.py", b'head = b"NSO0"'))
-        self.assertTrue(check.content("der", bytes.fromhex("30820100308200a0a003020102")))
-        self.assertTrue(check.content("p12", bytes.fromhex("30820100020103308200a0")))
+        self.assertEqual(check.content("source.py", b'head = b"NSO0"'), ("", 0))
+        for sample in ("30820100308200a0a003020102", "30820100020103308200a0"):
+            self.assertEqual(check.content("der", bytes.fromhex(sample)), ("私钥、证书或密钥库", 0))
