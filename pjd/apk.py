@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -23,6 +24,24 @@ VARIANTS = ("debug", "release")
 
 def run(args):
     return build(config.load(require_inputs=False))
+
+
+def debug_key(args):
+    cfg = config.load(require_inputs=False)
+    store = cfg.main / "private/android-user/debug.keystore"
+    if store.exists():
+        print("已有调试身份，保留原件")
+        return
+    store.parent.mkdir(parents=True, exist_ok=True)
+    # 只用 Android 公共调试约定。先在同盘生成，成品用不覆盖目标的硬链接发布。
+    with tempfile.TemporaryDirectory(dir=store.parent) as folder:
+        new = Path(folder) / store.name
+        subprocess.run([cfg.tools["jdk"] / "bin/keytool.exe", "-genkeypair", "-storetype", "JKS",
+                        "-keystore", new, "-alias", "androiddebugkey", "-keyalg", "RSA", "-keysize", "2048",
+                        "-storepass", "android", "-keypass", "android", "-validity", "10000",
+                        "-dname", "CN=Android Debug,O=Android,C=US"], check=True, timeout=30)
+        store.hardlink_to(new)
+    print("已创建本机调试身份，保存在 private/android-user/，仅供本地构建")
 
 
 def build(cfg):

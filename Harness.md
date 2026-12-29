@@ -76,6 +76,7 @@ python -B tools/gate.py check index delta diff py doctor
 | --- | --- |
 | MOD 收什么、怎么冲突、显示什么字 | [MOD 规则](docs/MODS.md) |
 | 游戏文件格式、成绩身份的算法 | [格式索引](docs/formats/README.md) |
+| 玩家操作 | [使用说明](docs/USAGE.md) |
 | 装环境 | [安装说明](docs/SETUP.md) |
 | 第三方代码和许可 | [THIRD-PARTY](THIRD-PARTY.md) |
 

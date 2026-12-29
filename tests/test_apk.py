@@ -10,6 +10,24 @@ from pjd import apk, config
 from tests.test_elf import library
 
 
+class DebugIdentity(unittest.TestCase):
+    def test_create_then_keep(self):
+        def generate(command, **kwargs):
+            Path(command[command.index("-keystore") + 1]).write_bytes(b"synthetic")
+
+        with tempfile.TemporaryDirectory() as folder:
+            cfg = config.load(Path(folder), require_inputs=False)
+            with patch.object(config, "load", return_value=cfg), patch.object(
+                    apk.subprocess, "run", side_effect=generate) as run, redirect_stdout(io.StringIO()):
+                apk.debug_key(None)
+                path = cfg.root / "private/android-user/debug.keystore"
+                self.assertEqual(path.read_bytes(), b"synthetic")
+                path.write_bytes(b"existing")
+                apk.debug_key(None)
+                self.assertEqual(path.read_bytes(), b"existing")
+                run.assert_called_once()
+
+
 # 与 Build Tools 36 的 xmltree 节点层次、类型和值一致，全部自制。
 DUMP = """N: android=http://schemas.android.com/apk/res/android (line=2)
   E: manifest (line=2)

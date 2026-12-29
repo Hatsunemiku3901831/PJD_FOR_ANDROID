@@ -4,17 +4,70 @@
 
 【实】2026-12-27 直接检查已安装的工具。没有安装包时只记录实测版本。分发包摘要取自固定提交的 Wrapper 配置。
 
-## 现在就能跑的
+## 第一次从源码到选曲
 
-要 Python 3.12 和 Git。
+【静】以下在 Windows x64 的 PowerShell 里逐行执行。先装 Git 和 Python 3.12。把方括号里的占位内容换成自己的地址或目录。命令失败先处理该步。工具和用户输入不在仓库里。
+
+1. 在空的父目录克隆。保留完整历史才能运行源码检查。
 
 ```powershell
+git clone "[仓库地址或本机仓库路径]" pjdf
+Set-Location pjdf
 python -B -m pip install --user --only-binary=:all: -r requirements.txt
-python -B tools/doctor.py
-python -B tools/gate.py check index delta diff py doctor
 ```
 
-先按下文建立 `local.properties`。`doctor` 列出工具版本和配置路径，缺项或版本不对时退出码为 1。`diff` 要先有一次提交。
+2. 照[工具表](#要装什么)和[下载页](#从哪里下载)安装 JDK、Android SDK、NDK r27c、.NET 10 和 platform-tools。再按[内核环境](#在-wsl2-中编译-swift)装 WSL2、Swift 和 NDK r30。只做该节到 `swift sdk list` 和 `exit`，回到项目根目录。Gradle 由 Wrapper 下载。按[字体清单](../THIRD-PARTY.md#简中补字)取两个 OTF，核对 SHA-256，保持原名放入下一条命令建的文件夹。
+
+```powershell
+New-Item -ItemType Directory -Force private/lab/C8,private/inputs/mods
+```
+
+3. 游戏文件从自己的主机导出，解开并合好 1.0.9 更新，准备好 27 份 DLC。目录布局见[输入说明](#核对游戏输入和制作镜像)。在根目录用文本编辑器新建 UTF-8 的 `local.properties`，已有时只补缺项。以下各项填目录，用正斜杠。没有 PC MOD 时保留示例的空目录。
+
+```properties
+pjd.gameRoot=[游戏根目录]
+pjd.mods=private/inputs/mods
+pjd.jdk=[包含 bin/javac.exe 的 JDK 21 目录]
+pjd.ndkRuntime=[解压后的 android-ndk-r27c 目录]
+pjd.dotnet=[包含 dotnet.exe 的目录]
+pjd.adb=[包含 adb.exe 的 platform-tools 目录]
+pjd.platform=[Android SDK 根目录]/platforms/android-36
+pjd.buildTools=[Android SDK 根目录]/build-tools/36.0.0
+```
+
+4. 逐项检查、创建调试身份、核对镜像、生成启动文件、编译应用和制作底。以下都是电脑步骤。首次 Gradle 解析依赖需要网络，可先按[本机设置](#本机设置)预热。不要同时启动多个编译。
+
+```powershell
+python -B tools/doctor.py
+python -B tools/build.py debug-key
+python -B tools/build.py inputs
+python -B tools/build.py generate
+python -B tools/build.py apk
+python -B tools/modkit.py base
+```
+
+【静】`debug-key` 仅为调试构建创建本地身份，已有 `private/android-user/debug.keystore` 会保留。换目录构建要继续覆盖安装时，先在本地保留并沿用自己的调试身份，不要上传它。签名不同不能覆盖，切勿为了安装直接清数据。两个变体都只用于本地验证。
+
+5. 用数据线连接一台安卓 12 或更新、支持 arm64 的骁龙 8 系手机。启用 USB 调试，在手机上确认这台电脑的授权。保持解锁亮屏并确认允许安装。仅连一台已授权设备时不用指定型号。若有多台，按[部署说明](#安装调试包和启动)明确选择。
+
+```powershell
+python -B tools/build.py run
+```
+
+【静】等待传输和启动。启动命令只检查进程。跳过片头，在标题画面确认，进入主菜单的节奏游戏，能看到选曲列表才算进入选曲。若先看到管理器，读顶部原因。操作、备份和已知问题见[玩家说明](USAGE.md)。内存采样和巡检只对校准过的 Mate X3 有验收意义。
+
+### 时间和空间
+
+【推】从零准备建议电脑另留 80 GiB，手机原版另留 50 GiB，均不含原始输入和 MOD。工具下载、首次安装和重启视网络另计。下面按本机速度估算，不作为新机器限时。
+
+| 步骤 | 预计用时 | 新增空间 |
+| --- | --- | --- |
+| 克隆、安装依赖、准备两份字体 | 5–15 分钟 | 约 1 GiB |
+| Windows 工具和 WSL2 环境 | 30–90 分钟 | 约 20 GiB，含下载缓存 |
+| 检查工具、创建调试身份 | 1 分钟内 | 不足 1 MiB，不含工具缓存 |
+| 从散文件制作镜像 | 10–40 分钟 | 约 39.1 GiB |
+| 生成启动文件、编译应用和做底 | 5–20 分钟 | 建议留 10 GiB 给临时产物和缓存 |
+| 首次部署并进入选曲 | 15–45 分钟，降温另计 | 手机约 40 GiB，另留安装和临时空间 |
 
 ## 要装什么
 
@@ -147,7 +200,7 @@ python -B tools/modkit.py base
 python -B tools/gate.py check base
 ```
 
-【实，仅电脑】第一条命令将全装的[原版底](formats/dmromfs1.md)写进 `private/build/base/<键>/`，相同输入复用已核对的成品。第二条在临时目录里分别核对全装、仅本体、缺 DLC 11、缺 DLC 36，限 4 分钟。游戏目前还没有挂载这份底。
+【实，仅电脑】第一条命令将全装的[原版底](formats/dmromfs1.md)写进 `private/build/base/<键>/`，相同输入复用已核对的成品。第二条在临时目录里分别核对全装、仅本体、缺 DLC 11、缺 DLC 36，限 4 分钟。`run` 准备并发布全装底，启动时由游戏核对挂载。
 
 ### 安卓内核验证
 
@@ -233,7 +286,7 @@ python -B tools/build.py debug
 | --- | --- |
 | `python -B tools/build.py generate` | 五个模块按[配方](formats/recipe.md)生成，着色器用当前源码编译的翻译器转换。输入或生成器有变化时重做，写完才换目录 |
 | `python -B tools/build.py generate --check` | 复查格式、画面档、生成器、输入、文件名单、大小和摘要，保留已有产物 |
-| `python -B tools/build.py apk` | 编译调试、正式变体并核对单元测试、清单、快捷方式、签名、16 KiB 对齐和资源名单。使用默认工具目录时无需游戏文件和 `local.properties` |
+| `python -B tools/build.py apk` | 编译调试、正式变体并核对单元测试、清单、快捷方式、签名、16 KiB 对齐和资源名单。需要上述两份字体，使用默认工具目录时无需游戏文件和 `local.properties` |
 
 【静】生成器摘要包括日版配置、启用的功能、Python 生成步骤、改写器和着色器工具的内容。图标启动核对清单、文件名单和大小、镜像头和索引。外部目录缺文件或有不明产物时，应用停在管理页。当前只启用 720p、60 帧。
 
@@ -258,24 +311,18 @@ python -B tools/build.py debug
 python -B tools/build.py run
 ```
 
-【实】在已授权测试机上增量生成、构建、安装和推送，再启动游戏。要求 API 31 或更新、支持 `arm64-v8a`、骁龙 8 系。多台设备连接时用 `ANDROID_SERIAL` 指定其中一台。启动命令确认游戏进程存在，选曲和进歌另验。
+【实】在已授权测试机上增量生成、构建、安装和推送，再启动游戏。要求 API 31 或更新、支持 `arm64-v8a`、骁龙 8 系。多台设备连接时先用 `adb devices` 查看已授权目标，再执行 `$env:ANDROID_SERIAL = "[目标序列号]"`。指定的设备不在线时停止。启动命令确认游戏进程存在，选曲和进歌另验。
 
 【实】先准备好上面的 28 份镜像。工具在动手机文件前检查剩余空间，按 APK 摘要决定是否覆盖安装。首次运行由应用自己建外部目录。先传本体和含《Yellow》的 DLC 7，再传其余镜像。每份写到临时文件，手机上核对整份 SHA-256 和[镜像清单](formats/dmromfs1.md)一致才改名。大文件按 64 MiB 分片。断线后再次执行同一命令，续传前复核已有前缀，已完成且摘要正确的镜像会跳过。
 
 【静】推送阶段限 45 分钟。热状态达到 3 或电池达到 42 °C 时暂停，降温时间单独计算。某步超时会收集本应用的诊断信息到 `private/logs/B12/` 并结束本应用。
 
-## 测试机
+## 专用验收机
 
-在手机上设一次：
+【静】以下是 Mate X3 无人值守测试记录。普通安装无需改变锁屏密码或系统保护设置。
 
 1. 开发者选项：打开“USB 调试”和“仅充电模式下允许 ADB 调试”，关掉“监控 ADB 安装应用”，打开“充电时屏幕不休眠”。
 2. 第一次连接时，勾“始终允许使用这台计算机进行调试”。
-3. 关掉纯净模式，去掉锁屏密码。
-4. 屏幕刷新率设成“高”。
+3. 刷新率按各场次需要选择。
 
-## 还没有写的
-
-| 内容 | 哪张卡补 |
-| --- | --- |
-| 无人值守测试 | B8 |
-| 从零构建的完整说明 | D5 |
+无人值守测试另见[演奏测试](formats/play.md)。
