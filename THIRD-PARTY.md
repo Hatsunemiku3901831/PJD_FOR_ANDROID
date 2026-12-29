@@ -8,6 +8,13 @@
 | [PJDIOS](https://github.com/Hatsunemiku3901831/PJDIOS-C2Research) `ba4bea40bd6b255aa9754108d58f9a48461c6633` | `modkit`、`features`、`profiles`、`native/eden`、`native/devmods` | MIT，© 2026 PJDIOS contributors，全文见下 | 【实】A1 已导入 |
 | libarchive、liblzma、stb_vorbis、TOMLDecoder、DSC 参数表 | 随 PJDIOS 导入 `modkit` | [来源、版本和许可](modkit/THIRD-PARTY.md) | 【实】A1 已导入 |
 
+## 成绩会话
+
+| 来源 | 用在哪里 | 许可 | 状态 |
+| --- | --- | --- | --- |
+| [SQLite 官方合并源码 3.55.0](https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip) | [sqlite3.c](native/third_party/sqlite/sqlite3.c)、[sqlite3.h](native/third_party/sqlite/sqlite3.h) | 公有领域，原声明保留在源码中 | 【实】保留原件空白及文本差异，构建时逐件核 SHA3-256，C 文件为 `0ec0baba5c3f7d2a1b50193495f90d4336bf218d7d10ee29af0c7dedf16d3156` |
+| PJDIOS `ba4bea40bd6b` | [成绩](tests/extension/test.c)、[歌词](tests/lyric_runtime/test_observer.c)、[升级](tests/upgrade/test.c)、[衣装名](tests/devmods/names.c)、[表格](tests/devmods/tables.c)，[难度核对](pjd/scores.py)参照 `pjdios/chart_access.py` | MIT，全文见下 | 【实】五份 C 用例按原路径导入，输入由本项目自制 |
+
 ## 电脑端
 
 | 来源 | 用在哪里 | 许可 | 状态 |

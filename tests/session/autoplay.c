@@ -9,6 +9,7 @@
 #include <string.h>
 
 void dm_session_start(void);
+void pjd_scores_start(const char *database) { assert(!strcmp(database, getenv("PJD_RECORDS"))); }
 static pjd_gate_callback gate;
 static int has_gate = 1, begins, returns, playing;
 static char line[512];

@@ -6,6 +6,8 @@
 #include <string.h>
 #include <unistd.h>
 
+void pjd_scores_start(const char *database);
+
 static const char *play_required(const char *key) {
     const char *value = getenv(key);
     if (!value || !*value) pjd_die("缺少会话环境变量 %s", key);
@@ -57,6 +59,8 @@ void dm_session_start(void) {
     const char *script = getenv("PJD_SCRIPTED_PLAY");
     if (!strcmp(test, "1") && script && !strcmp(script, "1")) begin = play_next;
 #endif
-    play_events_install(play_mode(mode, delay), begin);
+    PlayHandler handler = play_mode(mode, delay);
+    pjd_scores_start(getenv("PJD_RECORDS"));
+    play_events_install(handler, begin);
     pjd_log("[play] session autoplay=%s delay=%s test=%s isolated=%d pid=%d", mode, delay, test, isolated, getpid());
 }

@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from pjd import apk, config, generate, inputs, manifest, phone
+from pjd import apk, config, features, generate, inputs, manifest, mount, phone
 
 CHUNK = 64 << 20
 
@@ -31,8 +31,9 @@ def run(args):
     cfg = config.load()
     generated = generate.generate(cfg, args.display, args.framerate)
     package = apk.build(cfg)
+    base = mount.prepare(cfg) if "wide-sprites" in features.enabled(cfg.profile) else None
     target = phone.connect(cfg)
-    deploy(target, package, cfg.build, sources(cfg, generated), launch=not args.no_launch)
+    deploy(target, package, cfg.build, sources(cfg, generated), launch=not args.no_launch, base=base)
     print(f"部署命令共 {time.monotonic() - start:.2f} 秒")
 
 
@@ -51,7 +52,7 @@ def sources(cfg, generated):
     return files
 
 
-def deploy(target, package, work, folders, *, launch=True):
+def deploy(target, package, work, folders, *, launch=True, base=None):
     with target.stage("核对文件和可用空间", 300):
         with ThreadPoolExecutor(1) as pool:
             local = pool.submit(inventory, folders)
@@ -76,6 +77,9 @@ def deploy(target, package, work, folders, *, launch=True):
             if remaining:
                 raise ValueError(f"推送后 SHA-256 不符或缺少文件 {remaining[0].name}")
     print(f"手机 SHA-256 全部匹配 {len(files)} 份，本次推送 {len(todo)} 份", flush=True)
+    if base is not None:
+        with target.stage("部署原版底", 300):
+            mount.publish(target, work, base, f"files/base/{base.name}")
     if launch:
         with target.stage("启动游戏", 180):
             target.launch()

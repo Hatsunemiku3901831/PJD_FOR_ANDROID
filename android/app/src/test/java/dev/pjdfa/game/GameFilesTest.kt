@@ -3,6 +3,7 @@ package dev.pjdfa.game
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -53,9 +54,11 @@ class GameFilesTest {
     private fun publish(
         version: Int = 1, generator: String = "a".repeat(64), display: String = "720p", fps: Int = 60,
         sources: Map<String, String> = inputs, entries: Map<String, JsonObject> = outputs,
+        wide: Boolean = false,
     ) {
         val data = buildJsonObject {
             put("format", version)
+            put("features", JsonArray(if (wide) listOf(JsonPrimitive("wide-sprites")) else emptyList()))
             put("generator", generator)
             put("display", display)
             put("framerate", fps)
@@ -66,6 +69,85 @@ class GameFilesTest {
     }
 
     private fun blocked() = (inspectGame(root, images) as Unavailable).reason
+
+    private fun mountBase(): File {
+        publish(wide = true)
+        val key = baseKey(root.resolve("game/aoc"))
+        val mount = folder.newFolder("internal", "base", key, "mount")
+        mount.parentFile!!.resolve("base.json").writeText("{}")
+        mount.resolve("spr_db.bin").writeText("wide")
+        return mount.resolve("files.map").apply { writeText("/2d/spr_db.bin\tspr_db.bin\t4\n") }
+    }
+
+    private fun checkMount(body: Boolean = false) =
+        inspectGame(root, images, full = false, filesDir = root.resolve("internal"), bodyOnly = body)
+
+    @Test fun wideRequiresTheBaseForTheSelectedImages() {
+        val map = mountBase()
+        fun blocked() = assertEquals(Unavailable("底还没准备好。"), checkMount())
+        root.resolve("game/aoc/7.img").writeBytes(body)
+        blocked()
+        val env = (checkMount(body = true) as Ready).environment(true)
+        assertEquals(root.resolve("game/empty-aoc").path, env["DM_AOC_DIR"])
+        assertEquals(map.path, env["DM_ROMFS_OVERLAY"])
+        assertFalse("PJD_LAYER" in env)
+        root.resolve("game/aoc/7.img").delete()
+        map.parentFile!!.resolve("spr_db.bin").delete()
+        blocked()
+        map.delete()
+        blocked()
+    }
+
+    @Test fun appliedFilesAndTablesFollowTheSameSelection() {
+        val map = mountBase()
+        val key = map.parentFile!!.parentFile!!.name
+        val layer = folder.newFolder("internal/mods", "applied", "1")
+        root.resolve("internal/mods/current").writeText("""{"result":"applied/1/result.json"}""")
+        val manifest = layer.resolve("result.json")
+        val tables = listOf("tables/roster.tsv", "tables/names.tsv", "tables/font.tsv")
+        layer.resolve("tables").mkdir()
+        for (name in tables + "files.map") layer.resolve(name).writeText("")
+        val record = """{"format":"pjdfa-result/1","base":"$key","tables":${JsonArray(tables.map { JsonPrimitive(it) })},
+            "files":{"tables/roster.tsv":0,"tables/names.tsv":0,"tables/font.tsv":0,"files.map":0}"""
+        manifest.writeText("""$record,"map":null,"packs":[]}""")
+        val plain = (checkMount() as Ready).environment(false)
+        assertEquals(map.path, plain["DM_ROMFS_OVERLAY"])
+        assertFalse("PJD_LAYER" in plain)
+        manifest.writeText("""$record,"map":"files.map","packs":["demo"]}""")
+        val ready = checkMount() as Ready
+        assertEquals(plain, ready.environment(false, withoutMods = true))
+        val env = ready.environment(false)
+        assertEquals("${layer.resolve("files.map")}:$map", env["DM_ROMFS_OVERLAY"])
+        assertEquals(layer.path, env["PJD_LAYER"])
+        publish()
+        val narrow = checkMount() as Ready
+        assertFalse("PJD_LAYER" in narrow.environment(false))
+        val single = narrow.withResult(root.resolve("internal/mods"), key).environment(true)
+        assertEquals(layer.resolve("files.map").path, single["DM_ROMFS_OVERLAY"])
+        assertEquals(layer.path, single["PJD_LAYER"])
+        publish(wide = true)
+        layer.resolve(tables.first()).delete()
+        val damaged = checkMount() as Ready
+        assertTrue("roster.tsv" in damaged.modError.orEmpty())
+        assertEquals(plain, damaged.environment(false, withoutMods = true))
+        manifest.writeText("{")
+        assertTrue("result.json" in (checkMount() as Ready).modError.orEmpty())
+    }
+
+    @Test fun interruptedPublicationAndForeignBaseOnlyBlockTheModLayer() {
+        val map = mountBase()
+        val layer = folder.newFolder("internal/mods", "applied", "3")
+        val mods = root.resolve("internal/mods")
+        val publishing = mods.resolve("publishing")
+        publishing.mkdir()
+        assertTrue("发布" in (checkMount() as Ready).modError.orEmpty())
+        publishing.delete()
+        mods.resolve("current").writeText("""{"result":"applied/3/result.json"}""")
+        layer.resolve("result.json").writeText("""{"format":"pjdfa-result/1","base":"old","packs":[],"map":null}""")
+        val status = checkMount() as Ready
+        assertTrue("底不符" in status.modError.orEmpty())
+        assertEquals(map.path, status.environment(false, withoutMods = true)["DM_ROMFS_OVERLAY"])
+    }
 
     @Test fun missingImage() {
         root.resolve("game/romfs.img").delete()

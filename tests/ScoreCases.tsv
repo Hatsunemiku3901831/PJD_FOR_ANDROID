@@ -1,0 +1,23 @@
+case	layer	roster	initial	want
+vanilla	none	absent	bad	ok
+base	base	malformed	bad	ok
+empty	mod	empty	bad	ok
+empty-good	mod	empty	valid	ok
+fresh	mod	song	missing	ok
+resume	mod	remap	valid	ok
+fail-write	mod	remap	blocked	transaction failed
+damaged	mod	song	bad	SQLite
+missing	mod	absent	missing	roster.tsv
+broken	mod	malformed	missing	roster.tsv:2
+leading-zero	mod	leading-zero	missing	roster.tsv:1
+zero	mod	zero	missing	roster.tsv:1
+overflow	mod	overflow	missing	roster.tsv:1
+same-id	mod	same-id	missing	roster.tsv:2
+same-key	mod	same-key	missing	roster.tsv:2
+official	mod	official	missing	roster.tsv:1
+tutorial-1	mod	tutorial-1	missing	roster.tsv:1
+tutorial-2	mod	tutorial-2	missing	roster.tsv:1
+mismatch	mismatch	song	missing	PJD_LAYER
+lost	missing	song	missing	PJD_LAYER
+stale	stale	song	missing	PJD_LAYER
+bad-names	mod	bad-names	missing	names.tsv:1

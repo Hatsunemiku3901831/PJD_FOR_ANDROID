@@ -9,10 +9,8 @@ layout.buildDirectory.set(output.resolve("app"))
 val profile = repo.resolve("profiles").walkTopDown().single { it.name == "game.tsv" }
 val game = profile.readLines().filterNot { it.isBlank() || it.startsWith('#') }
     .associate { it.substringBefore('\t') to it.substringAfter('\t') }
-val images = profile.parentFile.resolve("images.tsv").readLines().drop(1).joinToString(" ") {
-    val fields = it.split('\t')
-    listOf(fields[0], fields[3], fields[5]).joinToString(":")
-}
+val images = profile.parentFile.resolve("images.tsv").readLines().joinToString("\n")
+val kernel = providers.gradleProperty("pjdKernel").orNull.orEmpty()
 val displays = profile.parentFile.resolve("display.tsv").readLines().drop(1)
     .filterNot { it.isBlank() || it.startsWith('#') }.joinToString(" ") { it.substringBefore('\t') }
 
@@ -32,7 +30,8 @@ android {
         buildConfigField("String", "GAME_LANGUAGE", "\"${game.getValue("language")}\"")
         buildConfigField("String", "MODULES", "\"${game.getValue("modules")}\"")
         buildConfigField("String", "DISPLAYS", "\"$displays\"")
-        buildConfigField("String", "GAME_IMAGES", "\"$images\"")
+        buildConfigField("String", "GAME_IMAGES", groovy.json.JsonOutput.toJson(images))
+        buildConfigField("String", "KERNEL", "\"$kernel\"")
     }
 
     // 本机验证两个变体都用项目的调试签名，副本只引用主目录现有的那一份。

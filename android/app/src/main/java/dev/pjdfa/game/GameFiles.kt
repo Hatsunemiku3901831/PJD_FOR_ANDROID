@@ -8,6 +8,7 @@ import java.nio.ByteOrder
 import java.security.MessageDigest
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -15,13 +16,20 @@ import kotlinx.serialization.json.longOrNull
 
 internal sealed interface GameStatus
 internal data class Unavailable(val reason: String) : GameStatus
-internal data class Ready(val files: GameFiles, val framerate: Int, val memory: String = "111") : GameStatus {
+internal data class Ready(
+    val files: GameFiles, val framerate: Int, val memory: String = "111",
+    val baseMap: File? = null, val layer: File? = null, val modError: String? = null,
+) : GameStatus {
     fun environment(debug: Boolean, withoutMods: Boolean = false) = buildMap {
         put("EXT_APP_MODULES", files.modules.path)
         put("DM_VK_SHADERS", files.shaders.path)
         put("DM_ROMFS", files.romfs.path)
         put("DM_AOC_DIR", files.aoc.path)
-        if (withoutMods) put("DM_ROMFS_OVERLAY", "")
+        val applied = layer.takeUnless { withoutMods }
+        if (baseMap != null || applied != null || withoutMods) {
+            put("DM_ROMFS_OVERLAY", listOfNotNull(applied?.resolve("files.map"), baseMap).joinToString(":"))
+        }
+        if (applied != null) put("PJD_LAYER", applied.path)
         put("DM_LANG", BuildConfig.GAME_LANGUAGE)
         put("DM_OPMODE", "1")
         put("DM_OPMODE_LOCK", "1")
@@ -38,14 +46,14 @@ internal data class Ready(val files: GameFiles, val framerate: Int, val memory: 
     }
 }
 
-internal data class GameFiles(val root: File) {
+internal data class GameFiles(val root: File, val bodyOnly: Boolean = false) {
     val generated = root.resolve("generated")
     val manifest = generated.resolve("manifest.json")
     val modules = generated.resolve("mods")
     val shaders = generated.resolve("shaders.dmsv")
     val game = root.resolve("game")
     val romfs = game.resolve("romfs.img")
-    val aoc = game.resolve("aoc")
+    val aoc = game.resolve(if (bodyOnly) "empty-aoc" else "aoc")
     val control = root.resolve("ctl.txt")
     val memoryControl = root.resolve("ctl-memory.txt")
 }
@@ -61,24 +69,33 @@ private val required = buildSet {
 }
 
 internal data class ImageRecord(val bytes: Long, val index: String)
-private val knownImages = BuildConfig.GAME_IMAGES.split(' ').associate {
-    val (name, bytes, index) = it.split(':')
-    name to ImageRecord(bytes.toLong(), index)
+private val knownImages = BuildConfig.GAME_IMAGES.lines().drop(1).associate {
+    val fields = it.split('\t')
+    fields[0] to ImageRecord(fields[3].toLong(), fields[5])
 }
 
 internal fun inspectGame(
     root: File?, images: Map<String, ImageRecord> = knownImages,
     full: Boolean = true, debug: Boolean = BuildConfig.DEBUG,
+    filesDir: File? = null, bodyOnly: Boolean = false, mods: File? = filesDir?.resolve("mods"),
 ): GameStatus {
     if (root == null) return Unavailable("无法访问应用的外部文件目录。")
-    val files = GameFiles(root)
+    val files = GameFiles(root, bodyOnly)
     if (!files.manifest.isFile) return Unavailable("缺少启动清单 generated/manifest.json，请先传入生成物。")
     return try {
         val manifest = Json.parseToJsonElement(files.manifest.readText()) as? JsonObject
             ?: return Unavailable("启动清单不是 JSON 对象。")
-        val status = inspectManifest(files, manifest, full)
-        if (status !is Ready) return status
+        val game = inspectManifest(files, manifest, full)
+        if (game !is Ready) return game
         checkImages(files, images)?.let { return it }
+        val features = manifest["features"] as? JsonArray ?: return Unavailable("启动清单缺少插件名单。")
+        val wide = JsonPrimitive("wide-sprites") in features
+        val status = if (wide) {
+            val key = baseKey(files.aoc)
+            val base = filesDir?.resolve("base/$key")
+            if (base == null || !readyBase(base)) return Unavailable("底还没准备好。")
+            game.copy(baseMap = base.resolve("mount/files.map")).withResult(mods, key)
+        } else game
         if (!debug || !files.memoryControl.isFile) return status
         val stage = files.memoryControl.readText().removeSuffix("\n").removeSuffix("\r")
         if (stage !in listOf("000", "100", "110", "111")) {

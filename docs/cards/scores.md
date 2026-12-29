@@ -2,7 +2,7 @@
 
 **范围** 原版的成绩和存档格式、导入歌的成绩库、成绩身份。存档的备份和恢复在[运行层卡](host.md)。
 
-**现状** 成绩库和会话的 C 代码来自 PJDIOS，A1 导入。它在 iPad 上写入、重开后还在，安卓上没有跑过。
+**现状** 【实，仅电脑】[安卓会话](../../native/session/scores.c)已接入 PJDIOS 的成绩、歌词、难度和衣装名回调。NDK 已编译宿主和测试程序，真机验收另记。
 
 出处：`IOS/` = PJDIOS `ba4bea4`，`旧/` = 旧工程 `96b04b0`。
 
@@ -24,11 +24,11 @@
 
 **自动演奏** 用单独的存档和成绩库，在 `内部/test/`。两个路径不配对就不启动。
 
-**接到安卓要改的**
-- 【静】PJDIOS 的会话启动时要核对三个值：`main` 的 build ID、曲库清单的摘要、改写后目标文件的摘要。后两个是苹果构建的产物，写在 `native/eden/fixed.h` 里，安卓的底是手机现做的，用不上。build ID 由生成步骤从 `P/` 写进会话（C2），`P/` = `profiles/v589824/0100F3100DA46000/`。
-- 【静】`native/eden` 要的 `PJDRoster.h`、`PJDNames.h` 随 A1 导入到 `native/devmods/host/`。PJDIOS 还有一个用 Python 生成的 `pjd_eden_catalog.h`，只有 `fixed.h` 用它。安卓不编 `fixed.h`、`host.h`，直接调 `pjd_eden_start`，所以不用生成（C2）。
-- 【静】`PJDRoster.h` 只核每行的格式，重号、官方号由 C2 补查。
-- 【静】NDK 没有公开的 SQLite，要自带官方源码，登记许可。
+**安卓会话**
+- 【静】生成宿主头文件时读配置里的主模块 build ID、成绩表偏移和[官方难度表](../../profiles/v589824/0100F3100DA46000/official-charts.tsv)。模块装载后按运行层的 16 字节 ID 再核对，调用 `pjd_eden_start`。苹果专用的 `fixed.h`、`host.h` 和 `pjd_eden_catalog.h` 都不用。
+- 【实，仅电脑】`python -B -m pjd.scores` 查全部 27 份 DLC 和本体的 21 张歌表，按版次核谱面实物。267 个官方号中极限 252 首，EX 极限 120 首，教学 700、701 两位均为 0。只改读取时的返回指针，未改记录。
+- 【实，仅电脑】`python -B -m pjd.score_check` 在 WSL 中跑[会话用例](../../tests/ScoreCases.tsv)及五份 PJDIOS C 用例。电脑另装的 SQLite 回读 350 个身份和 299、300、301 首边界，旧 130 条原样保留。主档提交后让触发器拒绝扩展库写入，回调报错中止，旧库 SHA-256 不变。两份文件不能跨文件原子提交，失败时本局新成绩可能没有写入。
+- 【静】[真机脚本](../../pjd/score_phone.py)只在隔离区使用 `PJD_SCORE_PROBE`。以每个线程、每个门为单位，在切栈前涂写，回调返回后按 16 字节回读最深写入。主线程的客体句柄为 1001（十六进制）。调试验证要求 512 KiB 中剩余超过半数。
 
 ## 未决项
 
@@ -40,9 +40,13 @@
 
 两端互导成绩不做，表和身份相同，以后可以加。
 
+【实】日版选曲会按上次的运行号查成绩。测试歌从 900 换成 904 后，扩展库已按同一身份读回，游戏仍取 900 的成绩子项而退出。见[安卓登记](../../profiles/v589824/0100F3100DA46000/hooks-android.tsv)。
+
+【静】[成绩会话](../../native/session/scores.c)在恢复选曲时只改本次菜单的曲号。上次的号既不属于官方，也不在当前歌单时，沿用游戏的随机行分支。已在歌单里的曲号不动。不改写主档或成绩库，不按旧号迁移成绩。
+
 ## 归属
 
 | 类别 | 路径 |
 | --- | --- |
-| 会话 | `native/eden`、`native/devmods/host/PJDRoster.h` |
+| 会话 | `native/eden`、`native/devmods/host/PJDRoster.h`、`native/session/scores.c`、`native/third_party/sqlite/` |
 | 插件 | `features/` 的 `song-limit`、`achievement-display` |

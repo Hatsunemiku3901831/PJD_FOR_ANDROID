@@ -20,8 +20,9 @@ internal class LaunchFlow(private val context: Context) {
         val preferences = context.getSharedPreferences("launch", Context.MODE_PRIVATE)
         val previous = preferences.getString("previous-failure", null)
         val filesAt = elapsedRealtime()
-        val game = inspectGame(context.getExternalFilesDir(null), full = false)
-        val destination = route(entry, false, LaunchCheck(game, failure, previous))
+        val mods = if (entry == Entry.WITHOUT_MODS) null else context.filesDir.resolve("mods")
+        val game = inspectGame(context.getExternalFilesDir(null), full = false, filesDir = context.filesDir, mods = mods)
+        val destination = route(entry, false, LaunchCheck(game, failure, previous, (game as? Ready)?.modError))
         // 只在实际发起下一局时记一次。反复打开同一次崩溃的管理页不累计。
         if (destination is Start && previous != failure?.reason) {
             preferences.edit().putString("previous-failure", failure?.reason).commit()

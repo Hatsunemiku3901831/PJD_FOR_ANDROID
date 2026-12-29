@@ -186,7 +186,7 @@ Eden 例只把作者换成 Other，成绩键变为 `mods-eden-other-6584c25f-136
 
 - 歌单 `roster.tsv` 为 UTF-8 无表头，每行四列，TAB 分隔，LF 结束。依次写运行号、完整成绩键、整曲修订、极限掩码。extreme 0 置 1，extreme 1 置 2，按位或得 0 至 3。无新增歌可以为空。不得重号、重键或占官方号。歌单损坏须在接触存档前退出。逐列说明见[交给游戏的表](tables.md)。
 - `extension_jp108` 在日版 1.0.9 仍叫此名。`WITHOUT ROWID`，主键依次为 `song TEXT, revision TEXT, rules TEXT, mode INTEGER`，另有 `data BLOB`，各列都 `NOT NULL`。检查 `typeof(data)='blob'` 且长度 4592。槽步长 `0x11F4`，跳过前 4 字节运行号，后 `0x11F0` 原样保存。取出后填当前运行号。主档成功提交后才提交扩展记录。
-- 固定标准模式为 0。自动演奏走隔离的测试目录，不能借玩家的库。换规则或修订时留旧主键，换回原谱还能读。PJDIOS 的 `tests/extension/test.c`、`tests/score_catalog/test.c` 有对应的用例，没有导入，C2 要用时再取。
+- 固定标准模式为 0。自动演奏走隔离的测试目录，不能借玩家的库。换规则或修订时留旧主键，换回原谱还能读。【实，仅电脑】[固定用例](../../tests/extension/test.c)覆盖换号、换谱、模式和规则隔离。原版或没有生效导入歌时，仍用同一套回调，传空歌单和 `:memory:`，已有文件库保持原样。
 
 1.0.9 的规则指纹由下列单行紧凑 JSON 的 UTF-8 字节算 SHA-256，不计末尾换行。已核为 `d4bcb1f3556234bfa92a6649a7ef2aff2cec2fe1dc2132ad809ec564439a56d6`。它是固定值，不能随背景或装了哪些插件重算。`main` 是日版 1.0.9 原版 `main` 的摘要，不是改写后的。
 

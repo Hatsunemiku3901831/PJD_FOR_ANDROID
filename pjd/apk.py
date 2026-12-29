@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-from pjd import config, runtime
+from pjd import config, modkit, runtime
 from pjd.elf import check_elf
 from pjd.toolchain import TOOLS
 
@@ -71,7 +71,8 @@ def copy_changed(source, target):
 def gradle(cfg):
     env = dict(os.environ, JAVA_HOME=str(cfg.tools["jdk"]), ANDROID_HOME=str(cfg.tools["platform"].parents[1]),
                GRADLE_USER_HOME=str(cfg.build / "gradle-home"), ANDROID_USER_HOME=str(cfg.root / "private/android-user"))
-    command = [cfg.executable("gradle"), "--console=plain", ":app:assembleDebug", ":app:testDebugUnitTest",
+    command = [cfg.executable("gradle"), "--console=plain", f"-PpjdKernel={modkit.kernel_digest(cfg)}",
+               ":app:assembleDebug", ":app:testDebugUnitTest",
                ":app:assembleRelease", ":app:testReleaseUnitTest"]
     if cfg.main != cfg.root:
         store = cfg.main / "private/android-user/debug.keystore"

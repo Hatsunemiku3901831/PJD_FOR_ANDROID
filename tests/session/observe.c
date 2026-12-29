@@ -1,5 +1,6 @@
 #include "dm.h"
 #include "pjd_host.h"
+#include "../../native/devmods/host/PJDNames.h"
 #include <sys/mman.h>
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "observe.c:%d  %s\n", __LINE__, #x); exit(1); } } while (0)
@@ -35,6 +36,7 @@ int dm_guest_as_contains(uintptr_t address) {
     return address - (uintptr_t)guest < GUEST_SIZE;
 }
 double dm_log_elapsed(void) { return 0; }
+uint32_t thr_cur_handle(void) { return 0; }
 uint64_t now_ns(void) { abort(); }
 uint64_t guest_ns(void) { abort(); }
 void guest_clock_read_wait(void) { abort(); }
@@ -57,6 +59,21 @@ static uint64_t old_entry(void *arg) {
 static void old_gate(const uint64_t *regs) {
     CHECK(regs[19] == 19);
     ++legacy_calls;
+}
+
+// 从同布局门帧恢复衣装和配饰名参数，写入点由宿主接口给出。
+static void names_sp(void) {
+    uint64_t frame[128] = {0};
+    frame[99] = (uintptr_t)&frame[100];
+    CHECK(pjd_guest_sp(frame) == frame[99] + 16);
+    for (int kind = 1; kind <= 2; ++kind) {
+        uint32_t *field = (uint32_t *)(pjd_guest_sp(frame) + (kind == 1 ? 0xb0 : 0x88));
+        *field = 769;
+        pjd_names[kind][769] = kind == 1 ? "module" : "item";
+        frame[0] = 0;
+        pjd_name_gate(frame, kind);
+        CHECK(frame[0] == (uintptr_t)pjd_names[kind][769]);
+    }
 }
 
 static void compare(const char *site, int writes, int count) {
@@ -169,6 +186,7 @@ static void *worker(void *id) {
 }
 
 int main(void) {
+    names_sp();
     CHECK(pjd_main_base() == (uintptr_t)image && !strcmp(pjd_main_build(), g_mod[1].build_id));
     CHECK(!pjd_gate_present(18));
     REGISTER(first, 274);

@@ -24,8 +24,9 @@ class RomfsCTest(unittest.TestCase):
 
     def test_runner_sends_fixture_and_runs_romfs(self):
         with patch("pjd.ctest.subprocess.check_output", return_value="z device model:ALT_AL00\n"), \
-                patch("pjd.ctest.subprocess.run") as adb:
+                patch("pjd.ctest.subprocess.run") as adb, patch("pjd.ctest.score_cases") as scores:
             ctest.run(["adb"], Path("out"))
+        scores.assert_called_once_with(["adb", "-s", "z"], Path("out"))
         _, push, run, cleanup = [call.args[0] for call in adb.call_args_list]
         for name in ("romfs_image", "fixture.img", "many.img", "files.map"):
             self.assertIn(Path("out") / name, push)

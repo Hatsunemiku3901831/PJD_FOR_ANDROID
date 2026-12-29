@@ -16,7 +16,7 @@ THERMAL = "dumpsys battery | grep temperature; dumpsys thermalservice | grep 'Th
 FOCUS = (memory.WINDOW_FOCUS + " | "
          rf"grep -E '[[:space:]]{re.escape(PACKAGE)}/({re.escape(PACKAGE)})?\.GameActivity([[:space:]}}]|$)'")
 BASELINE = "[memory] lazy=2 image_blocks=0 compact=1 sets=512"
-EVENTS = (r"\[play\] |\[memory\] lazy=|DM_CTL: (press |env PJD_)|fs mount savedata:|save commit #1:|three plain renames|"
+EVENTS = (r"\[play\] |\[scores\] |\[memory\] lazy=|DM_CTL: (press |env PJD_)|fs mount savedata:|save commit #1:|three plain renames|"
           r"\[movie\] (Stop|AVC: output)|\[nvn\] on-screen up to frame |FATAL |CRASH sig=")
 SESSION = "files/test/session"
 ERRORS = (OSError, ValueError)

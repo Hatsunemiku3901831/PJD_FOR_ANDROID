@@ -1,5 +1,6 @@
 """运行层工具和宿主构建的唯一入口。"""
 
+import hashlib
 import os
 import re
 import subprocess
@@ -12,8 +13,12 @@ RUNTIME = ROOT / "native/runtime"
 DM = RUNTIME / "nxnative/dm"
 PLAY_SOURCES = (ROOT / "features/play-events/native/events.c", ROOT / "features/autoplay/native/autoplay.c",
                 ROOT / "native/session/session.c")
+SCORE_SOURCES = (ROOT / "features/long-lyrics/native/lyrics.c", ROOT / "features/long-lyrics/native/observer.c",
+                 ROOT / "features/song-limit/native/extension.c", ROOT / "native/eden/eden.c")
+SQLITE = ROOT / "native/third_party/sqlite"
 HOST_SOURCES = (ROOT / "native/ext/hooks.c", ROOT / "native/session/pjd_host.c",
-                ROOT / "native/session/keyboard.c", ROOT / "native/session/play_state.c", *PLAY_SOURCES)
+                ROOT / "native/session/keyboard.c", ROOT / "native/session/play_state.c", *PLAY_SOURCES,
+                *SCORE_SOURCES, ROOT / "native/session/scores.c")
 
 
 def shader_inventory(path, report):
@@ -42,6 +47,7 @@ def app_assets(profile):
 def build_host(config, profile, out, sources=(), *, release=False, adrenotools=False):
     from pjd.generate import input_headers
     input_headers(profile, out / "gen" / profile.name)
+    score_headers(profile, out / "gen" / profile.name)
     write_sources(out, profile.name, (*HOST_SOURCES, *sources))
     command = [config.executable("python"), "-B", DM / "android/build.py", "--lib", "--game", profile.name,
                "--ndk", config.tools["ndkRuntime"], "--out", out]
@@ -54,6 +60,26 @@ def build_host(config, profile, out, sources=(), *, release=False, adrenotools=F
     return out / "libdmhost.so"
 
 
+def score_headers(profile, out):
+    from pjd import scores
+
+    for suffix, expected in (
+        ("c", "0ec0baba5c3f7d2a1b50193495f90d4336bf218d7d10ee29af0c7dedf16d3156"),
+        ("h", "f821ac60994e722952dafe717d3a6c46cb10092e4d2ae426f96b5012408dcbf2"),
+    ):
+        source = SQLITE / ("sqlite3." + suffix)
+        if hashlib.sha3_256(source.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"{source.name} 与 SQLite 官方合并源码不符")
+    headers = [SQLITE / "sqlite3.h", SCORE_SOURCES[1].with_suffix(".h"), SCORE_SOURCES[2].with_suffix(".h"),
+               SCORE_SOURCES[0].with_suffix(".h")]
+    data = {path.name: f'#include "{os.path.relpath(path, out).replace(os.sep, "/")}"\n' for path in headers}
+    data["score_layout.h"] = scores.header(profile)
+    for name, text in data.items():
+        path = out / name
+        if not path.exists() or path.read_text("utf-8") != text:
+            path.write_text(text, "utf-8", newline="\n")
+
+
 def write_sources(out, game, files):
     manifest = out / "gen" / game / "ext_sources.h"
     manifest.parent.mkdir(parents=True, exist_ok=True)
@@ -64,8 +90,15 @@ def write_sources(out, game, files):
     for i, (path, group) in enumerate(zip(files, names)):
         shared = sorted(name for name in group if counts[name] > 1)
         lines.extend(f"#define {name} ext_{i}_{name}" for name in shared)
+        if path in SCORE_SOURCES:
+            lines.extend(("#define gate_obs_set pjd_gate_set", "#define gate_obs_present pjd_gate_present"))
         lines.append(f'#include "{path.resolve().as_posix()}"')
+        if path in SCORE_SOURCES:
+            lines.extend(("#undef gate_obs_set", "#undef gate_obs_present"))
         lines.extend(f"#undef {name}" for name in shared)
+    if ROOT / "native/session/scores.c" in files:
+        lines[:0] = ["#define SQLITE_OMIT_LOAD_EXTENSION 1",
+                      f'#include "{(SQLITE / "sqlite3.c").as_posix()}"']
     contents = "\n".join(lines) + "\n"
     if not manifest.is_file() or manifest.read_text("utf-8") != contents:
         manifest.write_text(contents, "utf-8", newline="\n")

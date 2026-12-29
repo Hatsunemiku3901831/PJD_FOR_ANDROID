@@ -49,11 +49,24 @@ class GameProbeActivity : Activity() {
         if (history.running()) throw IOException("游戏没有退出。")
         if (operation == "report") return history.lastFailure(GameMode.TEST)?.message ?: "正常"
         if (operation !in listOf("launch", "play", "write:1")) throw IOException("未知操作。")
-        val checked = inspectGame(getExternalFilesDir(null))
+        val body = intent.getBooleanExtra("body", false)
+        val withLayer = intent.getBooleanExtra("layer", false)
+        val without = intent.getBooleanExtra("withoutMods", false)
+        val mods = if (withLayer && !without) files.root.resolve(if (body) "mods-body" else "mods") else null
+        val checked = inspectGame(getExternalFilesDir(null), filesDir = filesDir, bodyOnly = body, mods = mods)
         if (checked is Unavailable) throw IOException(checked.reason)
+        checked as Ready
+        // 仅调试入口可用尚未开启宽表的模块做单层对照，仍按实装镜像核对试验层。
+        val ready = if (mods != null && checked.baseMap == null) {
+            checked.withResult(mods, baseKey(checked.files.aoc))
+        } else checked
+        ready.modError?.let { throw IOException(it) }
+        if (mods != null && ready.layer == null) throw IOException("没有挂载测试层。")
         TestSessionSignal.register(applicationContext)
-        val launch = GameActivity.launch(this, checked as Ready, GameMode.TEST)
+        val launch = GameActivity.launch(this, ready, GameMode.TEST, without)
         val environment = launch.getBundleExtra(GameActivity.ENVIRONMENT)!!
+        if (intent.getBooleanExtra("fs", false)) environment.putString("DM_FS", "1")
+        if (intent.getBooleanExtra("scores", false)) environment.putString("PJD_SCORE_PROBE", "1")
         val autoplay = if (operation == "play") intent.getStringExtra("autoplay") else "off"
         val delay = if (operation == "play") intent.getIntExtra("delay_ms", 0) else 0
         if (autoplay !in listOf("off", "judge", "input") || (delay != 0 && !(delay == 60 && autoplay == "input")))

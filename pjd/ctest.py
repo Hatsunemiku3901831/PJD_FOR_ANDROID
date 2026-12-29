@@ -1,11 +1,12 @@
 """编译和运行安卓 arm64 宿主用例。"""
 
+import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from pjd import config, romfs_image, runtime
+from pjd import config, romfs_image, runtime, score_check
 
 REMOTE = "/data/local/tmp/pjdfa-native"
 PROGRAMS = ("observe", "menu", "menu-action", "romfs_image", "input", "descriptor_pool", "autoplay")
@@ -51,7 +52,10 @@ def build(cfg, out):
                     "-I", dm / "third_party/vulkan-headers/include", session / "descriptor_pool.c",
                     "-lm", "-o", out / "descriptor_pool"], check=True, timeout=30)
     romfs_fixtures(out)
-    print(f"已构建 {library.name} 和 {len(PROGRAMS)} 个测试程序")
+    scores = out / "scores-test"
+    scores.mkdir(exist_ok=True)
+    score_check.build(cfg, cc, scores, generated, lambda cmd: subprocess.run(cmd, check=True, timeout=60))
+    print(f"已构建 {library.name} 和 {len(PROGRAMS) + len(score_check.PROGRAMS)} 个测试程序")
 
 
 def romfs_fixtures(out):
@@ -89,10 +93,23 @@ def run(adb, out):
         subprocess.run([*adb, "push", *(out / name for name in PROGRAMS + FIXTURES), REMOTE], check=True, timeout=30)
         tests = " && ".join(f"./{name}" for name in PROGRAMS)
         subprocess.run([*adb, "shell", f"cd {REMOTE} && chmod 700 {names} && {tests}"], check=True, timeout=210)
+        score_cases(adb, out)
     finally:
         subprocess.run([*adb, "shell", f"cd {REMOTE} && rm -f {names} {' '.join(FIXTURES)} && "
-                        f"rm -rf work && cd .. && rmdir {REMOTE}"],
+                        f"rm -rf work scores-test && cd .. && rmdir {REMOTE}"],
                        check=True, timeout=10)
+
+
+def score_cases(adb, out):
+    with tempfile.TemporaryDirectory(dir=out) as tmp:
+        before = Path(tmp) / "scores-test"
+        shutil.copytree(out / "scores-test", before)
+        score_check.fixtures(before)
+        subprocess.run([*adb, "push", before, REMOTE], check=True, timeout=30)
+        subprocess.run([*adb, "shell", f"cd {REMOTE}/scores-test && sh run.sh"], check=True, timeout=60)
+        after = Path(tmp) / "readback"
+        subprocess.run([*adb, "pull", f"{REMOTE}/scores-test", after], check=True, timeout=30)
+        score_check.verify(before, after)
 
 
 if __name__ == "__main__":

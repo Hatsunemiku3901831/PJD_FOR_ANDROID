@@ -21,7 +21,8 @@
     "native/extension.h": "dm/host/extension.h"
   },
   "gates": [
-    18
+    18,
+    280
   ],
   "env": {},
   "order": 1,
