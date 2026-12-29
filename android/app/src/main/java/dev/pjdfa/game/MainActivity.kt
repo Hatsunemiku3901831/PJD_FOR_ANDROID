@@ -180,7 +180,7 @@ class MainActivity : Activity() {
 
     private fun showManager(page: Manage, notice: String? = null, restoring: Boolean = false) {
         if (started) library.finish = prepared
-        library.open()
+        library.open(playing)
         manager.show(page, playing, notice, restoring)
         visible = true
     }

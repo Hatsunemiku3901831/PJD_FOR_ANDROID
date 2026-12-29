@@ -77,6 +77,7 @@ class Probe:
         start = time.monotonic()
         with self.target.stage("工作进程采样", 600):
             while self.active(step):
+                require(time.monotonic() < start + len(samples) + 1, f"第 {len(samples)} 秒已错过，不能补采")
                 samples.append(meter.sample(pid, len(samples)))
                 time.sleep(max(0, start + len(samples) - time.monotonic()))
         require(samples and meter.pid() == pid, "工作进程已变或没有采到内存")

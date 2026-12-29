@@ -77,6 +77,25 @@ class ManagerProbeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "512"):
             device.measure(2)
 
+    @patch("pjd.manager_probe.time")
+    @patch("pjd.manager_probe.work_probe.Probe")
+    def test_worker_sample_cannot_make_up_a_missed_second(self, meter, clock):
+        self.target.stage.return_value = nullcontext()
+        device = probe.Probe(self.target, self.home / "logs")
+        meter.return_value.pid.return_value = 81
+        device.active = Mock(side_effect=[True, True, False])
+        elapsed = [0.0]
+        clock.monotonic.side_effect = lambda: elapsed[0]
+
+        def sample(pid, index):
+            elapsed[0] += (2.3, 0.1)[index]
+            return (120, 140)[index] * 1024
+
+        meter.return_value.sample.side_effect = sample
+        with self.assertRaisesRegex(ValueError, "第 1 秒"):
+            device.measure(1)
+        self.assertEqual(meter.return_value.sample.call_count, 1)
+
     def test_comparison_checks_every_step_and_file(self):
         actions = list(steps())
         self.assertEqual([name for name, _ in actions], [

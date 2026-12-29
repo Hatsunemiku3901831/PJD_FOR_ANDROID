@@ -98,6 +98,7 @@ internal class LibrarySession(
     private var jobId = 0L
     private var cancelling = false
     private var repair = false
+    private var deferredOpen = false
     private var cancel: (() -> Unit)? = null
     var editError: String? = null
         private set
@@ -250,6 +251,10 @@ internal class LibrarySession(
         }
     }
 
+    fun reopenIfIdle(playing: Boolean) {
+        if (deferredOpen && !playing && !busy) open()
+    }
+
     // 先让内核收完 publishing，再读列表。保留中断提示，不能自动重做导入。
     fun open() {
         preparing = true
@@ -258,7 +263,9 @@ internal class LibrarySession(
             val error = response.failure()
             if (error != null) return@call reportFailure(error)
             val data = response.getValue("ok").jsonObject
+            deferredOpen = data.string("state") == "busy"
             repair = data.string("state") == "base"
+            if ((status as? ActivityStatus.Failure)?.code == "busy") status = null
             if (status !is ActivityStatus.Failure) {
                 val messages = data.array("messages").map { it.jsonPrimitive.content }
                 if (messages.isNotEmpty()) reportFailure(ActivityStatus.Failure("open", messages.joinToString("\n")))

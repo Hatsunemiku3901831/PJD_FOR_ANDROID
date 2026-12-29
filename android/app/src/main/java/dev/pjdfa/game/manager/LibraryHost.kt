@@ -21,8 +21,8 @@ internal class LibraryHost(private val app: Context) {
     var failure: String? = null
         private set
 
-    fun open() {
-        if (opened) return
+    fun open(playing: Boolean = false) {
+        if (opened) return session.reopenIfIdle(playing)
         opened = true
         session.open()
     }

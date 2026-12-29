@@ -133,6 +133,22 @@ class LibraryOrderTest {
         }
     }
 
+    @Test fun interruptedPublicationFinishesOnFirstIdleVisit() {
+        val session = opened()
+        session.apply()
+        next("device-apply").fail("interrupted")
+        next("device-open").ok(buildJsonObject { put("state", "busy") })
+        next("device-list").fail("busy")
+        session.reopenIfIdle(playing = true)
+        assertTrue(requests.isEmpty())
+        session.reopenIfIdle(playing = false)
+        next("device-open").ok(buildJsonObject { put("state", "ready") })
+        next("device-list").list("已发布")
+        assertEquals("已发布", session.library!!.current)
+        session.reopenIfIdle(playing = false)
+        assertTrue(requests.isEmpty())
+    }
+
     @Test fun missingBaseAndSaveTransfersBlockOperations() {
         val session = LibrarySession(api, initiallyPreparing = true)
         assertTrue(session.busy)
