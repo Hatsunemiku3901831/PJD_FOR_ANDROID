@@ -2,7 +2,7 @@
 
 **范围** 管理器界面、方案、导入流程、`:work` 服务、一键安装。
 
-**现状** 【实】[内核接口](../formats/kernel.md)已从 Mate X3 的调试入口经 Binder 和 JNI 调用。自制单曲包的应答和电脑命令行逐字节相同。界面由 M1 先用假内核做，M2 接上真内核。
+**现状** 【实】[内核接口](../formats/kernel.md)已从 Mate X3 的调试入口经 Binder 和 JNI 调用。自制单曲包的应答和电脑命令行逐字节相同。【静】M1 甲的管理页先用调试数据。此时应用更改只影响预览，M2 才接工作服务。
 
 出处：`R/` = 本机 `local/research/`，`旧/` = 旧工程 `96b04b0`。
 
@@ -11,7 +11,7 @@
 **用户定的**
 - 单独的界面，参考 DMM 和 DML。它就是应用的首页，没有另外的启动器页面。
 - 五个入口见[规格](../SPEC.md)第 4 节。
-- 【静】当前[管理页](../../android/app/src/main/java/dev/pjdfa/game/manager/ManagerPage.kt)提供启动、返回游戏、导入导出存档及恢复上一份。游戏运行时停用换档。连续两局同一原因失败，优先显示「不带 MOD 启动」，只影响本次挂载。ZIP、7z、RAR 分享只查询文件名和显示确认页。
+- 【静】[管理页](../../android/app/src/main/java/dev/pjdfa/game/manager/ManagerPage.kt)顶部可启动或返回游戏。右上角的设置提供自动演奏、存档导出和导入、恢复上一份。游戏运行时停用换档。连续两局同一原因失败，优先显示「不带 MOD 启动」，只影响本次挂载。ZIP、7z、RAR 分享只查询文件名和显示确认页。
 - 首发有方案和一键安装，不做网站浏览和更新检查。
 
 **做成什么样**
@@ -19,6 +19,23 @@
 - 比 DMM 多三样：哪首歌被哪个包盖住；曲号、衣装号和空间还剩多少；每个包收了什么、没收什么、为什么。
 - 点“应用更改”才写给游戏，重启游戏生效。失败就留着上次的结果。
 - 界面只调内核的接口，不自己存 MOD 的状态，也不写 MOD 规则。收什么见 [MODS](../MODS.md)。
+
+**列表与详情**
+
+- 【静】[列表](../../android/app/src/main/java/dev/pjdfa/game/manager/PackList.kt)最上面的包优先。长按行或直接拖左侧手柄，靠近上下边缘会滚动，松手提交次序。轻点手柄可移到顶部、底部，或确认删除。搜索包名、作者或项目名后，排序仍提交全部包的身份，未拖动的包保持相对顺序。
+- 【静】点名称看[详情](../../android/app/src/main/java/dev/pjdfa/game/manager/PackDetail.kt)。说明与来源按纯文字显示，长说明可展开。宽屏左侧放方案和余量，右侧仍是一列包。看详情时，左侧改放作者和说明。返回先关详情、搜索，再沿用原来的游戏去向。
+- 【静】[主进程状态](../../android/app/src/main/java/dev/pjdfa/game/manager/LibrarySession.kt)保留当前操作、结果、搜索和滚动位置，换页或转屏不重复开始应用。调试版的[独立入口](../../android/app/src/debug/java/dev/pjdfa/game/ManagerProbeActivity.kt)要求 DUMP 权限，单独持有一套自制数据，不启动游戏、不操作存档。正式源集未接库时保留游戏、存档和演奏入口。
+- 【实，仅电脑】[调试用例](../../android/app/src/testDebug/java/dev/pjdfa/game/manager/LibrarySessionTest.kt)在 300 个包里核对 1,500 组拖动位置。开关、同号遮盖、缺号、半数收下、取消和应用失败的预览通过。[正式用例](../../android/app/src/testRelease/java/dev/pjdfa/game/manager/NoSamplesTest.kt)核对正式类路径中没有预览入口和样本。系统触摸及滑动慢帧另上真机验收。
+
+**调试数据字段**
+
+【静】[调试实现](../../android/app/src/debug/java/dev/pjdfa/game/manager/SampleLibrary.kt)沿用[库操作](../formats/kernel.md#3-库)的请求和成功、失败结构。开关、排序、删除或应用成功后再取一次 `device-list`。下列补充显示字段待 M2 在工作服务一侧接齐。
+
+| 位置 | 内容 |
+| --- | --- |
+| 列表 | `preparing` 和空库分开。`enabledCount` 为启用包数。`remaining` 中 `songs`、`costumes` 是可用编号数，`bytes` 为剩余字节数。`shortage` 非零时 `warning` 点名未入选的歌 |
+| 包 | `source` 用 `name` 或 `site`、`type`、`id`。`description` 为配置原文。`labels` 可列 `song`、`scene`、`costume`、`resource`，`summary` 是给列表的简短提示 |
+| 逐项 | `songs`、`scenes`、`costumes`、`items`、`resources` 各项用 `title` 和 `status`。`ok` 收下，`rejected` 未收，`covered` 被盖住，`deferred` 待分号，`off` 停用。`winner` 为胜者身份，`reason` 写出包名和原因，`notice` 为附注 |
 
 **进程** 【实】[WorkClient](../../android/app/src/main/java/dev/pjdfa/game/work/WorkClient.kt) 把导入交给 `:work`。只有明确提交任务才启动服务，断开后不自动再拉起。在 Mate X3 上用自制包核对了 344122 字节应答、排队、取消和六次有意退出。主进程与游戏进程均未装载 Swift 内核或工作 JNI。
 

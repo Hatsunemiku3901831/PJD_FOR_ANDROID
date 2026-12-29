@@ -5,10 +5,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import dev.pjdfa.game.AutoPlaySetting
 import dev.pjdfa.game.Entry
 import dev.pjdfa.game.Manage
@@ -26,37 +23,71 @@ internal class ManagerPage(
         const val IMPORT = 2
     }
 
-    fun show(page: Manage, playing: Boolean, notice: String? = null) = content {
-        line(notice ?: page.reason ?: if (playing) "游戏正在运行，返回后继续。" else "游戏尚未启动。")
-        if (playing) {
-            button("返回游戏") { enter(Entry.ICON) }
-        } else {
-            val start = if (page.reason == null) "启动游戏" else "再试一次"
-            val play = { enter(Entry.RETRY) }
-            val without = { enter(Entry.WITHOUT_MODS) }
-            if (!page.withoutModsFirst) button(start, action = play)
-            button("不带 MOD 启动", action = without)
-            if (page.withoutModsFirst) button(start, action = play)
-        }
-        line("MOD 列表还没做好")
-        addView(AutoPlaySetting(context).view())
-        line(if (playing) "退出游戏后可管理存档和成绩。" else "存档和成绩")
-        button("导出存档", !playing) { choose(EXPORT) }
-        button("导入存档", !playing) { choose(IMPORT) }
-        button("恢复上一份", !playing) {
-            confirmReplacement("恢复上一份存档和成绩？") {
-                transfer { it.restoreLatest(); "已恢复上一份存档和成绩。" }
-            }
-        }
+    private var screen: LibraryScreen? = null
+    private var dialog: AlertDialog? = null
+
+    fun show(page: Manage, playing: Boolean, notice: String?, restoring: Boolean) {
+        detach()
+        if (notice != null) appLibrary.saved(notice)
+        // 新的启动失败先展示处理办法，转屏则保留正在读的内容。
+        if (page.reason != null && !restoring) appLibrary.cursor.launchProblem()
+        screen = LibraryScreen(context, appLibrary, page, playing, enter, { tools(playing) }) {
+            dialog = AlertDialog.Builder(context).setTitle(R.string.manager_import)
+                .setMessage(R.string.manager_wait_import).setPositiveButton(R.string.manager_close, null).show()
+        }.also { it.show() }
     }
 
-    fun busy() = content { line("正在处理存档和成绩…") }
+    fun remember() = screen?.remember()
+    fun back() = screen?.back() == true
 
-    fun confirm(names: List<String>) = content {
-        line("确认导入 MOD")
-        if (names.isEmpty()) line("没有收到可显示的文件。") else names.forEach { line(it) }
-        line("导入还没做好，未读取压缩包内容。")
-        button("关闭") { this@ManagerPage.context.finishAndRemoveTask() }
+    fun detach() {
+        dialog?.dismiss()
+        dialog = null
+        screen?.detach()
+        screen = null
+    }
+
+    private fun tools(playing: Boolean) = with(context) {
+        val box = column()
+        box.pad(20, 10)
+        fun choice(label: Int, enabled: Boolean = true, click: () -> Unit) {
+            box.place(action(label, enabled = enabled) { dialog?.dismiss(); click() }, top = 8)
+        }
+        if (!playing) choice(R.string.manager_without) { enter(Entry.WITHOUT_MODS) }
+        box.place(AutoPlaySetting(this).view().apply {
+            setTextColor(PAPER)
+            minimumHeight = dp(52)
+        }, top = 6)
+        box.place(words(getString(if (playing) R.string.save_disabled else R.string.save_heading), 15, SOFT), top = 10)
+        val available = !playing && !appLibrary.applying
+        choice(R.string.save_export, available) { choose(EXPORT) }
+        choice(R.string.save_import, available) { choose(IMPORT) }
+        choice(R.string.save_restore, available) {
+            confirmReplacement(R.string.save_confirm_restore) {
+                transfer { it.restoreLatest(); getString(R.string.save_restored) }
+            }
+        }
+        dialog = AlertDialog.Builder(this).setTitle(R.string.manager_tools)
+            .setView(scroller(box)).setNegativeButton(R.string.manager_close, null).show()
+    }
+
+    fun busy() = content(R.string.save_processing) {}
+
+    fun confirm(names: List<String>) = content(R.string.manager_share) {
+        if (names.isEmpty()) place(context.words(context.getString(R.string.manager_no_file), 16))
+        else names.forEach { place(context.words(it, 16), top = 8) }
+        place(context.words(context.getString(R.string.manager_wait_import), 15, SOFT), top = 16)
+        place(context.action(R.string.manager_close) { this@ManagerPage.context.finishAndRemoveTask() }, top = 18)
+    }
+
+    private fun content(title: Int, body: LinearLayout.() -> Unit) {
+        detach()
+        val column = context.column().apply {
+            pad(20, 20)
+            place(context.words(context.getString(title), 23, bold = true))
+            body()
+        }
+        context.present(context.scroller(column))
     }
 
     @Suppress("DEPRECATION")
@@ -67,7 +98,7 @@ internal class ManagerPage(
             is List<*> -> stream.filterIsInstance<Uri>()
             else -> emptyList()
         }
-        return uris.map { displayName(it) ?: it.lastPathSegment ?: "未命名压缩包" }
+        return uris.map { displayName(it) ?: it.lastPathSegment ?: context.getString(R.string.manager_file) }
     }
 
     private fun displayName(uri: Uri): String? {
@@ -86,7 +117,7 @@ internal class ManagerPage(
     private fun choose(operation: Int) {
         val action = if (operation == EXPORT) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT
         val picker = Intent(action).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
-        if (operation == EXPORT) picker.putExtra(Intent.EXTRA_TITLE, "存档和成绩.zip")
+        if (operation == EXPORT) picker.putExtra(Intent.EXTRA_TITLE, context.getString(R.string.save_title))
         context.startActivityForResult(picker, operation)
     }
 
@@ -94,54 +125,26 @@ internal class ManagerPage(
         val resolver = context.contentResolver
         when (operation) {
             EXPORT -> transfer { archive ->
-                val output = resolver.openOutputStream(uri, "wt") ?: throw IOException("无法创建备份。")
+                val output = resolver.openOutputStream(uri, "wt") ?: throw IOException(context.getString(R.string.save_error_create))
                 output.use(archive::exportTo)
-                "已导出存档和成绩。"
+                context.getString(R.string.save_exported)
             }
-            IMPORT -> confirmReplacement("导入所选的存档和成绩？") {
+            IMPORT -> confirmReplacement(R.string.save_confirm_import) {
                 transfer { archive ->
-                    val input = resolver.openInputStream(uri) ?: throw IOException("无法读取所选的文件。")
+                    val input = resolver.openInputStream(uri) ?: throw IOException(context.getString(R.string.save_error_read))
                     input.use(archive::importFrom)
-                    "已导入存档和成绩。"
+                    context.getString(R.string.save_imported)
                 }
             }
         }
     }
 
-    private fun confirmReplacement(title: String, replace: () -> Unit) {
-        AlertDialog.Builder(context)
+    private fun confirmReplacement(title: Int, replace: () -> Unit) {
+        dialog = AlertDialog.Builder(context)
             .setTitle(title)
-            .setMessage("将替换本机数据。操作前会自动备份当前的存档和成绩，可用「恢复上一份」撤销。")
-            .setNegativeButton("取消", null)
-            .setPositiveButton("继续") { _, _ -> replace() }
+            .setMessage(R.string.save_warning)
+            .setNegativeButton(R.string.manager_cancel, null)
+            .setPositiveButton(R.string.manager_continue) { _, _ -> replace() }
             .show()
-    }
-
-    private fun content(body: LinearLayout.() -> Unit) {
-        val margin = (20 * context.resources.displayMetrics.density).toInt()
-        val column = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(margin, margin, margin, margin)
-            addView(TextView(context).apply { textSize = 25f; setText(R.string.mod_manager) })
-            body()
-        }
-        context.setContentView(ScrollView(context).apply { addView(column) })
-    }
-
-    private fun LinearLayout.line(label: String) {
-        addView(TextView(context).apply {
-            text = label
-            textSize = 17f
-            setPadding(0, paddingTop + (12 * resources.displayMetrics.density).toInt(), 0, paddingBottom)
-        })
-    }
-
-    private fun LinearLayout.button(label: String, enabled: Boolean = true, action: () -> Unit) {
-        addView(Button(context).apply {
-            text = label
-            isAllCaps = false
-            isEnabled = enabled
-            setOnClickListener { action() }
-        })
     }
 }

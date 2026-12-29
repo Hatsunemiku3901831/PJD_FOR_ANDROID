@@ -22,7 +22,7 @@ class MainActivity : Activity() {
     }
 
     private val flow by lazy { LaunchFlow(applicationContext) }
-    private val manager by lazy { ManagerPage(this, ::enter, ::transfer) }
+    private val manager by lazy { ManagerPage(this, { enter(it) }, ::transfer) }
     private var request = 0
     private var visible = false
     private var playing = false
@@ -33,7 +33,7 @@ class MainActivity : Activity() {
         super.onCreate(state)
         // Android 12 及以上保留启动画面，直到确定需要显示管理器。
         window.decorView.viewTreeObserver.addOnPreDrawListener { visible }
-        enter(intent.entry())
+        enter(intent.entry(), restoring = state != null)
         // 内核中断后的核对可能要读整座库，独立于图标的快速检查。
         WorkClient(this).recover { previous ->
             previous?.let {
@@ -59,7 +59,7 @@ class MainActivity : Activity() {
         else -> Entry.ICON
     }
 
-    private fun enter(entry: Entry) {
+    private fun enter(entry: Entry, restoring: Boolean = false) {
         val from = intent
         dispatch {
             val decision = flow.open(entry)
@@ -70,7 +70,7 @@ class MainActivity : Activity() {
                 when (page) {
                     is Start -> startGame(page)
                     Resume -> resumeGame()
-                    is Manage -> showManager(page)
+                    is Manage -> showManager(page, restoring = restoring)
                     ConfirmImport -> {
                         manager.confirm(names)
                         visible = true
@@ -105,18 +105,25 @@ class MainActivity : Activity() {
         finishAndRemoveTask()
     }
 
+    override fun onStop() {
+        if (visible) manager.remember()
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        if (visible) manager.detach()
         super.onDestroy()
         if (handedOff && !recovering) exitProcess(0)
     }
 
     @Deprecated("主任务返回时要显式切回独立的游戏任务")
     override fun onBackPressed() {
+        if (visible && manager.back()) return
         if (playing) resumeGame() else finishAndRemoveTask()
     }
 
-    private fun showManager(page: Manage, notice: String? = null) {
-        manager.show(page, playing, notice)
+    private fun showManager(page: Manage, notice: String? = null, restoring: Boolean = false) {
+        manager.show(page, playing, notice, restoring)
         visible = true
     }
 

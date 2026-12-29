@@ -11,7 +11,7 @@ internal class AutoPlaySetting(private val context: Context) {
     fun mode() = if (enabled) GameMode.TEST else GameMode.NORMAL
 
     fun view() = CheckBox(context).apply {
-        text = "自动演奏（不计成绩）"
+        setText(R.string.manager_auto)
         isChecked = enabled
         setOnCheckedChangeListener { _, checked ->
             settings.edit().putBoolean("autoplay", checked).apply()
