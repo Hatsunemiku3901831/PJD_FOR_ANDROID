@@ -165,7 +165,7 @@ extension MergeInputs {
             } else {
                 // 镜像底用已校正的窄表。自备明文成员与表各自核验。
                 let db = try SpriteDB(Data(contentsOf: sprites))
-                images = try appendArt(db, deviceAtlas, additions.art, jpShape, wide: wide)
+                images = try appendArt(db, deviceAtlas, additions.art, jpShape, wide: wide, checkWork: AndroidWork.check)
             }
             for (name, data) in images { patch[name] = data }
             try registerStills(additions.stills, in: &patch, wide: wide)

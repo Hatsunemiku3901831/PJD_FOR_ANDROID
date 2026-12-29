@@ -149,7 +149,8 @@ SCENE_CASES = {
     "AndroidSceneRangeTests/setRange", "AndroidSceneLimitsTests/adjustable", "AndroidSceneLimitsTests/invalid",
 }
 ART = {"AndroidCoverTests/" + name for name in ("fullLogo", "rejectBounds", "combinations", "readFailure",
-                                                  "splitNames", "attached", "spriteLimit", "bc5")}
+                                                  "splitNames", "independent", "thumbnailCapacity", "thumbnailLifecycle",
+                                                  "spriteLimit", "bc5")} | {"ThumbnailSetTests/pages"}
 FONTS = {"AndroidFontTests/priority", "AndroidFontTests/emptyAndOverflow", "AndroidFontTests/hostGlyphs"}
 MODULES = {
     "costumes": {"AndroidCostumeTests/" + case for case in ("own", "unique", "several", "official", "missing",

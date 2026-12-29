@@ -84,7 +84,7 @@
 | --- | --- | --- | --- |
 | `gm_pv_list_tbl.farc` | 原有的槽和次序不动，往后追加 | `PVList` | K3，[单页](pv_db.md) |
 | `2d/spr_db.bin` | 日版原表加宽，再追加。没有 MOD 时用底里那份只加宽的 | `SpriteDB`、`Covers` | K3、C7、K7，[单页](spr_db.md) |
-| `2d/spr_sel_pvtmb.farc` 共用小图集 | 日版的这份是**加密归档，不解密**。可用自备明文 `spr_sel_pvtmb.bin` 合图，仅供自用。没有明文时小图随封面加载 | `Atlas`、`Covers`、`DeviceBase` | C4、K7 |
+| `2d/spr_sel_pvtmb.farc` 共用小图集 | 日版的这份是**加密归档，不解密**。可用自备明文 `spr_sel_pvtmb.bin` 合图，仅供自用。没有明文时写[独立组](spr_db.md#独立小图组) | `Atlas`、`Covers`、`DeviceBase` | C4、K7 |
 | `fontmap.farc` | 第 15、17 号字表追加新字，其余原样。这份没有加密；字库**贴图**归档是加密的，不解密，字形由宿主在贴图上传后补 | `ChineseFont` | K7、C8，补单页 |
 | `pv_db_switch.txt` | Mix Mode 的曲库，不写，只认里面的号已被占用 | `CatalogMerge` 的 `reservedIDs` | K3 |
 

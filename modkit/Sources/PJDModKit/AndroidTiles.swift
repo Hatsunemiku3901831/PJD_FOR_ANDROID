@@ -75,20 +75,3 @@ final class TileIndex {
         }
     }
 }
-
-// C4 第三法。保留封面原有三个精灵和两张纹理，把小图登记在同一组。
-func attachThumbnail(_ cover: Data, _ thumbnail: Data, source: String, target: String, filename: String) throws -> Data {
-    let sheet = try DeviceSprites(cover)
-    let (member, data) = try farcUnpack(thumbnail)
-    let tile = try DeviceSprites(data)
-    try require(member == "spr_sel_pvtmb.bin" && tile.names == [source] && tile.images.items.count == 1 &&
-                sheet.images.items.count == 2 && sheet.names.count == 3, "封面或小图的布局不符")
-    let images = DeviceTextures(tail: sheet.images.tail + 1, items: sheet.images.items + tile.images.items)
-    var row = Data(tile.rows[0])
-    row.put(0, [2])
-    let merged = DeviceSprites(textures: sheet.textures + ["MERGE_D5COMP_2"], names: sheet.names + [target],
-                               images: images, rows: sheet.rows + [row], modes: sheet.modes + tile.modes)
-    var raw = Data()
-    for part in merged.parts { raw.append(part) }
-    return try farcPack(filename, raw)
-}

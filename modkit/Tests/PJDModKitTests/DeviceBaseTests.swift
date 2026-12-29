@@ -52,7 +52,9 @@ struct DeviceBaseTests {
         #expect(try Data(contentsOf: appliedFile(fixture.mods, "rom_switch_cn/rom/2d/spr_db.bin")) == table)
         #expect(try Data(contentsOf: appliedFile(fixture.mods, "rom_switch_dlc/dlc_patch/rom/2d/spr_db.bin")) == table)
         let db = try SpriteDB(table, wide: true)
-        #expect(db.groups.count == 3926 + 2) // 新歌封面和静态背景各一组。
+        #expect(db.groups.count == 3926 + 3) // 新歌封面、独立小图和静态背景各一组。
+        #expect(db.groups[3927].name == "SPR_SEL_PVTMB_MOD")
+        #expect(map.split(separator: "\n").filter { $0.hasPrefix("/rom_switch/rom/2d/spr_sel_pvtmb_mod.farc\t") }.count == 1)
         let slot = try song["slot"].integer
         #expect(try listIDs(unpackList(Data(contentsOf: appliedFile(fixture.mods, listPath)))) == [1, 2, slot])
     }

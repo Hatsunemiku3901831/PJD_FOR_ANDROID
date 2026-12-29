@@ -146,6 +146,7 @@ func validateContents(_ doc: JSON, profile: URL, payload: @autoclosure () throws
     if !rows.isEmpty || fromJP {
         accepted.formUnion([databasePath, listPath, spritePath].map { "romfs/" + $0 })
         if thumbnails { accepted.insert("romfs/" + albumPath) }
+        else if !rows.isEmpty && files.get("romfs/" + tileArchive) != nil { accepted.insert("romfs/" + tileArchive) }
     }
     for (pack, song) in zip(packs, rows) {
         let slot = try song["slot"].integer, number = String(format: "%03d", slot)

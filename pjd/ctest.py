@@ -9,7 +9,7 @@ from pathlib import Path
 from pjd import config, phone, romfs_image, runtime, score_check
 
 REMOTE = "/data/local/tmp/pjdfa-native"
-PROGRAMS = ("observe", "menu", "menu-action", "romfs_image", "input", "descriptor_pool", "autoplay", "font")
+PROGRAMS = ("observe", "menu", "menu-action", "romfs_image", "input", "descriptor_pool", "autoplay", "font", "thumb_sets")
 FIXTURES = ("fixture.img", "many.img", "files.map")
 
 
@@ -54,6 +54,7 @@ def build(cfg, out):
                     "-lm", "-o", out / "descriptor_pool"], check=True, timeout=30)
     subprocess.run([*cc, "-DDM_ANDROID=1", "-include", "darwin_compat.h", *gfx, session / "font.c",
                     compat / "sha256.c", "-o", out / "font"], check=True, timeout=30)
+    subprocess.run([*cc, session / "thumb_sets.c", "-o", out / "thumb_sets"], check=True, timeout=30)
     romfs_fixtures(out)
     scores = out / "scores-test"
     scores.mkdir(exist_ok=True)

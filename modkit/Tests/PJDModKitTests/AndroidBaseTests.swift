@@ -54,6 +54,20 @@ struct AndroidBaseTests {
             let archive = try Data(contentsOf: appliedFile(f.mods, "rom_switch/rom/2d/spr_sel_pv\(code).farc"))
             #expect(try Atlas(farcUnpack(archive).1).ns == 3)
         }
+        // 内核版本和镜像都相同，换底时只跟随本次成员的有无，不能叠两份图。
+        #expect(!db.groups.contains { $0.name == tileGroup })
+        let plain = try DeviceFixture()
+        let separate = DeviceLibrary(root: f.mods, base: plain.library.base, catalog: plain.library.catalog)
+        _ = try separate.reapply(mounted: [])
+        let folder = try appliedFolder(f.mods)
+        let doc = try JSON.read(folder.appendingPathComponent("result.json").path)
+        #expect(try doc["base"].text == plain.library.base.androidKey())
+        let map = try String(contentsOf: folder.appendingPathComponent("files.map"), encoding: .utf8)
+        #expect(!map.contains("spr_sel_pvtmb.farc"))
+        let extra = try Atlas(farcUnpack(Data(contentsOf: appliedFile(f.mods, tileArchive))).1)
+        #expect(extra.sprites == Array(added.sprites.suffix(3)))
+        _ = try f.library.reapply(mounted: [])
+        #expect(try Data(contentsOf: appliedFile(f.mods, albumPath)) == album)
         let current = try appliedFolder(f.mods)
         var bad = original
         bad[bad.count - 1] ^= 1

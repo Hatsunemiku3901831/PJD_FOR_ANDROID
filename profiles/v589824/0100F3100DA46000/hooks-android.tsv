@@ -3,3 +3,8 @@ observe	play-events	0x884c90	535	f876d918	选曲 x19 菜单，x8 行数组，x9 
 observe	play-events	0x6d20ec	791	f9000e68	结算 x8 本局记录
 cut	dlc-patch	0x1f18b8	e0030036	1f2003d5	JP: always search the dlc_patch folder
 observe	song-limit	0x8822a0	280	528c2f88	恢复上次选曲，w22 是旧运行号，随机行为 -2
+observe	thumb-sets	0x77730	281	a93e4fb3	官方小图请求前，x0 从组 ID 换为起止指针，x1 保留空目录范围
+cut	thumb-sets	0x77734	1b6a1694	336a1694	小图请求从单组改为原生批量，沿用同一目录
+cut	thumb-sets	0x77a24	9f691694	ab691694	小图忙位改由原生批量合并，沿用原有等待分支
+observe	thumb-sets	0x6120d0	537	f81c0ff7	只在 x0 等于官方小图组 ID 时换入同一批，已有指针不动
+observe	thumb-sets	0x617e40	793	d10643ff	精灵管理器释放全部组时复位本轮请求

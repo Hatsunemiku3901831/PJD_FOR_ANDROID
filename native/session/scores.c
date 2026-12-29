@@ -5,6 +5,7 @@
 #include "../devmods/host/PJDRoster.h"
 #include "../devmods/host/PJDNames.h"
 #include "../ext/hooks.h"
+#include "../../features/thumb-sets/native/thumb_sets.h"
 #include <sqlite3.h>
 #ifndef DM_RELEASE
 #include <limits.h>
@@ -34,6 +35,7 @@ void pjd_scores_start(const char *database) {
         pjd_die("成绩会话的 main build ID 不符");
     const char *layer = score_layer();
     pjd_roster roster = layer ? read_layer(layer) : (pjd_roster){0};
+    pjd_thumb_start(layer, roster.songs, roster.count);
     int rc = pjd_eden_start(&score_session, base + PJD_SCORE_OFFSET,
                             roster.count ? database : ":memory:",
                             roster.count ? roster.songs : NULL, roster.count, score_rules, score_failure);

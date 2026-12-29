@@ -104,32 +104,41 @@ def wide(out, original):
     folder = out / "rom_switch/rom/2d"
     groups, rows = base_check.sprite_rows((folder / "spr_db.bin").read_bytes(), 15)
     prior, old = original
-    if len(prior) != 3926 or groups[:3926] != prior or rows[:len(old)] != old or len(groups) != 3932:
+    if len(prior) != 3926 or groups[:3926] != prior or rows[:len(old)] != old or len(groups) != 3933:
         raise ValueError("合表前后官方图集、位置字或新增组数不符")
-    tiles = [r[1] for r in rows[len(old):] if r[1].startswith("SPR_SEL_PVTMB_")]
-    if tiles != [f"SPR_SEL_PVTMB_{slot}" for slot in range(900, 906)]:
-        raise ValueError("每首应有一个按运行号登记的小图")
-    for slot, (_, name, file, group) in enumerate(groups[3926:], 900):
+    if groups[-1][1:] != ("SPR_SEL_PVTMB_MOD", "spr_sel_pvtmb_mod.bin", 3932):
+        raise ValueError("缺少独立小图组")
+    if (folder / "spr_sel_pvtmb.farc").exists():
+        raise ValueError("不应覆盖官方共用图集")
+    tiles = [r[1:] for r in rows[len(old):] if r[3] == 3932]
+    expected = [("SPRTEX_SEL_PVTMB_MOD_MERGE_D5COMP_0", 1, 3932, 0)]
+    expected.extend((f"SPR_SEL_PVTMB_{slot}", 0, 3932, slot - 900) for slot in range(900, 906))
+    if tiles != expected:
+        raise ValueError("独立小图的纹理或精灵名、组下标、组内序号不符")
+    data = scene_model.farc((folder / "spr_sel_pvtmb_mod.farc").read_bytes())["spr_sel_pvtmb_mod.bin"]
+    sprites, textures = module_verify.atlas(data)
+    ((level,),) = textures
+    w, h, fmt, raw = level
+    if (w, h, fmt, len(raw), len(sprites)) != (512, 256, 9, 131072, 6):
+        raise ValueError("六张小图应共用一个 BC3 纹理页")
+    image = Image.frombytes("RGBA", (w, h), bytes(raw), "bcn", 3).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    for slot, (_, name, file, group) in enumerate(groups[3926:3932], 900):
         if (name, file, group) != (f"SPR_SEL_PV{slot}", f"spr_sel_pv{slot}.bin", 3926 + slot - 900):
             raise ValueError(f"{slot} 封面组号或文件名不符")
-        raw = scene_model.farc((folder / f"spr_sel_pv{slot}.farc").read_bytes())[file]
-        sprites, textures = module_verify.atlas(raw)
-        refs = {row[1]: row[2:] for row in rows[len(old):] if row[3] == group}
-        if (refs.get(f"SPR_SEL_PVTMB_{slot}") != (0, group, 3)
-                or refs.get(f"SPRTEX_SEL_PV{slot}_MERGE_D5COMP_2") != (1, group, 2)):
-            raise ValueError(f"{slot} 小图或纹理位置不符")
-        key, page, rect = sprites[3]
-        if key != str(slot) or page != 2 or rect[4:] != [2, 2, 128, 64]:
+        body = scene_model.farc((folder / f"spr_sel_pv{slot}.farc").read_bytes())[file]
+        cover, pages = module_verify.atlas(body)
+        if len(cover) != 3 or len(pages) != 2 or len([r for r in rows[len(old):] if r[3] == group]) != 5:
+            raise ValueError(f"{slot} 封面组不应再附小图")
+        key, page, rect = sprites[slot - 900]
+        x, y = (slot - 900) % 3 * 132 + 2, (slot - 900) // 3 * 68 + 2
+        if key != str(slot) or page != 0 or rect[4:] != [x, y, 128, 64]:
             raise ValueError(f"{slot} 小图矩形错位")
-        (w, h, fmt, raw), = textures[page]
-        if (w, h, fmt) != (132, 68, 2):
-            raise ValueError(f"{slot} 小图贴图格式错误")
-        red, blue = b"\xff\0\0\xff", b"\0\0\xff\xff"
-        for y in range(h):
-            row = bytes(8) + (red if y >= 34 else blue) * 128 + bytes(8) if 2 <= y < 66 else bytes(w * 4)
-            if raw[y*w*4:(y+1)*w*4] != row:
-                raise ValueError(f"{slot} 小图像素或留边错误，行 {y}")
-    print("官方 3926 组及所有登记逐行相同，6 份新增图集、位置字和小图逐像素通过")
+        tile = image.crop((x - 2, y - 2, x + 130, y + 66))
+        if tile.getchannel("A").getbbox() != (2, 2, 130, 66):
+            raise ValueError(f"{slot} 小图透明边不符")
+        if tile.crop((2, 2, 130, 66)).tobytes() != bytes.fromhex("ff0000ff") * 4096 + bytes.fromhex("0000ffff") * 4096:
+            raise ValueError(f"{slot} 小图逐点颜色或上下方向不符")
+    print("官方 3926 组及所有登记逐行相同，6 份封面无附图，一份独立 BC3 图集逐像素通过")
 
 
 def shard(cfg, runner, root, name):
@@ -152,7 +161,7 @@ def shard(cfg, runner, root, name):
         with image.open("rb") as source:
             source.seek(offset)
             (out / "original.bin").write_bytes(source.read(size))
-        songs.test(cfg, runner, out, {"AndroidCoverTests/attached"}, start + 60, request="PJD_WIDE_CASE")
+        songs.test(cfg, runner, out, {"AndroidCoverTests/independent"}, start + 60, request="PJD_WIDE_CASE")
         wide(out, base_check.reference(cfg, rules))
         samples(cfg, runner, out, start + 60)
     elapsed = time.monotonic() - start

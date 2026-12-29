@@ -119,7 +119,7 @@ struct AndroidCoverTests {
         #expect(try androidArt(indexed, pv: 7).note == nil)
     }
 
-    @Test func attached() throws {
+    @Test func independent() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         try writeCover()
         try writeTile()
@@ -135,15 +135,60 @@ struct AndroidCoverTests {
         }
         let applied = try appendArt(db, nil, slots.map { (7, $0, item.cover, item.thumbs) }, jpShape, wide: true)
         let wide = try SpriteDB(#require(applied.first { $0.0 == spritePath }).1, wide: true)
-        for slot in slots {
-            let group = try #require(wide.groups.first { $0.name == "SPR_SEL_PV\(slot)" })
-            #expect(wide.rows.contains { $0.name == "SPR_SEL_PVTMB_\(slot)" && $0.info == group.index << 15 | 3 })
+        let group = try #require(wide.groups.last)
+        #expect(group.name == "SPR_SEL_PVTMB_MOD" && group.index == db.groups.count + 6)
+        let album = try #require(applied.first { $0.0 == "rom_switch/rom/2d/spr_sel_pvtmb_mod.farc" })
+        let tiles = try Artwork(album.1)
+        #expect(tiles.textures.count == 1 && tiles.textures[0].levels[0].format == 9)
+        for (index, slot) in slots.enumerated() {
+            #expect(wide.rows.contains { $0.name == "SPR_SEL_PVTMB_\(slot)" && $0.info == group.index << 15 | index })
             let file = try #require(applied.first { $0.0.hasSuffix("/spr_sel_pv\(slot).farc") })
-            #expect(try Artwork(file.1).decode(String(slot)).2 == bands(4096))
+            #expect(try farcUnpack(file.1).1 == farcUnpack(item.cover).1)
+            #expect(try tiles.decode(String(slot)).2 == bands(4096))
         }
+        #expect(!applied.contains { $0.0 == albumPath })
         if let out {
             for (path, bytes) in applied { try bytes.writeFile(out.appendingPathComponent(path)) }
         }
+    }
+
+    @Test func thumbnailCapacity() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try writeCover()
+        try writeTile()
+        let item = try androidArt(files(), pv: 7)
+        let fixture = try DeviceFixture()
+        let base = try SpriteDB(Data(contentsOf: fixture.library.base.inputs.sprites))
+        var full = base
+        for i in base.groups.count..<8191 { full.groups.append(SpriteGroup(i, "G\(i)", "g\(i).bin", i)) }
+        let failure = #expect(throws: ModKitError.self) {
+            try appendArt(full, nil, [(7, 1, item.cover, item.thumbs)], jpShape, wide: true)
+        }
+        #expect(failure?.message.contains("还差 1 组") == true)
+    }
+
+    @Test func thumbnailLifecycle() throws {
+        let f = try DeviceFixture()
+        let source = try f.pack("demo", charts: [1, 2], first: 1200)
+        let report = try f.library.importSource(source, available: .max, media: f.media, imported: "fixture")
+        let pack = try #require(report["packs"].items.first)
+        let id = try pack["id"].text
+        let slots = try pack["songs"].items.map { try $0["slot"].integer }.sorted()
+        #expect(slots.count == 2 && slots.allSatisfy { (1...999).contains($0) })
+        try f.library.apply(mounted: [])
+        let current = try appliedFolder(f.mods)
+        let archive = try appliedFile(f.mods, "rom_switch/rom/2d/spr_sel_pvtmb_mod.farc")
+        let first = try Data(contentsOf: archive)
+        #expect(try Artwork(first).sprites.map(\.name) == slots.map { String(format: "%03d", $0) })
+        try f.library.setEnabled(id, enabled: false)
+        try f.library.apply(mounted: [current.lastPathComponent])
+        let off = try appliedFolder(f.mods)
+        #expect(exists(archive) && !exists(off.appendingPathComponent("files.map")))
+        for table in AndroidResult.tables { #expect(try Data(contentsOf: off.appendingPathComponent(table)).isEmpty) }
+        try f.library.setEnabled(id, enabled: true)
+        try f.library.apply(mounted: [])
+        #expect(!exists(current) && !exists(off))
+        #expect(try Data(contentsOf: appliedFile(f.mods, "rom_switch/rom/2d/spr_sel_pvtmb_mod.farc")) == first)
     }
 
     @Test func spriteLimit() throws {

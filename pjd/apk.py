@@ -150,7 +150,8 @@ def check_contents(apk, assets, jni=None, variant="debug"):
         for name in names:
             path = Path(name)
             if ("generated" in path.parts or name.endswith((".patched.bin", ".fixups.tsv", ".gates.tsv", ".dmsv"))
-                    or path.name.lower() in {"spr_sel_pvtmb.bin", "spr_sel_pvtmb.farc"}):
+                    or path.name.lower() in {"spr_sel_pvtmb.bin", "spr_sel_pvtmb.farc",
+                                             "spr_sel_pvtmb_mod.bin", "spr_sel_pvtmb_mod.farc"}):
                 raise ValueError(f"APK 含有游戏产物 {name}")
 
 

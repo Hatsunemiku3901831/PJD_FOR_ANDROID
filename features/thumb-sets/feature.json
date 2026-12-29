@@ -1,0 +1,10 @@
+{
+  "id": "thumb-sets",
+  "name": "独立小图组",
+  "kind": "function",
+  "version": "1",
+  "requires": ["wide-sprites"],
+  "conflicts": [],
+  "sources": ["native/thumb_sets.h"],
+  "gates": [281, 537, 793]
+}

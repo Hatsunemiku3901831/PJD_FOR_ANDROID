@@ -31,7 +31,7 @@
 
 **封面和小图**
 - 封面直接当背景图，不现编影片。PJDIOS 编静态影片的 `StaticMovie`、`MovieChroma` 用苹果的编码器，安卓不用。
-- 【静】日版的共用小图集 `spr_sel_pvtmb.farc` 是加密归档。**不做解密**。可用[自备明文](../formats/texture.md)在私有结果中追加导入歌小图。【实，仅电脑】自制合图已回读。没提供明文时小图随封面加载，真机未选中的邻行仍可能空白。公开版保留小图要求，未通过验收。
+- 【静】镜像中的日版共用小图集 `spr_sel_pvtmb.farc` 保持原样，**不做解密**。有[自备明文](../formats/texture.md#4-小图)时在私有结果中追加小图。缺少明文时[启动加载独立组](../formats/spr_db.md#独立小图组)。首次未选中邻行显示和内存仍须真机验收。
 - 【静】内核写出的精灵表一律是宽格式，要 `wide-sprites` 插件才读得了；插件开着又读不了官方的窄表。所以 K3 在底里放一份加宽的官方表，C7 打开插件并让底常挂。C7 以前插件关着。
 - 【实】[斜切小图](../../modkit/Sources/PJDModKit/AndroidThumbnail.swift)在电脑和手机共用同一实现。优先用包里的合规小图。缺失或尺寸不对时，用封面生成 128×64 的 RGBA 小图。
 - 【实】[静态背景](../../modkit/Sources/PJDModKit/AndroidStill.swift)用原谱摘要计算成绩身份，IMAGE 精灵和歌表在合表后回读验证。详见[贴图格式](../formats/texture.md)和[背景谱](../formats/dsc.md)。
@@ -68,4 +68,4 @@
 | 内核 | `modkit/Sources/PJDModKit/` 的 `Artwork`、`Atlas`、`Covers`、`DeviceCovers`、`DeviceSprites`、`SpriteDB`、`DeviceMovie`、`Media`、`StaticMovie`、`MovieChroma`、`DeviceScenes`、`DeviceSceneFacts`、`DeviceSceneLayer`、`DeviceSceneTables`（都是 `.swift`） |
 | 安卓内核 | `modkit/Sources/PJDModKit/` 的 `AndroidStill.swift`、`AndroidThumbnail.swift`、`AndroidSceneFields.swift`、`AndroidSceneBatch.swift`、`AndroidSceneHistory.swift`、`AndroidSceneLimits.swift`、`AndroidScenePreview.swift`、`AndroidMotion.swift`、`AndroidSceneTables.swift`、`AndroidMovieLimits.swift`、`AndroidMovies.swift` |
 | 影片用例 | [门](../../pjd/movies.py)、[逐帧检查](../../tools/movie_frames.py)、[自制期望](../../tests/MovieCases.tsv)、[内核测试](../../modkit/Tests/PJDModKitTests/AndroidMovieTests.swift)、[多份描述和旧包](../../modkit/Tests/PJDModKitTests/AndroidMovieDescriptionTests.swift) |
-| 插件 | `features/` 的 `wide-sprites`、[dlc-patch](../../features/dlc-patch)、`edit-motion-stop` |
+| 插件 | `features/` 的 `wide-sprites`、[dlc-patch](../../features/dlc-patch)、[thumb-sets](../../features/thumb-sets)、`edit-motion-stop` |
