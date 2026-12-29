@@ -2,22 +2,17 @@ package dev.pjdfa.game.work
 
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.serialization.json.*
 
-internal data class WorkRecovery(
-    val id: String, val operation: String, val source: String, val pid: Int, val response: ByteArray,
-)
+internal data class WorkRecovery(val id: String, val pid: Int, val response: ByteArray)
 
-internal class WorkJournal(files: File, private val open: (File) -> InputStream = File::inputStream) {
+internal class WorkJournal(files: File) {
     val directory = files.resolve("work-state")
     private val active = directory.resolve("active.json")
     private val interrupted = directory.resolve("interrupted.json")
-    private val crashes = directory.resolve("crashes.json")
     private val mods = files.resolve("mods")
     private val tmp = mods.resolve("tmp")
 
@@ -34,8 +29,8 @@ internal class WorkJournal(files: File, private val open: (File) -> InputStream 
         }
         if (task.short) return call()
 
-        val before = prepare(task, pid, request)
-        if (before == null) {
+        register(task, pid)
+        if (task.cancelled()) {
             finish(task.stop == WorkStop.REMOVED)
             return task.cancellation()
         }
@@ -46,47 +41,22 @@ internal class WorkJournal(files: File, private val open: (File) -> InputStream 
         } catch (_: LinkageError) {
             workError("io", "无法装载内核，请重新安装应用")
         }
-        val problem = Json.parseToJsonElement(response.decodeToString()).jsonObject["error"]?.jsonObject
-        // 正常返回时内核已清自己的暂存，不能动同时进行的短任务。
-        val cancelled = problem?.text("code") == "cancelled"
+        // 只有内核确认取消才改写应答，已经成功的提交保留结果。
+        val code = Json.parseToJsonElement(response.decodeToString()).jsonObject["error"]?.jsonObject?.text("code")
+        val cancelled = code == "cancelled" || code == "interrupted"
         finish(cancelled && task.stop == WorkStop.REMOVED)
-        crashes.delete()
-        return when {
-            problem == null -> response
-            // 已确认的主动取消须及时回复。内核异常或进程死亡时才重新读全库。
-            cancelled && task.cancelled() -> task.cancellation()
-            digest() != before -> workError("changed", "库的内容与开始时不同，请重新打开应用核对")
-            else -> response
-        }
+        return if (cancelled && task.cancelled()) task.cancellation() else response
     }
 
-    private fun prepare(task: WorkTask, pid: Int, request: JsonObject): String? {
-        // 核对大库也可能耗时。先登记任务，读完后才有可比较的摘要和本次暂存的边界。
-        val header = buildJsonObject {
+    private fun register(task: WorkTask, pid: Int) {
+        val record = buildJsonObject {
             put("id", task.id)
             put("pid", pid)
             put("started", System.currentTimeMillis())
             put("operation", task.operation)
-            put("source", source(request))
+            put("temp", JsonArray(staging().map(::JsonPrimitive)))
         }
         directory.mkdirs()
-        register(header)
-        try {
-            if (task.cancelled()) return null
-            val before = digest { task.cancelled() } ?: return null
-            if (task.cancelled()) return null
-            register(JsonObject(header + mapOf(
-                "before" to JsonPrimitive(before),
-                "temp" to JsonArray(staging().map(::JsonPrimitive)),
-            )))
-            return before
-        } catch (error: IOException) {
-            active.delete()
-            throw error
-        }
-    }
-
-    private fun register(record: JsonObject) {
         val next = directory.resolve("active.part")
         next.writeText(record.toString())
         Files.move(next.toPath(), active.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
@@ -101,56 +71,18 @@ internal class WorkJournal(files: File, private val open: (File) -> InputStream 
     fun recover(alive: (Int) -> Boolean, crashed: (Int, Long) -> Boolean): WorkRecovery? {
         val file = if (active.isFile) active else interrupted
         if (!file.isFile) return null
-        val record = file.record()
+        val record = Json.parseToJsonElement(file.readText()).jsonObject
         val pid = record.text("pid").toInt()
         if (file == active && alive(pid)) return null
-        val operation = record.text("operation")
-        val source = record.text("source")
-        val name = File(source).name.ifEmpty { operation }
-        val before = record["before"]?.jsonPrimitive?.content
-        val inKernel = before != null && file == active
-        val crash = inKernel && crashed(pid, record.text("started").toLong())
-        if (inKernel) clean(record.getValue("temp").jsonArray.map { it.jsonPrimitive.content }.toSet())
-        val changed = before != null && digest() != before
-        if (crash) {
-            val count = crashCount(operation, source) + 1
-            crashes.writeText(buildJsonObject {
-                put("operation", operation)
-                put("source", source)
-                put("count", count)
-            }.toString())
-        } else if (before != null) {
-            crashes.delete()
+        val crash = file == active && crashed(pid, record.text("started").toLong())
+        if (file == active) {
+            record["temp"]?.jsonArray?.let { clean(it.map { name -> name.jsonPrimitive.content }.toSet()) }
         }
         file.delete()
-        val message = when {
-            changed -> "处理《$name》时中断，库的内容与开始时不同，请核对后再试"
-            crash -> "处理《$name》时出错，已停下，原来的内容没有变"
-            else -> "上次的导入没有做完"
-        }
-        return WorkRecovery(record.text("id"), operation, source, pid,
-            workError(if (crash) "crash" else "interrupted", message))
+        return WorkRecovery(record.text("id"), pid,
+            workError(if (crash) "crash" else "interrupted", INTERRUPTED_MESSAGE))
     }
 
-    fun blocked(operation: String, request: ByteArray): Boolean {
-        if (!crashes.exists()) return false
-        val input = Json.parseToJsonElement(request.decodeToString()).jsonObject
-        return crashCount(operation, source(input)) >= 2
-    }
-
-    private fun crashCount(operation: String, source: String): Int {
-        if (!crashes.isFile) return 0
-        val previous = crashes.record()
-        return if (previous.text("operation") == operation && previous.text("source") == source)
-            previous.text("count").toInt() else 0
-    }
-
-    private fun source(request: JsonObject): String =
-        (request["source"] as? JsonPrimitive)?.content?.let {
-            if (it.startsWith("content://")) it else File(it).canonicalPath
-        } ?: ""
-
-    private fun File.record(): JsonObject = Json.parseToJsonElement(readText()).jsonObject
     private fun JsonObject.text(key: String) = getValue(key).jsonPrimitive.content
 
     // 只清本次内核新建的暂存目录，保留已有项和管理器的文件。
@@ -162,28 +94,5 @@ internal class WorkJournal(files: File, private val open: (File) -> InputStream 
         for (name in staging() - previous) {
             if (!tmp.resolve(name).deleteRecursively()) throw IOException("无法清理暂存目录")
         }
-    }
-
-    // 独立核对相对路径和内容。每项是 UTF-8 路径、零字节和固定 32 字节的内容摘要。
-    private fun digest(cancelled: () -> Boolean = { false }): String? {
-        val all = MessageDigest.getInstance("SHA-256")
-        val content = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(128 * 1024)
-        val files = mods.walkTopDown().onEnter { it != tmp }.onFail { _, error -> throw error }
-            .filter { it.isFile }.sortedBy { it.path }
-        for (file in files) {
-            all.update(file.relativeTo(mods).invariantSeparatorsPath.encodeToByteArray())
-            all.update(0)
-            open(file).use { stream ->
-                while (true) {
-                    if (cancelled()) return null
-                    val count = stream.read(buffer)
-                    if (count < 0) break
-                    content.update(buffer, 0, count)
-                }
-            }
-            all.update(content.digest())
-        }
-        return all.digest().toHexString()
     }
 }

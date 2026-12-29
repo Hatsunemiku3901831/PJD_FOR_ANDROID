@@ -119,7 +119,7 @@ def interrupt(probe, source):
         error = answer.get("error", {})
         require(error.get("code") == expected, f"{command} 后应答不符，{error}")
         if command == "kill-worker":
-            require("刚才的导入没有做完，已收下的还在" in error["message"], "中断说明不符")
+            require("上次的操作没有做完，请再试一次" in error["message"], "中断说明不符")
             kill = json.loads((probe.logs / f"{control}.reply").read_bytes())
             task = json.loads((probe.logs / f"{job}.reply").read_bytes())
             delay = task["startMs"] + task["elapsedMs"] - kill["startMs"]

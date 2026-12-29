@@ -7,8 +7,8 @@ from pjd.elf import check_elf
 from pjd.toolchain import TOOLS, wsl_command
 
 
-def prepare(cfg, jni_folder):
-    kit = modkit.build(cfg, True, False, "PJDKit")
+def prepare(cfg, jni_folder, *, release):
+    kit = modkit.build(cfg, android=True, release=release, product="PJDKit")
     bridge = kit.with_name("libpjdfjni.so")
     tools = cfg.tools["ndkSwift"] / "toolchains/llvm/prebuilt/linux-x86_64/bin"
     ndk = TOOLS["ndkSwift"].version
@@ -23,7 +23,7 @@ def prepare(cfg, jni_folder):
     subprocess.run(wsl_command(cfg.tools, *command), cwd=cfg.root, check=True, timeout=30)
     check_elf(bridge, ndk)
 
-    # 两份原件都留在 modkit/android/debug，崩溃回溯按 Build ID 使用同次链接的原件。
+    # 两份原件留在 modkit/android 下对应的变体目录，崩溃回溯按 Build ID 使用同次链接的原件。
     jni_folder.mkdir(parents=True, exist_ok=True)
     for source in (kit, bridge):
         target = jni_folder / source.name

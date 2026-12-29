@@ -1,7 +1,5 @@
 package dev.pjdfa.game.work
 
-import java.io.File
-import java.io.IOException
 import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -22,9 +20,9 @@ class WorkTest {
     private val success = """{"ok":{"packs":[{"result":"imported"},{"result":"rejected"}]}}""".encodeToByteArray()
     private val replies = mutableMapOf<String,ByteArray>()
 
-    private fun task(id: String, operation: String = "device-import", source: String = "自制.zip"): WorkTask {
+    private fun task(id: String, operation: String = "device-import"): WorkTask {
         val request = buildJsonObject {
-            put("source", files.root.resolve(source).path)
+            put("source", files.root.resolve("自制.zip").path)
             put("mods", mods.path)
         }.toString().encodeToByteArray()
         return WorkTask(id, operation, request, {}, { replies[id] = it })
@@ -130,63 +128,10 @@ class WorkTest {
         queue.finished(run)
         assertEquals("interrupted", result.field("code"))
         val nextLaunch = journal.recover({ true }, { _, _ -> true })!!
-        assertEquals("上次的导入没有做完", nextLaunch.response.field("message"))
+        assertEquals("上次的操作没有做完，请再试一次", nextLaunch.response.field("message"))
         assertNull(journal.recover({ false }, { _, _ -> true }))
         assertFalse(temp.exists())
         assertEquals("原件", old.readText())
-    }
-
-    @Test fun removalWhileCheckingTheLibraryIsReportedOnce() {
-        baseline()
-        stage()
-        val run = task("checking")
-        val queue = WorkQueue({}, {})
-        queue.submit(run)
-        val preparing = WorkJournal(files.root) { file ->
-            queue.onTaskRemoved(gameTask = false)
-            file.inputStream()
-        }
-        val result = preparing.execute(run, 35) { error("核对期间已滑掉管理页") }
-        assertEquals("interrupted", result.field("code"))
-        val previous = journal.recover({ true }, { _, _ -> true })!!
-        assertEquals("上次的导入没有做完", previous.response.field("message"))
-        assertNull(journal.recover({ false }, { _, _ -> true }))
-        assertEquals("原件", old.readText())
-        assertEquals("正在转制", temp.resolve("part").readText())
-    }
-
-    @Test fun cancellationWhileCheckingDoesNotLeaveAnInterruption() {
-        baseline()
-        stage()
-        val run = task("checking")
-        val queue = WorkQueue({}, {})
-        queue.submit(run)
-        val preparing = WorkJournal(files.root) { file ->
-            queue.cancel(run.id)
-            file.inputStream()
-        }
-        val result = preparing.execute(run, 35) { error("核对期间已取消") }
-        assertEquals("cancelled", result.field("code"))
-        assertNull(journal.recover({ false }, { _, _ -> true }))
-        assertEquals("原件", old.readText())
-        assertEquals("正在转制", temp.resolve("part").readText())
-    }
-
-    @Test fun killedWhileCheckingDoesNotClaimAnUnverifiedLibraryIsUnchanged() {
-        baseline()
-        stage()
-        val preparing = WorkJournal(files.root) { throw ProcessDied() }
-        assertThrows(ProcessDied::class.java) {
-            preparing.execute(task("checking"), 35) { error("未完成核对") }
-        }
-        assertNull(journal.recover({ it == 35 }, { _, _ -> true }))
-        val previous = journal.recover({ false }, { _, _ -> true })!!
-        assertEquals("checking", previous.id)
-        assertEquals("interrupted", previous.response.field("code"))
-        assertEquals("上次的导入没有做完", previous.response.field("message"))
-        assertNull(journal.recover({ false }, { _, _ -> true }))
-        assertEquals("原件", old.readText())
-        assertEquals("正在转制", temp.resolve("part").readText())
     }
 
     @Test fun removalBeforeTheWorkerStartsIsAlsoReportedOnce() {
@@ -199,16 +144,6 @@ class WorkTest {
         assertEquals("interrupted", result.field("code"))
         assertEquals("starting", journal.recover({ true }, { _, _ -> true })!!.id)
         assertNull(journal.recover({ false }, { _, _ -> true }))
-    }
-
-    @Test fun libraryReadErrorIsNotReportedAgainAsAnInterruption() {
-        baseline()
-        val preparing = WorkJournal(files.root) { throw IOException("原文件无法读取") }
-        assertThrows(IOException::class.java) {
-            preparing.execute(task("checking"), 35) { error("未完成核对") }
-        }
-        assertNull(journal.recover({ false }, { _, _ -> true }))
-        assertEquals("原件", old.readText())
     }
 
     @Test fun shortOperationsDoNotQueueBehindAnImport() {
@@ -239,11 +174,10 @@ class WorkTest {
 
     private class ProcessDied : Error()
 
-    private fun die(job: WorkTask, changed: Boolean = false) {
+    private fun die(job: WorkTask) {
         assertThrows(ProcessDied::class.java) {
             journal.execute(job, 578) {
                 stage()
-                if (changed) old.writeText("已改")
                 throw ProcessDied()
             }
         }
@@ -256,43 +190,21 @@ class WorkTest {
         assertTrue(temp.exists())
         val interrupted = journal.recover({ false }, { _, _ -> false })!!
         assertEquals("interrupted", interrupted.response.field("code"))
-        assertEquals("上次的导入没有做完", interrupted.response.field("message"))
+        assertEquals("上次的操作没有做完，请再试一次", interrupted.response.field("message"))
         assertEquals("原件", old.readText())
         assertFalse(temp.exists())
         assertNull(journal.recover({ false }, { _, _ -> false }))
     }
 
-    @Test fun sameInputCrashingTwiceRequiresManualRetry() {
+    @Test fun crashClearsStagingBeforeTheNextOpen() {
         baseline()
-        val job = task("a")
-        repeat(2) { index ->
-            assertFalse(journal.blocked(job.operation, job.request))
-            die(job)
-            val result = journal.recover({ false }, { _, _ -> true })!!
-            assertEquals("crash", result.response.field("code"))
-            assertEquals("处理《自制.zip》时出错，已停下，原来的内容没有变", result.response.field("message"))
-            assertEquals("device-import", result.operation)
-            assertEquals("自制.zip", File(result.source).name)
-            assertEquals(index == 1, journal.blocked(job.operation, job.request))
-            assertEquals("原件", old.readText())
-            assertFalse(temp.exists())
-        }
-        assertFalse(journal.blocked(job.operation, task("b", source = "另一个.zip").request))
-        assertArrayEquals(success, journal.execute(job, 579) { success })
-        assertFalse(journal.blocked(job.operation, job.request))
-    }
-
-    @Test fun changedLibraryIsNeverCalledUnchanged() {
-        baseline()
-        die(task("a"), changed = true)
+        die(task("a"))
         val result = journal.recover({ false }, { _, _ -> true })!!
-        assertFalse(result.response.field("message").contains("没有变"))
-        assertEquals("已改", old.readText())
-        val cancelled = journal.execute(task("b"), 579) {
-            old.writeText("不同")
-            workError("cancelled", "已取消")
-        }
-        assertNotEquals("cancelled", cancelled.field("code"))
+        assertEquals("crash", result.response.field("code"))
+        assertEquals("上次的操作没有做完，请再试一次", result.response.field("message"))
+        assertEquals("原件", old.readText())
+        assertFalse(temp.exists())
+        assertArrayEquals(success, journal.execute(task("b", "device-open"), 579) { success })
     }
 
     @Test fun longAnswersUseFilesOnlyAboveTheLimit() {

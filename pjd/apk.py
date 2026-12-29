@@ -74,8 +74,9 @@ def prepare(cfg, output, assets):
             if library != host:
                 check_elf(library, NDK)
                 print(f"附带库 {library.name} 通过 NDK 和 16 KiB 检查")
-        copy_changed(host, output / "jni" / variant / ABI / host.name)
-    kit_android.prepare(cfg, output / "jni/work" / ABI)
+        jni = output / "jni" / variant / ABI
+        copy_changed(host, jni / host.name)
+        kit_android.prepare(cfg, jni, release=variant == "release")
     for name, source in assets.items():
         copy_changed(source, output / "assets" / name)
 
@@ -138,8 +139,7 @@ def check_contents(apk, assets, jni=None, variant="debug"):
             ndk = TOOLS["ndkSwift"].version if lib in WORK_LIBRARIES else NDK
             check_elf(zipfile.Path(archive, name), ndk)
             if jni and lib in WORK_LIBRARIES | {"libdmhost.so"}:
-                folder = "work" if lib in WORK_LIBRARIES else variant
-                with archive.open(name) as packed, (jni / folder / ABI / lib).open("rb") as built:
+                with archive.open(name) as packed, (jni / variant / ABI / lib).open("rb") as built:
                     if hashlib.file_digest(packed, "sha256").digest() != hashlib.file_digest(built, "sha256").digest():
                         raise ValueError(f"APK 里的 {name} 和编译结果不同")
             print(f"APK 内 {name} 通过 NDK {ndk}、LOAD 和 GNU_RELRO 16 KiB 检查")

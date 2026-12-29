@@ -138,7 +138,7 @@ class LibraryOrderTest {
             session.switchPlan("夜间")
             val edit = next("device-plan-switch")
             job.fail(code)
-            val message = ActivityStatus.Failure(code, "刚才的导入没有做完，已收下的还在")
+            val message = ActivityStatus.Failure(code, "模拟错误")
             assertEquals(message, session.status)
             next("device-open").ok(buildJsonObject { put("state", "ready") })
             next("device-list").list("夜间")

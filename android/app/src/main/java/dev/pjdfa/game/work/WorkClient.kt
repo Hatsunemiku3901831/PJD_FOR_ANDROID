@@ -39,14 +39,10 @@ internal class WorkClient(context: Context, private val fromManager: Boolean = f
     private var recovering = false
 
     fun submit(
-        operation: String, request: ByteArray, automatic: Boolean = false,
+        operation: String, request: ByteArray,
         progress: (WorkProgress) -> Unit = {}, complete: (WorkResult) -> Unit,
     ): String {
         val id = UUID.randomUUID().toString()
-        if (automatic && journal.blocked(operation, request)) {
-            main.post { complete(failure("blocked", "连续两次处理此文件时出错，请点按重试")) }
-            return id
-        }
         val task = Pending(operation, request, progress, complete)
         pending[id] = task
         if (!recovering) connect(id, task)
@@ -149,26 +145,16 @@ internal class WorkClient(context: Context, private val fromManager: Boolean = f
         if (pending.isEmpty()) return
         val failed = pending.toMap()
         pending.clear()
-        // 真正的库可能有十多 GB。先通知管理页中断，再在磁盘队列核对全库。
-        if (fromManager) {
-            // 库的下一次写入不能覆盖正在核对的 active.json。
-            recovering = true
-            disk.execute {
-                recovery(liveCheck = false)
-                main.post {
-                    recovering = false
-                    for ((id, task) in pending.toMap()) connect(id, task)
-                }
-            }
-            for (task in failed.values) task.complete(failure("interrupted", "刚才的导入没有做完，已收下的还在"))
-            return
-        }
+        // 先清理上次的暂存，再允许新任务覆盖 active.json。
+        recovering = true
         disk.execute {
             val answer = recovery(liveCheck = false)
             main.post {
+                recovering = false
+                for ((id, task) in pending.toMap()) connect(id, task)
                 for ((id, task) in failed) {
                     task.complete(if (answer != null && answer.first == id) answer.second
-                        else failure("interrupted", "上次的导入没有做完"))
+                        else failure("interrupted", INTERRUPTED_MESSAGE))
                 }
             }
         }
@@ -186,7 +172,7 @@ internal class WorkClient(context: Context, private val fromManager: Boolean = f
             }) ?: return null
             previous.id to WorkResult(previous.response, false, previous.pid, "")
         } catch (_: Exception) {
-            "" to failure("io", "上次的工作中断，无法核对库的内容")
+            "" to failure("io", "上次的工作中断，无法清理暂存")
         }
     }
 

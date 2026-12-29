@@ -222,8 +222,7 @@ internal class LibrarySession(
                 error.code == "crash" || error.code == "interrupted" -> {
                     editId = 0
                     editError = null
-                    update(if (operation == "device-import")
-                        error.copy(message = "刚才的导入没有做完，已收下的还在") else error)
+                    update(error)
                     open()
                 }
                 else -> update(error)

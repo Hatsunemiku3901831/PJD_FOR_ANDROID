@@ -152,7 +152,7 @@ class DownloadTest {
 
     @Test fun removedTaskKeepsOnlyTheConfirmedDownloadUntilResumed() {
         answer = { send("a", size = 3) }
-        assertEquals("上次的导入没有做完", download(cancel = WorkStop.REMOVED).problem())
+        assertEquals("上次的操作没有做完，请再试一次", download(cancel = WorkStop.REMOVED).problem())
         val other = InstallLink("posts", 826, null).post(archive).files[1]
         assertEquals("请先继续或取消上次的下载", download(other).problem())
         assertEquals(listOf(sample.url), addresses)

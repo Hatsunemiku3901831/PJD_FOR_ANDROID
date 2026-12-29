@@ -115,7 +115,7 @@ class ManagerProbeTests(unittest.TestCase):
             device.send.side_effect = range(1, 6)
             device.result.side_effect = [
                 {"ok": {}}, {"error": {"code": "cancelled"}}, {"ok": {}},
-                {"error": {"code": "interrupted", "message": "刚才的导入没有做完，已收下的还在"}},
+                {"error": {"code": "interrupted", "message": "上次的操作没有做完，请再试一次"}},
             ]
             (self.home / "3.reply").write_text(json.dumps(dict(startMs=50, elapsedMs=delay + 50)))
             (self.home / "4.reply").write_text(json.dumps(dict(startMs=100)))

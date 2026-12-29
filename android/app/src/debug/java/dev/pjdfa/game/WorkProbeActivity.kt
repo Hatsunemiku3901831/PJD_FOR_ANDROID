@@ -91,7 +91,7 @@ class WorkProbeActivity : Activity() {
                     if (operation == "debug-wait") params.put("seconds", request.getInt("seconds"))
                 }
                 jobs[id] = client.submit(
-                    operation, params.toString().toByteArray(), request.optBoolean("automatic"),
+                    operation, params.toString().toByteArray(),
                     progress = { event ->
                         events.put(JSONArray().put(event.stage).put(event.done).put(event.total)
                             .put(event.written).put(SystemClock.elapsedRealtimeNanos() - start))

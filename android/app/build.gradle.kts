@@ -43,7 +43,6 @@ android {
     }
     buildTypes["release"].signingConfig = signingConfigs["debug"]
     sourceSets["main"].assets.srcDir(output.resolve("assets"))
-    sourceSets["main"].jniLibs.srcDir(output.resolve("jni/work"))
     for (type in listOf("debug", "release")) {
         sourceSets[type].jniLibs.srcDir(output.resolve("jni/$type"))
     }

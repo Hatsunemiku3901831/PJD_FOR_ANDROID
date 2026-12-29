@@ -193,6 +193,7 @@ internal class LibraryScreen(
     }
 
     private fun refresh() {
+        pages.keepScreenOn = session.busy
         if (detail != null) return
         if (!cursor.searching && (withSearch != (session.library?.packs?.isNotEmpty() == true) ||
                 canStart != (playing || !session.busy))) bar(false)

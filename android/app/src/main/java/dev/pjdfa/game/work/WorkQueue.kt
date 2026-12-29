@@ -4,6 +4,7 @@ import java.io.File
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+internal const val INTERRUPTED_MESSAGE = "上次的操作没有做完，请再试一次"
 internal const val TIMEOUT_MESSAGE = "系统不让继续了，打开应用再导入一次"
 
 internal data class WorkProgress(val stage: String, val done: Long, val total: Long, val written: Long)
@@ -38,7 +39,7 @@ internal class WorkTask(
 
     fun cancellation() = when (stop) {
         WorkStop.TIMEOUT -> workError("timeout", TIMEOUT_MESSAGE)
-        WorkStop.REMOVED -> workError("interrupted", "上次的导入没有做完")
+        WorkStop.REMOVED -> workError("interrupted", INTERRUPTED_MESSAGE)
         else -> workError("cancelled", "已取消")
     }
 }
