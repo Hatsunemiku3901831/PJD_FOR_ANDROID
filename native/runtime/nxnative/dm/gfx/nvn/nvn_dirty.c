@@ -99,7 +99,13 @@ static int release_page(range_t *r, uintptr_t p, _Atomic uint64_t *count) {
     }
 }
 static void release_pages(range_t *r, uintptr_t p, uintptr_t q, _Atomic uint64_t *count);
+#if defined(DM_ANDROID) && !defined(DM_RELEASE) && __has_include("ext_sources.h")
+#include "../../../../../ext/emulator_dirty.h"
+#endif
 static int on_fault(void *addr, int is_write, void *uc) {
+#if defined(DM_ANDROID) && !defined(DM_RELEASE) && __has_include("ext_sources.h")
+    if (!is_write) is_write = ext_emulator_pool_write(addr, uc);
+#endif
     (void)uc;
     if (!is_write) return 0;
     uintptr_t a = (uintptr_t)addr; int ours = 0, n = atomic_load(&g_nr);

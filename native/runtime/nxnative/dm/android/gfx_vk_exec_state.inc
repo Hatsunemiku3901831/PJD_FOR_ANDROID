@@ -54,6 +54,10 @@ static inline uint64_t tnow(void) { struct timespec t; clock_gettime(CLOCK_MONOT
 // The per-draw timers (about 10 a draw, ~3,000 draws a frame): the arm64 counter register read directly, a few ns against clock_gettime's ~20-40, in ns
 static inline uint64_t tick(void) {
 #if defined(__aarch64__)
+#if defined(DM_ANDROID) && !defined(DM_RELEASE) && __has_include("ext_sources.h")
+    extern int ext_emulator_active;
+    if (ext_emulator_active) return tnow();
+#endif
     static uint64_t q; if (!q) { uint64_t f; __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f)); q = (1000000000ull << 32) / f; }
     uint64_t c; __asm__ volatile("mrs %0, cntvct_el0" : "=r"(c)); return (uint64_t)(((unsigned __int128)c * q) >> 32);
 #else

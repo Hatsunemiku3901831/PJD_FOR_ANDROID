@@ -43,6 +43,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/system_properties.h>
+#if !defined(DM_RELEASE) && __has_include("ext_sources.h")
+#include "../../../../ext/emulator_env.h"
+#endif
 #include <sys/utsname.h>
 #if __has_include("dm_build_info.h")
 #include "dm_build_info.h"   // build.py: the nx2android version and commit (log_build_line)
@@ -1916,6 +1919,9 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     if (!freopen(p, "w", stderr)) __android_log_print(ANDROID_LOG_ERROR, "dmhost", "cannot write %s", p);
     setvbuf(stderr, NULL, _IOLBF, 0);
     log_build_line(sdk);
+#if !defined(DM_RELEASE) && __has_include("ext_sources.h")
+    ext_emulator_env(env);
+#endif
     setenv("DM_ROOT", g_root, 1);
     snprintf(p, sizeof p, "%s/RomFS", g_root); setenv("DM_ROMFS", p, 0);
     snprintf(p, sizeof p, "%s/save", act->internalDataPath); mkdir(p, 0700); setenv("DM_SAVE", p, 0);
