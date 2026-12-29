@@ -46,7 +46,7 @@ native/runtime/nxnative/dm/tools/ext_hooks.py	新增	B1	核对外部观察点并
 native/runtime/nxnative/dm/tools/patch_nso.py	插行	B1、S3、B10	挂入外部观察点，按需记录原指令来源，允许上游独立调用编码函数	可
 native/runtime/nxnative/dm/tools/ext_recipe.py	新增	S3	记录原位写入和搬移的来源，检查外部改写登记	可
 profiles/v589824/0100F3100DA46000/game.tsv	修改	B2	日版 1.0.9 安卓名称、语言与着色器版本	否
-profiles/v589824/0100F3100DA46000/display.tsv	新增	B2	原生 720p 显示档	否
+profiles/v589824/0100F3100DA46000/display.tsv	新增	B2、C3	原生 720p 显示档，预留 1080p	否
 profiles/v589824/0100F3100DA46000/overlay.tsv	新增	B5	安卓手机和平板的对称触控布局	否
 profiles/v589824/0100F3100DA46000/patches.py	新增	B2	影片队列和重试修复，逐处登记配方来源	否
 profiles/v589824/0100F3100DA46000/shader_map.tsv	新增	B2	日版着色器来源和键	否
@@ -220,7 +220,7 @@ modkit/Tests/PJDModKitTests/AndroidMovieTests.swift	new	K8	自制 MP4 与 USM，
 modkit/Sources/PJDModKit/AndroidMovies.swift	new	K8	共用 K14 媒体入口，按本包、启用顺序和官方选片并保留实物来源	否
 modkit/Tests/PJDModKitTests/AndroidMovieDescriptionTests.swift	new	K8	自制多份描述、尺寸变化、旧库换限额和重导后格式重判	否
 features/autoplay/feature.json	new	B8	声明自动演奏依赖事件模块且不占用观察门	否
-features/autoplay/native/autoplay.c	new	B8	按音符时刻判定，调试包可走手柄输入和延迟对照	否
+features/autoplay/native/autoplay.c	new	B8、C3	按音符时刻判定，调试包可走手柄输入、延迟对照及逐音符计时	否
 features/autoplay/native/autoplay.h	new	B8	向会话提供判定与输入两种处理器	否
 features/play-events/feature.json	new	B8	声明演奏事件和 23 号门的三个编号	否
 features/play-events/native/events.c	new	B8	独立报告选曲、开始、结算和回到选曲事件	否
@@ -256,7 +256,7 @@ modkit/Tests/PJDModKitTests/ArtTests.swift	edit	K10	核封面改名及目录长�
 modkit/Sources/PJDModKit/AndroidSceneStudy.swift	new	K10	在进程内按原件清单与底和内核版本保留上一批场景分析值，不存号段、别名或归档正文	否
 modkit/Sources/PJDModKit/AndroidCore.swift	new	K15	仅按核过的另唱记录改日版歌表和日期，按表序压紧	否
 modkit/Tests/PJDModKitTests/AndroidCoreTests.swift	new	K15	核对素材库、自带谱、另唱、同开与十轮连续应用	否
-profiles/v589824/0100F3100DA46000/features.json	new	C1	安卓启用名单及改写照抄来源，C2 加入成绩、歌词、难度、衣装名，C7 加入宽表和补丁目录，C8 加入补字	否
+profiles/v589824/0100F3100DA46000/features.json	new	C1、C3	安卓启用名单及改写照抄来源，C2 加入成绩、歌词、难度、衣装名，C7 加入宽表和补丁目录，C8 加入补字，C3 启用高刷和动作步长	否
 profiles/v589824/0100F3100DA46000/official-charts.tsv	new	C2	全部官方号的极限及 EX 极限标记，独立于玩家装的 DLC	否
 native/devmods/host/PJDRoster.h	edit	C2	运行号拒绝非规范前导零，和写表约定一致	是
 native/runtime/nxnative/dm/android/gfx_vk_exec_copies.inc	插行	C8	上传完成后调用可选贴图回调	可

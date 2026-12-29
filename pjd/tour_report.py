@@ -417,7 +417,7 @@ def show(result):
 
 
 def check_fps(args):
-    from pjd import config
+    from pjd import config, refresh
 
     campaign = read(args.campaign)
     pins = campaign.get("provenance")
@@ -425,7 +425,7 @@ def check_fps(args):
         raise ValueError("需要三首三轮完整记录和已验证的 APK 摘要")
     player = read(args.campaign / "01")["songs"][0]["player_before"]
     tracks = [s for s in play.table(config.PROFILE / "accept.tsv") if s["stage"] == "1"]
-    results, elapsed = [], 0
+    results, elapsed, trial = [], 0, None
     for folder in args.folders:
         top = read(folder)
         if top.get("provenance") != pins:
@@ -442,14 +442,23 @@ def check_fps(args):
                 raise ValueError(f"第 {i + 1} 首包、清单或结算不符")
             if not row["player_before"] == player == row["player_after"]:
                 raise ValueError(f"第 {i + 1} 首玩家区摘要变化")
-            log = folder / row["folder"] / row["attempts"][-1] / "log.txt"
-            values = play.frame_metrics(log.read_text("utf-8", errors="replace"))
+            settings = row.get("trial") or {}
+            if trial is None and settings.get("hz") in (60, 120):
+                trial = refresh.Trial(settings["hz"])
+            if (trial is None or settings != vars(trial) or row.get("samples") != 0
+                    or row.get("peak") is not None or not row.get("temperatures")):
+                raise ValueError(f"第 {i + 1} 首须为同档、只采温度的帧率场")
+            path = folder / row["folder"] / row["attempts"][-1] / "log.txt"
+            log = path.read_text("utf-8", errors="replace")
+            values = play.frame_metrics(log)
+            try:
+                refresh.startup(log, trial)
+                refresh.check_song(log, values, trial)
+            except dev.StopSegment as error:
+                raise SystemExit(f"第 {i + 1} 首{error}") from error
             if values["fps"] != row["fps"]:
                 raise ValueError(f"第 {i + 1} 首帧率与原文不符")
             results.append(dict(pv=row["pv"], difficulty=row["difficulty"], **values))
     if len(results) != 10 or elapsed > 4500:
         raise ValueError("要求按序完成十场，合计有效时间不超过 4500 秒")
-    success = all(item["frames"] * 2000 >= 119 * item["counted_ms"] for item in results)
-    show(dict(provenance=pins, songs=results, effective_s=elapsed, passed=success))
-    if not success:
-        raise SystemExit("十场中有整曲低于 59.5 帧")
+    show(dict(provenance=pins, hz=trial.hz, songs=results, effective_s=elapsed, passed=True))

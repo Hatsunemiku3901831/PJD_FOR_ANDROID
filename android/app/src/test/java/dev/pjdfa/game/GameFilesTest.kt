@@ -52,7 +52,7 @@ class GameFilesTest {
     }
 
     private fun publish(
-        version: Int = 1, generator: String = "a".repeat(64), display: String = "720p", fps: Int = 60,
+        version: Int = 1, generator: String = "a".repeat(64), display: String = "720p", fps: Int? = null,
         sources: Map<String, String> = inputs, entries: Map<String, JsonObject> = outputs,
         wide: Boolean = false,
     ) {
@@ -61,7 +61,7 @@ class GameFilesTest {
             put("features", JsonArray(if (wide) listOf(JsonPrimitive("wide-sprites")) else emptyList()))
             put("generator", generator)
             put("display", display)
-            put("framerate", fps)
+            if (fps == null) put("framerate", "auto") else put("framerate", fps)
             put("inputs", JsonObject(sources.mapValues { JsonPrimitive(it.value) }))
             put("files", JsonObject(entries))
         }
@@ -179,9 +179,9 @@ class GameFilesTest {
 
     @Test fun readyWithAnotherGeneratorAndNoGameInputs() {
         assertEquals(17, generated.walk().count { it.isFile })
-        assertEquals(Ready(GameFiles(root), 60), inspectGame(root, images))
+        assertEquals(Ready(GameFiles(root)), inspectGame(root, images))
         publish(generator = "b".repeat(64))
-        assertEquals(Ready(GameFiles(root), 60), inspectGame(root, images))
+        assertEquals(Ready(GameFiles(root)), inspectGame(root, images))
     }
 
     @Test fun memoryStagesOnlyChangeTheThreeStartupSettings() {
@@ -213,7 +213,7 @@ class GameFilesTest {
             control.writeText(value)
             val status = inspectGame(root, images, debug = true) as Unavailable
             assertTrue("ctl-memory.txt" in status.reason)
-            assertEquals(Ready(GameFiles(root), 60), inspectGame(root, images, debug = false))
+            assertEquals(Ready(GameFiles(root)), inspectGame(root, images, debug = false))
         }
     }
 
@@ -230,7 +230,11 @@ class GameFilesTest {
         assertEquals("58300", env["DM_YIELD_WATCH"])
         assertEquals("100:250", env["DM_YIELD_BACKOFF"])
         assertEquals("1", env["DM_VK_WINDOW_GAME_RATE"])
-        assertEquals("60", env["DM_PRESENT_HZ"])
+        assertFalse("DM_PRESENT_HZ" in env)
+        assertEquals("display", env["DM_PRESENT_INTERVAL"])
+        assertEquals("0", env["DM_FPS_TARGET"])
+        assertEquals("0", env["DM_ADAPTIVE_FPS"])
+        for (key in listOf("DM_PRESENT_LINK", "DM_PRESENT_FIFO", "DM_FRAMEGEN")) assertFalse(key in env)
         assertFalse("DM_NVN_ASYNC" in env)
         assertFalse("DM_CTL" in env)
         assertEquals(root.resolve("ctl.txt").path, ready.environment(debug = true)["DM_CTL"])
@@ -270,7 +274,7 @@ class GameFilesTest {
         fun quick() = inspectGame(root, images, full = false)
         generated.resolve("shaders.dmsv").writeText("xyz")
         generated.resolve("mods/main.patched.bin").writeText("abd")
-        assertEquals(Ready(GameFiles(root), 60), quick())
+        assertEquals(Ready(GameFiles(root)), quick())
         root.resolve("game/romfs.img").writeBytes(body.clone().apply { this[32] = 0 })
         assertTrue("索引" in (quick() as Unavailable).reason)
         generated.resolve("mods/main.patched.bin").appendText("d")
@@ -285,6 +289,8 @@ class GameFilesTest {
     }
 
     @Test fun unsupportedSettings() {
+        publish(fps = 60)
+        assertTrue("帧率" in blocked())
         publish(fps = 120)
         assertTrue("帧率" in blocked())
         publish(display = "1080p")

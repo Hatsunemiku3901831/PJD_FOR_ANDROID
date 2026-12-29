@@ -762,8 +762,10 @@ class ReviewTests(unittest.TestCase):
                     play.write_result(folder, dict(report_data, provenance=wrong))
                     with self.assertRaisesRegex(ValueError, "APK"):
                         report.check_fps(args)
-                log = ("[dm] 1.000s [play] begin\n"
-                       "[dm] 2.000s [vk] replay up to present 10: draws 1; presents shown 10,\n"
+                log = ("[nvn] present tick 60 Hz, interval mode display\n"
+                       "[vk] window frame rate 60 fps\n[vk] display timing: refresh 8.336 ms\n"
+                       "[dm] 1.000s [play] begin\n"
+                       "[dm] 2.000s [vk] replay up to present 10: skipped (no program 0, no target 0); presents shown 10,\n"
                        "[dm] 202.000s [vk] replay up to present 11910: draws 1; presents shown 11910,\n"
                        "[dm] 203.000s [play] result demo\n")
                 for index in range(10):
@@ -772,10 +774,33 @@ class ReviewTests(unittest.TestCase):
                     (location / "log.txt").write_text(log, "utf-8")
                     report_data["songs"].append(dict(provenance=pins, pv=135 + index, difficulty="Hard",
                                                      mode="judge", folder=str(index), attempts=["first"], fps=59.5,
+                                                     trial=dict(hz=60, meter="frames", asynchronous=False),
+                                                     samples=0, peak=None, temperatures=[dict(battery_c=35, thermal=1)],
                                                      player_before={"demo": "hash"}, player_after={"demo": "hash"},
                                                      failure=None, all_cool=True))
                 play.write_result(folder, dict(report_data, provenance=pins))
                 report.check_fps(args)
                 (location / "log.txt").write_text(log.replace("202.000", "202.001"), "utf-8")
                 with self.assertRaisesRegex(SystemExit, "59.5"):
+                    report.check_fps(args)
+                for wrong, reason in [(log.replace("60 Hz", "120 Hz"), "启动节拍"),
+                                      (log + "[longframe] frame 88 (3.1 s) whole frame 50.1 ms\n", "50 毫秒"),
+                                      (log.replace("no program 0", "no program 1"), "着色器")]:
+                    with self.subTest(reason=reason), self.assertRaisesRegex(SystemExit, reason):
+                        (location / "log.txt").write_text(wrong, "utf-8")
+                        report.check_fps(args)
+                (location / "log.txt").write_text(log, "utf-8")
+                last = report_data["songs"][-1]
+                for change in [dict(trial=None), dict(samples=1), dict(temperatures=[]),
+                               dict(trial=dict(last["trial"], hz=120))]:
+                    rows = report_data["songs"][:-1] + [dict(last, **change)]
+                    play.write_result(folder, dict(report_data, provenance=pins, songs=rows))
+                    with self.subTest(change=change), self.assertRaisesRegex(ValueError, "帧率场"):
+                        report.check_fps(args)
+                for row in report_data["songs"]:
+                    row["trial"]["hz"] = 120
+                    path = folder / row["folder"] / "first" / "log.txt"
+                    path.write_text(log.replace("60 Hz", "120 Hz").replace("60 fps", "120 fps"), "utf-8")
+                play.write_result(folder, dict(report_data, provenance=pins))
+                with self.assertRaisesRegex(SystemExit, "118"):
                     report.check_fps(args)

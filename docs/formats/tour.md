@@ -9,9 +9,10 @@ python -B tools/build.py tour warm --card B9
 python -B tools/build.py tour six --card B9 --warm <预热目录名>
 python -B tools/build.py tour restart --card B9 --warm <预热目录名>
 python -B tools/build.py tour twenty --card B9 --warm <预热目录名> --all
-python -B tools/build.py tour scan --card B9 --warm <预热目录名> --all
-python -B tools/build.py tour repeat --card B9 --warm <预热目录名> --all
-python -B tools/build.py accept 1 --card B9
+python -B tools/build.py tour warm --card B11
+python -B tools/build.py tour scan --card B11 --warm <预热目录名> --all
+python -B tools/build.py tour repeat --card B11 --warm <预热目录名> --all
+python -B tools/build.py accept 1 --card B11 --frames 60
 ```
 
 - `warm` 用一个独立的预热进程。先在选曲页校准，再让[固定名单](../../profiles/v589824/0100F3100DA46000/tour.tsv)的首曲和两首固定困难曲各演奏 20 秒，核查四次读数和退歌。三首都回选曲，再正常退出。换包要重做。校准两次不通过就保留两份原始错误，暂停实测。
@@ -19,8 +20,8 @@ python -B tools/build.py accept 1 --card B9
 - `twenty` 按名单前 14 首，加 609、637、631、268、266、48，分两段，每段十场。首尾都是 48，共 19 个不同曲号，不能代替总验收前 20 首不同曲目的数据。
 - `scan` 从首曲新开进程，固定 60 首困难曲，各判定演奏 20 秒。前 51 首照原次序。最后四首从困难表排除已测曲，按登场人数降序、曲号升序取。每十首一段。
 - `repeat` 另开进程，按 `round` 列的三个难度每轮三场、共三轮，整曲结算。曲长沿用[阶段歌单](../../profiles/v589824/0100F3100DA46000/accept.tsv)。不使用短曲退歌键。第一轮与第二轮之间不主动熄屏。仍查第二轮起步温度，若须候温，就不能兼作连续两轮证据。
-- 启动时打印本组路径。`--warm` 只给同卡下已通过的目录名，如 `tour-warm-123`。`--all` 自动跑完各段。去掉它时一次跑一段，首次 `repeat` 自动跑两段。未完成时停在选曲页熄屏，恢复时用 `python -B tools/build.py tour scan --card B9 --resume <巡检目录名> --all`，三首循环换成 `repeat`。继续前核对包、清单、已测次序、玩家区和同一 PID 及启动时间。任一场失败或会话变更，整轮不得接续。保留原记录，查明原因后从第一首重新开始。
-- 内存配置和包定下后再跑 `accept 1`。另一包的十场、另测的单曲和输入组各自保留。
+- 启动时打印本组路径。`--warm` 只给同卡下已通过的目录名，如 `tour-warm-123`。`--all` 自动跑完各段。去掉它时一次跑一段，首次 `repeat` 自动跑两段。未完成时停在选曲页熄屏，恢复时用 `python -B tools/build.py tour scan --card B11 --resume <巡检目录名> --all`，三首循环换成 `repeat`。继续前核对包、清单、已测次序、玩家区和同一 PID 及启动时间。任一场失败或会话变更，整轮不得接续。保留原记录，查明原因后从第一首重新开始。
+- 最终包用 B11 自己的预热记录。十场用默认档 `--frames 60`，可加 `--first N --last N` 逐场留档。另一包的十场、另测的单曲和输入组各自保留。
 
 ## 逐曲证据
 
@@ -45,6 +46,6 @@ python -B tools/build.py tour-report <整组目录路径>
 python -B tools/build.py tour-fps <三首三轮目录路径> <阶段一十场目录路径>
 ```
 
-【静】两个命令只读电脑上的证据。`tour-report` 可核预热、60 首或三首三轮，按秒读回原文核对内存、纹理时刻、帧率、按键与结果表。`tour-fps` 允许按次序给出多个阶段一目录，须同包同清单、同一份玩家区摘要。每场都用累计显示帧数差与有效毫秒数比较 59.5 帧的下限，不能以总体平均替代。
+【静】两个命令只读电脑上的证据。`tour-report` 可核预热、60 首或三首三轮，按秒读回原文核对内存、纹理时刻、帧率、按键与结果表。`tour-fps` 允许按次序给出多个阶段一目录，须同包同清单、同一份玩家区摘要。十场须同档，只采温度。逐场从原文复核启动三行、缺失着色器、挂起和长帧，用显示帧数差与有效毫秒数核对下限，60 档为 59.5，120 档为 118。
 
 【静】60 首对第 41 至 60 首总峰值和同秒各分项分别做等距最小二乘拟合，单位 MiB/首。三首三轮比较第 3 轮和第 2 轮的轮内最高值，并列出每首歌两轮之间的差值。超过 3 MiB 时记录排查。60 首另给第 251 首的线性外推值。总验收要求前 20 首和三首三轮不超过 2560 MiB，60 首不超过 3072 MiB。短测的 `within_2560` 单列，超出目标时记录主要分项。缺纹理的整组仍可用于判断内存，但逐曲验收未通过。

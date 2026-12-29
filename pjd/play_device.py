@@ -393,8 +393,11 @@ class Game:
             self.next_sample = self.now()
             self.sampling = True
 
+    def new_recorder(self):
+        return memory.Recorder(self.target, self.folder / "memory", self.pid)
+
     def select(self, pv, difficulty):
-        self.recorder = memory.Recorder(self.target, self.folder / "memory", self.pid)
+        self.recorder = self.new_recorder()
         self.next_sample = self.now()
         self.sampling, self.phase = True, "选曲"
         order, row = position(self.poll())

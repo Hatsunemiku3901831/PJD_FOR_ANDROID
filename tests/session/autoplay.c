@@ -165,9 +165,13 @@ static void events(void) {
     gate(regs, 2);
     assert(returns == 2 && !playing && strstr(line, "select pv=210 "));
     settings("judge", 0, 0);
+    setenv("PJD_NOTE_TIMING", "1", 1);
     dm_session_start();
     assert(judge(4, .02f, 8) == 21 && begins == 3);
+    assert(!strstr(line, "[timing]"));
     assert(judge(4, .01f, 8) == 0);
+    assert(strstr(line, "[timing] kind=4 remaining="));
+    unsetenv("PJD_NOTE_TIMING");
     assert(judge(4, -.02f, 8) == 0 && !published);
     gate(regs, 2);
     assert(returns == 3 && !playing);

@@ -29,7 +29,7 @@
 | `achievement-display` | C1 已启用 | 选曲页达成率显示改两处 |
 | `edit-motion-stop` | C1 已启用 | 设备上停止强制循环编辑动作，改一处 |
 | `song-limit`、`long-lyrics`、`chart-unlock`、`device-names` | C2 已启用 | 分别处理扩展成绩、长歌词、难度和衣装名 |
-| `high-frame-rate`、`motion-step` | C3 一起启用 | 60 帧时两者均不改写。参数在 `params` 下按插件名登记 |
+| `high-frame-rate`、`motion-step` | C3 一起启用 | 【静】两档共用一份按 120 生成的改写。切换屏幕节拍不重新生成模块 |
 | `wide-sprites` | C7 已启用 | 改 13 处，读取底或应用层的[宽表](../formats/spr_db.md) |
 | `dlc-patch` | C7 已启用 | 改一处，未装 DLC 11 和 15 时也搜索补丁目录 |
 | `zh-hans` | C8 仅电脑 | 没有模块改写，安卓走[贴图扩展](../../native/ext/texture.h)和[补字](lyrics.md)，不编译苹果宿主 |
@@ -40,11 +40,11 @@
 - 【静】[装载器](../../pjd/features.py)先合读[共用表](../../profiles/v589824/0100F3100DA46000/hooks.tsv)和[安卓表](../../profiles/v589824/0100F3100DA46000/hooks-android.tsv)，保留原表行号。只从仓库的 `features/` 读取插件。临时导入[兼容层](../../pjd/shim/pjdios/)，只调用 `cuts` 和 `observers`。识别 `content`、`check` 和 `host_sources`，均不执行。未知接口、漏行、编号和范围冲突都停止生成。
 - 【静】`cut` 按字节读，`observe` 的原字按小端 32 位数核对。观察点先按插件名、表内原次序收集，再按 `order` 稳定排序，未写时为 100。门可以声明低 8 位或完整编号。两张表和显示档、基础补丁共用地址检查。`data` 留给会话，不写进模块。安卓不生成 `pjd_eden_catalog.h`，C2 从版本资料取 build ID 和成绩表地址，另备官方难度表，歌单在启动时读。
 - 【静】`copies` 只登记从原模块搬来的片段。`cut` 和 `source` 是模块内地址，`start` 是相对改写起点的字节数，`size` 按字节计。高刷三行的原字节由插件从核过 SHA-256 和 build ID 的代码段取。首行从偏移 16 开始的 20 字节另核原址，标为[照抄](../formats/recipe.md)。其余字面内容先按行检查，最终五个模块再独立检查一次。
-- 【实，仅电脑】[自制用例](../../tests/test_features.py)按设备版方式启用 14 件，得到 22 处改写、26 个观察点和一条数据。含恢复选曲的 280 号门，合入演奏事件后共 29 个观察点。C7 的安卓名单共 17 处改写、29 个观察点和一条数据。生成清单的 `features` 列明名单，生成器摘要覆盖所有带 `feature.json` 的插件、兼容层及两张表，孤立的未登记目录不参与。
+- 【实，仅电脑】[自制用例](../../tests/test_features.py)按设备版方式启用 14 件，得到 22 处改写、26 个观察点和一条数据。含恢复选曲的 280 号门，合入演奏事件后共 29 个观察点。C3 的安卓名单共 23 处改写、29 个观察点和一条数据。生成清单的 `features` 列明名单，生成器摘要覆盖所有带 `feature.json` 的插件、兼容层及两张表，孤立的未登记目录不参与。
 
 **构建和入口**
 - 【实】主进程按 [GameFiles.kt](../../android/app/src/main/java/dev/pjdfa/game/GameFiles.kt) 核对格式 1 清单、生成物名单和大小、镜像大小及头与索引的摘要。点图标时不算整份生成物的 SHA-256，等长内容变化留给部署和完整检查识别。生成器摘要只由电脑端比对。内核和工作 JNI 只在 [`:work`](manager.md) 装载。
-- 【静】[GameActivity.kt](../../android/app/src/main/java/dev/pjdfa/game/GameActivity.kt) 在装载运行层前设置主机模式、60 帧、简体中文和让出阈值。`EXT_APP_MODULES` 指向 `generated/mods`。`DM_RELEASE` 排除外部 `env.txt` 入口和控制文件 `DM_CTL`。调试包可读两者，测试会话用 `EXT_APP_ENV_ONLY` 阻止环境文件改写玩家存档和成绩路径。
+- 【静】[GameActivity.kt](../../android/app/src/main/java/dev/pjdfa/game/GameActivity.kt) 在装载运行层前设置主机模式、[屏幕节拍](graphics.md)、简体中文和让出阈值。`EXT_APP_MODULES` 指向 `generated/mods`。`DM_RELEASE` 排除外部 `env.txt` 入口和控制文件 `DM_CTL`。调试包可读两者，测试会话用 `EXT_APP_ENV_ONLY` 阻止环境文件改写玩家存档和成绩路径。
 - 【实，仅电脑】日版[影片修复](../../profiles/v589824/0100F3100DA46000/patches.py)从 `main` 的 `0x6f9140` 开始核对返回指令和 12 字节空隙，给 `0x6f8fd8` 和 `0x6f9340` 两处重复通知增加检查。`0x6fb564` 把复制重试上限调为 31 帧。未改原生分辨率。
 - 【实】[build_host](../../pjd/runtime.py) 在编译前写 `gen/<标题>/ext_sources.h`，为重名的文件级静态函数和变量分配独立名字。清单改变才移除对应的中间目标。没有清单也能编上游宿主。
 - 【静】`load_modules` 返回后先调用可选的 `dm_session_start`。[菜单扩展](../../native/ext/menu_action.h)在游戏页最后一行提供「MOD 管理」。触屏和手柄共用同一动作，先转后台暂停，再收起菜单并打开主进程的管理页。

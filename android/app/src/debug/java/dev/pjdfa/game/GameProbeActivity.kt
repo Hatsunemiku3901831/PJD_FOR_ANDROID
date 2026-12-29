@@ -65,7 +65,9 @@ class GameProbeActivity : Activity() {
         ready.modError?.let { throw IOException(it) }
         if (mods != null && ready.layer == null) throw IOException("没有挂载测试层。")
         TestSessionSignal.register(applicationContext)
-        val launch = GameActivity.launch(this, ready, GameMode.TEST, without)
+        val highRate = operation == "play" && intent.getBooleanExtra("compare120", false)
+        if (highRate && intent.getBooleanExtra("cap60", false)) throw IOException("帧率对照只能选一档。")
+        val launch = GameActivity.launch(this, ready, GameMode.TEST, without, probe = true, highRate = highRate)
         val environment = launch.getBundleExtra(GameActivity.ENVIRONMENT)!!
         if (intent.getBooleanExtra("fs", false)) environment.putString("DM_FS", "1")
         if (intent.getBooleanExtra("scores", false)) environment.putString("PJD_SCORE_PROBE", "1")
@@ -77,6 +79,17 @@ class GameProbeActivity : Activity() {
         environment.putString("PJD_DELAY_MS", delay.toString())
         if (operation == "play") {
             environment.putString("PJD_SCRIPTED_PLAY", "1")
+            if (intent.getBooleanExtra("async", false)) environment.putString("DM_NVN_ASYNC", "1")
+            if (intent.getBooleanExtra("timing", false)) {
+                val shots = files.root.resolve("frames-${intent.getLongExtra("id", 0)}")
+                Files.createDirectory(shots.toPath())
+                environment.putString("PJD_NOTE_TIMING", "1")
+                environment.putString("DM_VK_SHOT_DIR", shots.path)
+                if (intent.getBooleanExtra("negativeMotion", false)) {
+                    environment.putString("EXT_APP_MODULES", files.root.resolve("negative-motion").path)
+                    environment.putString("DM_CUTS_OFF", "motion-step")
+                }
+            }
             environment.putString("DM_CTL", files.root.resolve("play.ctl").path)
         }
         if (operation == "write:1") environment.putString("DM_TEST_KILL_AT", operation)

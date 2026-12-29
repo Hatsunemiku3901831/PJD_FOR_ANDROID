@@ -90,7 +90,7 @@ def read(output):
         raise ValueError(f"{path}:{error.lineno} 不是有效的生成清单") from error
     if not isinstance(data, dict) or data.get("format") != FORMAT:
         raise ValueError(f"{path} 清单格式版本不匹配")
-    if not isinstance(data.get("display"), str) or data.get("framerate") != 60:
+    if not isinstance(data.get("display"), str) or data.get("framerate") not in (60, "auto"):
         raise ValueError(f"{path} 显示档或帧率不支持")
     if not isinstance(data.get("generator"), str) or not all(isinstance(data.get(k), dict) for k in ("inputs", "files")):
         raise ValueError(f"{path} 缺少生成器、输入或产物清单")
@@ -103,6 +103,8 @@ def read(output):
 def check(cfg, output):
     data = read(output)
     display_preset(cfg.profile, data["display"])
+    if data["framerate"] != "auto":
+        raise ValueError("旧版固定帧率产物，请重新生成")
     if data.get("features") != features.enabled(cfg.profile):
         raise ValueError("插件名单有变化，请重新生成")
     if data["generator"] != generator(cfg):

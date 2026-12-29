@@ -91,16 +91,14 @@ def run(args):
         manifest.check(cfg, cfg.build / "generated")
         print("生成清单、输入和产物一致")
     else:
-        generate(cfg, args.display, args.framerate)
+        generate(cfg, args.display)
 
 
-def generate(cfg, display="720p", framerate=60, *, verify=False):
+def generate(cfg, display="720p", *, verify=False):
     output = cfg.build / "generated"
     preset = manifest.display_preset(cfg.profile, display)
-    if framerate != 60:
-        raise ValueError(f"当前版本尚未支持 {framerate} 帧")
     sources = manifest.sources(cfg)
-    plan = dict(format=manifest.FORMAT, generator=manifest.generator(cfg), display=display, framerate=framerate,
+    plan = dict(format=manifest.FORMAT, generator=manifest.generator(cfg), display=display, framerate="auto",
                 features=features.enabled(cfg.profile), inputs={key: manifest.digest(path) for key, path in sources.items()})
     if not verify and (output / "manifest.json").is_file():
         old = manifest.read(output)

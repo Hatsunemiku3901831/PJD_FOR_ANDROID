@@ -105,8 +105,10 @@ class GameActivity : NativeActivity(), InputManager.InputDeviceListener {
 
         internal fun launch(
             context: Context, game: Ready, mode: GameMode = GameMode.NORMAL, withoutMods: Boolean = mode == GameMode.NO_MODS,
+            probe: Boolean = false, highRate: Boolean = false,
         ): Intent {
             val environment = Bundle()
+            environment.putString("DM_PRESENT_HZ", context.startRefresh(probe, highRate).toString())
             game.environment(BuildConfig.DEBUG, withoutMods).forEach { (key, value) -> environment.putString(key, value) }
             if (mode == GameMode.TEST) environment.putString("EXT_APP_ENV_ONLY", "1")
             return Intent(context, GameActivity::class.java)

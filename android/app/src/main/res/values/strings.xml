@@ -1,4 +1,6 @@
 <resources>
+    <string name="refresh_screen">屏幕没有提供 120 Hz 模式，本次使用 60 帧。</string>
+    <string name="refresh_hot">手机太热，本次使用 60 帧。</string>
     <string name="mod_manager">MOD 管理</string>
     <string name="manager_start">启动游戏</string>
     <string name="manager_return">返回游戏</string>

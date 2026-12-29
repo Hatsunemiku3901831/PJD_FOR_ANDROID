@@ -1,2 +1,3 @@
 name	width	height	address	original	replacement
 720p	1280	720	""	""	""
+1080p	1920	1080	0x200a74	602640b9	c0018052

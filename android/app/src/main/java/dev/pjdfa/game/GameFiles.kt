@@ -17,7 +17,7 @@ import kotlinx.serialization.json.longOrNull
 internal sealed interface GameStatus
 internal data class Unavailable(val reason: String) : GameStatus
 internal data class Ready(
-    val files: GameFiles, val framerate: Int, val memory: String = "111",
+    val files: GameFiles, val memory: String = "111",
     val baseMap: File? = null, val layer: File? = null, val modError: String? = null,
 ) : GameStatus {
     fun environment(debug: Boolean, withoutMods: Boolean = false) = buildMap {
@@ -36,7 +36,8 @@ internal data class Ready(
         put("DM_YIELD_WATCH", "58300")
         put("DM_YIELD_BACKOFF", "100:250")
         put("DM_VK_WINDOW_GAME_RATE", "1")
-        put("DM_PRESENT_HZ", framerate.toString())
+        put("DM_PRESENT_INTERVAL", "display")
+        put("DM_FPS_TARGET", "0")
         put("DM_ADAPTIVE_FPS", "0")
         val stage = if (debug) memory else "111"
         if (stage[0] == '1') put("DM_VK_ZEROCOPY_LAZY", "2")
@@ -113,8 +114,7 @@ private fun inspectManifest(files: GameFiles, manifest: JsonObject, full: Boolea
     val version = manifest["format"].number() ?: return Unavailable("启动清单缺少有效的格式版本。")
     if (version != FORMAT) return Unavailable("不支持启动清单格式 $version，当前仅支持 $FORMAT。")
     if (!manifest["generator"].digest()) return Unavailable("启动清单的生成器摘要格式有误。")
-    val fps = manifest["framerate"].number()
-    if (manifest["display"].text() !in BuildConfig.DISPLAYS.split(' ') || fps != 60L) {
+    if (manifest["display"].text() !in BuildConfig.DISPLAYS.split(' ') || manifest["framerate"].text() != "auto") {
         return Unavailable("暂不支持启动清单中的画面档或帧率。")
     }
     val inputs = manifest["inputs"] as? JsonObject ?: return Unavailable("启动清单缺少输入记录。")
@@ -128,7 +128,7 @@ private fun inspectManifest(files: GameFiles, manifest: JsonObject, full: Boolea
     val entries = manifest["files"] as? JsonObject ?: return Unavailable("启动清单缺少产物记录。")
     (required - entries.keys).firstOrNull()?.let { return Unavailable("启动清单漏列了 $it。") }
     (entries.keys - required).firstOrNull()?.let { return Unavailable("启动清单多列了 $it。") }
-    return checkOutputs(files, entries, full) ?: Ready(files, fps.toInt())
+    return checkOutputs(files, entries, full) ?: Ready(files)
 }
 
 private fun checkOutputs(files: GameFiles, entries: JsonObject, full: Boolean): Unavailable? {

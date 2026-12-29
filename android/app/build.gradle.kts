@@ -11,8 +11,9 @@ val game = profile.readLines().filterNot { it.isBlank() || it.startsWith('#') }
     .associate { it.substringBefore('\t') to it.substringAfter('\t') }
 val images = profile.parentFile.resolve("images.tsv").readLines().joinToString("\n")
 val kernel = providers.gradleProperty("pjdKernel").orNull.orEmpty()
+// 第二档只供电脑生成检查，首批仅接收表中第一档。
 val displays = profile.parentFile.resolve("display.tsv").readLines().drop(1)
-    .filterNot { it.isBlank() || it.startsWith('#') }.joinToString(" ") { it.substringBefore('\t') }
+    .first { it.isNotBlank() && !it.startsWith('#') }.substringBefore('\t')
 
 android {
     namespace = "dev.pjdfa.game"

@@ -7,7 +7,7 @@ import re
 import time
 from dataclasses import dataclass, replace
 
-from pjd import config, manifest, memory, phone
+from pjd import config, manifest, memory, phone, refresh
 from pjd.play_device import ERRORS, LEVELS, Game, InterruptedByHeat, Locked, StopSegment, fields, level, player_hashes
 
 JUDGMENTS = ("cool", "fine", "safe", "sad", "worst")
@@ -22,6 +22,7 @@ class Song:
     reason: str = ""
     mode: str = "judge"
     delay_ms: int = 0
+    trial: refresh.Trial | None = None
 
 
 @dataclass
@@ -51,6 +52,7 @@ def commands(sub):
     batch.add_argument("--last", type=int, help="在第几首停止，含该首")
     batch.add_argument("--inputs", action="store_true", help="另跑输入、延迟对照和关闭两种模式的四场测试")
     for command in (single, batch):
+        command.add_argument("--frames", type=int, choices=(60, 120), help="帧率验收，只查温度、不采内存")
         command.add_argument("--card", required=True, help="本次日志所属卡号")
         command.set_defaults(run=run)
 
@@ -196,7 +198,9 @@ def attempt(target, folder, song, scores, end, group, *, allow_unlock=False):
                 delay_ms=song.delay_ms, folder=folder.name, limit_s=song.seconds + 120,
                 provenance=getattr(target, "provenance", None))
     start, wall = target.active_now(), time.monotonic()
-    game = Game(target, folder, data, min(end, start + data["limit_s"]))
+    deadline = min(end, start + data["limit_s"])
+    game = (refresh.MeasuredGame(target, folder, data, deadline, song.trial) if song.trial
+            else Game(target, folder, data, deadline))
     try:
         if start >= end:
             raise StopSegment("阶段有效时限已到")
@@ -218,7 +222,12 @@ def attempt(target, folder, song, scores, end, group, *, allow_unlock=False):
             else:
                 data.update(result_fields(game.perform(song.seconds), song))
                 game.back()
-                data.update(frame_metrics(game.read_log()))
+                log = game.read_log()
+                data.update(frame_metrics(log))
+                if song.trial:
+                    refresh.check_song(log, data, song.trial)
+                    if song.trial.meter == "timing":
+                        game.read_capture(log)
             if group and not group.last and not data.get("locked"):
                 group.previous = game
             else:
@@ -236,14 +245,23 @@ def attempt(target, folder, song, scores, end, group, *, allow_unlock=False):
         raise
     finally:
         try:
-            summarize_memory(game)
+            if isinstance(game.recorder, refresh.Temperature):
+                data.update(samples=0, temperatures=game.recorder.rows)
+                if game.recorder.rows:
+                    data.update(battery_c=max(r["battery_c"] for r in game.recorder.rows),
+                                thermal=max(r["thermal"] for r in game.recorder.rows))
+            else:
+                summarize_memory(game)
             if "player_before" in data:
                 data["player_after"] = player_hashes(target)
                 if data["player_after"] != data["player_before"]:
                     data["stop_segment"] = True
                     raise ValueError("玩家存档、成绩或会话摘要发生变化")
             if not data["failure"] and not data.get("locked"):
-                if not data["peak"]:
+                if isinstance(game.recorder, refresh.Temperature):
+                    if not data["temperatures"]:
+                        raise ValueError("帧率场缺少温度样本")
+                elif not data["peak"]:
                     raise ValueError("整场缺少内存样本")
                 verdict(data, scores)
         except ERRORS as error:
@@ -309,6 +327,11 @@ def run(args):
     scores = {(int(r["pv"]), r["difficulty"]): Benchmark(int(r["notes"]), int(r["score"]),
                                                           int(r["max_mib"]) if r["max_mib"] != "-" else None)
               for r in table(cfg.profile / "play-check.tsv")}
+    if args.frames:
+        if args.inputs or any(song.mode != "judge" for _, song in songs):
+            raise ValueError("帧率验收只接受判定模式")
+        songs = [(i, replace(song, trial=refresh.Trial(args.frames))) for i, song in songs]
+        scores = {key: replace(item, max_mib=None) for key, item in scores.items()}
     prefix = "play" if args.stage is None else f"accept-{args.stage}"
     if args.inputs:
         prefix += "-inputs"
@@ -352,7 +375,7 @@ def run(args):
                 write_result(root, result)
             outcome = row["failure"] or f"COOL {row['cool']}/{row['notes']}，分数 {row['score']}"
             print(f"{index} 曲号 {song.pv} {song.difficulty}，{song.mode} 延迟 {song.delay_ms} 毫秒，{outcome}", flush=True)
-            if row.get("stop_segment"):
+            if row.get("stop_segment") or (args.frames and row["failure"]):
                 break
     finally:
         if group and group.previous and group.previous.owned:

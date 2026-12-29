@@ -1,14 +1,42 @@
 #include "autoplay.h"
 #include "dm_input.h"
 #include "play_layout.h"
+#ifndef DM_RELEASE
+#include "../../../native/session/pjd_host.h"
+#include <stdlib.h>
+#include <time.h>
+static int log_notes;
+static int64_t capture_at;
+
+static int64_t monotonic_ns(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (int64_t)now.tv_sec * 1000000000 + now.tv_nsec;
+}
+#endif
 
 static void automatic_judge(uint64_t *result, uintptr_t note, unsigned kind, float remaining, float window) {
     (void)note;
     (void)kind;
     *result = remaining <= window ? PLAY_COOL : PLAY_WAIT;
+#ifndef DM_RELEASE
+    if (log_notes) {
+        if (*result == PLAY_COOL) pjd_log("[timing] kind=%u remaining=%.9f", kind, remaining);
+        // 只在速度对照场触发一次。下一次实际提交的帧号与时间由 Vulkan 日志给出。
+        if (capture_at && monotonic_ns() >= capture_at) {
+            capture_at = 0;
+            setenv("DM_VK_SHOTS", "1", 1);
+        }
+    }
+#endif
 }
 
 PlayHandler autoplay_judge(void) {
+#ifndef DM_RELEASE
+    const char *timing = getenv("PJD_NOTE_TIMING");
+    log_notes = timing && atoi(timing);
+    if (log_notes) capture_at = monotonic_ns() + 30000000000LL;
+#endif
     return (PlayHandler){ .judge = automatic_judge };
 }
 

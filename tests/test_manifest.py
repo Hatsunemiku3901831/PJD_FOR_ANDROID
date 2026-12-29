@@ -60,11 +60,21 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(len(data["files"]), 7)
         self.assertEqual(data["files"]["shaders.dmsv"], {"bytes": 3, "sha256": sha})
         self.assertRegex(data["generator"], r"^[0-9a-f]{64}$")
-        self.assertEqual((data["format"], data["display"], data["framerate"]), (1, "720p", 60))
+        self.assertEqual((data["format"], data["display"], data["framerate"]), (1, "720p", "auto"))
         self.assertEqual(data["features"], ["sample"])
         manifest.check(self.cfg, self.output)
         generate.generate(self.cfg)
         self.build.assert_called_once()
+
+    def test_auto_supersedes_fixed_manifest(self):
+        generate.generate(self.cfg)
+        previous = dict(manifest.read(self.output), framerate=60)
+        self.write(self.output / "manifest.json", json.dumps(previous))
+        with self.assertRaisesRegex(ValueError, "固定帧率"):
+            manifest.check(self.cfg, self.output)
+        generate.generate(self.cfg)
+        self.assertEqual(self.build.call_count, 2)
+        self.assertEqual(manifest.read(self.output)["framerate"], "auto")
 
     def test_feature_names_and_pre_plugin_manifest(self):
         generate.generate(self.cfg)

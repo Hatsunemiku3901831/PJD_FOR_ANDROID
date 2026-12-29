@@ -14,7 +14,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import ANY, patch
 
-from pjd import config, features, manifest, recipe, recipe_build, recipe_check
+from pjd import config, features, generate, manifest, recipe, recipe_build, recipe_check
 from tests.test_hooks import BUILD, sample_nso
 from tests.test_recipe import compressed
 
@@ -23,7 +23,8 @@ DEVICE = (
     "achievement-display chart-unlock device-names edit-motion-stop high-frame-rate keyboard long-lyrics "
     "module-id motion-step song-id song-limit touch-pad wide-sprites zh-hans"
 ).split()
-DEFAULT = "achievement-display chart-unlock device-names dlc-patch edit-motion-stop long-lyrics play-events song-limit wide-sprites zh-hans".split()
+DEFAULT = ("achievement-display chart-unlock device-names dlc-patch edit-motion-stop high-frame-rate long-lyrics "
+           "motion-step play-events song-limit wide-sprites zh-hans").split()
 CUTS = [
     0x886DFC, 0x886E70, 0x1888E0, 0x2010A4, 0x201360, 0x201384, 0x424320, 0x424354, 0x4243F0,
     0x1DD124, 0x614E1C, 0x6150D4, 0x618D6C, 0x618E00, 0x61C3A8, 0x61C41C, 0x61C43C, 0x61C480,
@@ -53,6 +54,7 @@ def synthetic_text(rows):
             before = bytes.fromhex(a) if a else b"fake" * (len(b) // 8)
             text[at:at + len(before)] = before
             if at == 0x2010A4:
+                text[0x2010AC:0x2010B0] = bytes.fromhex(b)[8:12]
                 text[0x2010B0:0x2010C4] = bytes.fromhex(b)[16:36]
     # 自制的 12 条登记路径，一半向前跳，一半向后跳，B 和 BL 都有。
     target = 0xC8000
@@ -126,15 +128,17 @@ class Device(Case):
         self.assertEqual([(r.offset, r.number) for r in plan.observers], ordered)
         self.assertEqual([(r.feature, r.offset) for r in plan.data], [("song-limit", 0x4D0F18CC)])
         self.assertEqual(set(plan.sources), set(CUTS))
-        self.assertEqual(plan.sources[0x2010A4], [(16, None), (20, 0x2010B0), (36, None)])
+        self.assertEqual(plan.sources[0x2010A4], [(8, None), (4, 0x2010AC), (4, None), (20, 0x2010B0), (36, None)])
         for offset, before, after, _ in plan.cuts[3:6]:
             self.assertEqual(bytes.fromhex(before), self.text[offset:offset + len(after) // 2])
         self.assertIn("没开：play-events", self.log.getvalue())
 
-    def test_default_wide_sprites_and_all_score_events(self):
+    def test_default_wide_sprites_frame_pair_and_all_score_events(self):
         self.assertEqual(sorted(self.settings["enabled"]), DEFAULT)
         plan = features.arm(self.cfg, self.text)
-        self.assertEqual([c[0] for c in plan.cuts], CUTS[:2] + [0x1F18B8] + CUTS[2:3] + CUTS[9:])
+        self.assertEqual(self.settings["params"]["high-frame-rate"], {"framerate": 120, "vsync": True})
+        self.assertEqual([c[0] for c in plan.cuts], CUTS[:2] + [0x1F18B8] + CUTS[2:])
+        self.assertEqual(plan.sources[0x2010A4], [(8, None), (4, 0x2010AC), (4, None), (20, 0x2010B0), (36, None)])
         expected = [(int(r[2], 16), int(r[3])) for name in OBSERVE for r in self.rows if r[:2] == ["observe", name]]
         expected.insert(len(OBSERVE["song-limit"]), RESTORE)
         self.assertEqual([(r.offset, r.number) for r in plan.observers], expected + EVENTS)
@@ -173,9 +177,10 @@ class Device(Case):
 
     def test_missing_and_stale_copy_source(self):
         self.device()
-        for copies, msg in [([], "0x2010b4.*0x2010b0"), (self.settings["copies"], "0x2010b0")]:
+        all_copies = self.settings["copies"]
+        for copies, msg in [([], "0x2010ac"), (all_copies[:1], "0x2010b4.*0x2010b0"), (all_copies, "0x2010b0")]:
             text = self.text.copy()
-            if copies:
+            if copies == all_copies:
                 text[0x2010B0] ^= 1
             self.write("features.json", json.dumps(dict(self.settings, copies=copies)))
             with self.subTest(msg=msg), self.assertRaisesRegex(ValueError, f"hooks.tsv:4 high-frame-rate.*{msg}"):
@@ -328,6 +333,23 @@ class Fixture(Case):
         self.write("content-lock.json", json.dumps(dict(main=hashlib.sha256(raw).hexdigest(), rtld=BUILD)))
         self.write("game.tsv", f"modules\tmain\nbuild\t{self.profile.parent.name}\t1.0.9\tmain={BUILD}\n")
         self.write("patches.py", "CUTS = {}\n")
+
+    def test_display_row_checks_original_and_preserves_native_output(self):
+        self.install(self.raw)
+        table = "name\twidth\theight\taddress\toriginal\treplacement\n720p\t1280\t720\t\t\t\n"
+        self.write("display.tsv", table)
+        self.assertIsNone(manifest.display_preset(self.profile, "720p"))
+        before = recipe_build.generate(self.cfg, self.root / "first")
+        self.write("display.tsv", table + "1080p\t1920\t1080\t0x20\t1f2003d5\tc0018052\n")
+        self.assertIsNone(manifest.display_preset(self.profile, "720p"))
+        self.assertEqual(before, recipe_build.generate(self.cfg, self.root / "again"))
+        row = manifest.display_preset(self.profile, "1080p")
+        path = generate._display_patch(self.cfg, self.root, row)
+        result = recipe_build.generate(self.cfg, self.root / "other", extra_patches=[path])
+        self.assertEqual(recipe.apply(*result["main"])[0][32:36].hex(), "c0018052")
+        wrong = generate._display_patch(self.cfg, self.root, (row[0], "deadbeef", *row[2:]))
+        with self.assertRaisesRegex(ValueError, "改写失败"):
+            recipe_build.generate(self.cfg, self.root / "bad", extra_patches=[wrong])
 
     def test_profile_and_display_collisions_report_both_sides(self):
         self.install(self.raw)

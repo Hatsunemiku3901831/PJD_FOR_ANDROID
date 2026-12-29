@@ -30,7 +30,7 @@ def main():
     mem.add_argument("--seconds", type=int, required=True, help="采样秒数，每秒一次")
     mem.add_argument("--stage", help="当前阶段，如选曲、加载、演奏。省略时记录当前界面名")
     mem.set_defaults(run=memory.run)
-    parser.set_defaults(display="720p", framerate=60)
+    parser.set_defaults(display="720p")
     args = parser.parse_args()
     try:
         args.run(args)

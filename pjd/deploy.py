@@ -29,7 +29,7 @@ class File:
 def run(args):
     start = time.monotonic()
     cfg = config.load()
-    generated = generate.generate(cfg, args.display, args.framerate)
+    generated = generate.generate(cfg, args.display)
     package = apk.build(cfg)
     base = mount.prepare(cfg) if "wide-sprites" in features.enabled(cfg.profile) else None
     target = phone.connect(cfg)

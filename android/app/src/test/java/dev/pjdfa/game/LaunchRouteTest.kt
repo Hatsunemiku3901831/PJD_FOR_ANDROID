@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LaunchRouteTest {
-    private val ready = Ready(GameFiles(File("自制")), 60)
+    private val ready = Ready(GameFiles(File("自制")))
     private val ok = LaunchCheck(ready)
     private val first = GameFailure("上次游戏崩溃。", "CRASH sig=6")
     private val crashed = LaunchCheck(ready, first)

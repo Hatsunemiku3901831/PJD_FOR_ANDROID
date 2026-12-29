@@ -533,7 +533,7 @@ class Watchdog(unittest.TestCase):
             (root / "play-input.tsv").write_text("stage\tpv\tdifficulty\tmode\tdelay_ms\tseconds\treason\n" + "".join(rows),
                                                 encoding="utf-8")
             (root / "play-check.tsv").write_text("pv\tdifficulty\tnotes\tscore\tmax_mib\n", encoding="utf-8")
-            args = argparse.Namespace(card="B8", stage=1, inputs=True, first=1, last=None)
+            args = argparse.Namespace(card="B8", stage=1, inputs=True, first=1, last=None, frames=None)
             target = phone.Phone("fake-adb", "test-serial", None)
             with (patch.object(play.config, "load", return_value=cfg), patch.object(play, "verified_target", return_value=target),
                   patch("subprocess.run", fake.run), patch("time.sleep", fake.sleep), patch("time.monotonic", lambda: fake.now),
