@@ -26,9 +26,10 @@ class Release(unittest.TestCase):
             put("gone", b"NSO0")
             put("renamed.NCA", b"same")
             put("old", b"D:" + b"/" + b"Users/fixture/x")
+            put("gone-bom", b"\xef\xbb\xbfmaster_key_00 = " + b"c"*32)
             git("add", "-f", ".")
             git("commit", "-m", "first")
-            git("rm", "gone", "old")
+            git("rm", "gone", "old", "gone-bom")
             git("mv", "renamed.NCA", "now")
             git("commit", "-m", "second")
             put("staged", b"DMROMFS1")
@@ -36,6 +37,10 @@ class Release(unittest.TestCase):
             put("staged", b"clean")
             samples = {
                 "p": b"master_key_00 = " + b"a"*32, "q": b"header_key = " + b"b"*64,
+                "bom": b"\xef\xbb\xbfmaster_key_00 = " + b"c"*32,
+                "widekey": ("master_key_00 = " + "d"*64).encode("utf-16"),
+                "wide": ("D:" + "/"+ "Users/fixture/x").encode("utf-16"),
+                "binary": bytes(16) + b"D:" + b"/" + b"Users/fixture/x",
                 "cert": b"-----" + b"BEGIN CERTIFICATE-----", "private": b"-----" + b"BEGIN RSA PRIVATE KEY-----",
                 "store": bytes.fromhex("feedfeed"), "nca": bytes(512)+b"NCA3",
                 "where": b"D:" + b"/" + b"Users/fixture/x", "who": b"author=fixture-test",
@@ -52,13 +57,42 @@ class Release(unittest.TestCase):
             git("add", "-f", "x.jks", "x.keys", "x.sqlite3")
             errors, count, _ = check.scan(root, "fixture-test")
             report = "\n".join(errors)
-            for path in [*samples, "gone", "renamed.NCA", "staged"]:
-                self.assertIn(path, report)
-            self.assertIn("缺许可", report)
-            self.assertIn("缺登记", report)
+            expected = {
+                "密钥赋值": ("p", "q", "bom", "widekey"),
+                "本机路径或用户名": ("where", "who", "wide", "binary"),
+                "私钥或证书": ("cert", "private"),
+                "私钥、证书或密钥库": ("store",),
+                "游戏格式头": ("tests/fake", "nca", *(f"format-{i}" for i in range(10))),
+                "原字节超过 16": ("profiles/v1/game/hooks.tsv",),
+                "内部文档链接": ("doc.md",),
+            }
+            for reason, names in expected.items():
+                for name in names:
+                    self.assertIn(f"当前 {name} {reason}", errors)
+            for name in ("gone", "staged"):
+                self.assertRegex(report, rf"历史或暂存 {name} [0-9a-f]{{12}} 游戏格式头")
+            for name in ("x.jks", "x.keys", "x.sqlite3", "PLAN.md", "renamed.NCA"):
+                self.assertIn(f"受限路径 {name}", errors)
+            self.assertIn("native/third_party/new/code.c 缺登记、缺许可索引", errors)
+            self.assertRegex(report, r"历史或暂存 gone-bom [0-9a-f]{12} 密钥赋值")
             self.assertNotIn(" old ", report)
             self.assertNotIn("a"*32, report)
+            self.assertNotIn("c"*32, report)
             self.assertEqual(count, 1)
+
+    def test_nested_notice(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            component = "native/runtime/nxnative/dm/third_party/flip"
+            nested = component + "/tool/stb_image.h"
+            files = {"THIRD-PARTY.md", "LICENSE", component + "/FLIP.h", nested}
+            (root / "LICENSE").write_text("sample")
+            table = "## 发布许可索引\n| `" + component + "` | FLIP | [许可](LICENSE) |\n"
+            page = root / "THIRD-PARTY.md"
+            page.write_text(table, encoding="utf8")
+            self.assertIn(nested + " 缺登记", list(check.licenses(files, root)))
+            page.write_text(table + "| `" + nested + "` | stb | [许可](LICENSE) |\n", encoding="utf8")
+            self.assertNotIn(nested + " 缺登记", list(check.licenses(files, root)))
 
     def test_limits(self):
         for width in (16, 17):

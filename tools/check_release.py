@@ -19,6 +19,8 @@ PEM = re.compile(rb"-----BEGIN (?:[A-Z0-9 ]*PRIVATE KEY|[A-Z0-9 ]*CERTIFICATE|PK
 DER = re.compile(rb"^\x30\x82..(?:\x30\x82..(?:\xa0|\x02)|\x02\x01[\x00-\x03](?:\x30|\x02|\x04))", re.S)
 LOCAL = re.compile(r"(?i)(?:^|/)(?:(?:plans?|handoff2?)\.md$|local/|private/|docs/handoffbackup/)")
 PATH = re.compile(rb"(?i)(?<![a-z0-9])(?:[a-z]:[\\/]+(?!/)|/(?:home|Users)/[^/\s]+/|/mnt/[a-z]/)")
+# 二进制里的随机三字节也会碰巧拼出盘符。要求能读出目录或文件名。
+BINARY_PATH = re.compile(PATH.pattern + rb"[\w. -]{2,}")
 LINK = re.compile(rb"\]\(([^)\n]+)\)")
 VENDOR = re.compile(r"^((?:.*/)?(?:third_party|Vendor)/[^/]+)/")
 ADDRESS_TABLES = {"hooks.tsv", "hooks-android.tsv", "display.tsv", "patches.py"}
@@ -26,6 +28,10 @@ ADDRESS_TABLES = {"hooks.tsv", "hooks-android.tsv", "display.tsv", "patches.py"}
 
 # 已逐行核过的上游示例、系统字体默认值和路径反例。仅这些原样文件免路径误报。
 EXAMPLES = {
+    # 上游翻译器带的三个二进制内有其原作者或构建服务器的调试路径。
+    "native/runtime/nxnative/dm/gfx/tools/dmsh_xlate_bin/Gommon.dll": "1648a882b8986d660e8e0063445c41abb0641fe57edc49143af165c3f00f2bd7",
+    "native/runtime/nxnative/dm/gfx/tools/dmsh_xlate_bin/MsgPack.dll": "c7fe37ad67035bffbb634a497847a94496b96de755d42bbce1a3518cac0dd889",
+    "native/runtime/nxnative/dm/gfx/tools/dmsh_xlate_bin/dmsh_xlate.pdb": "dfa4e5631dd5b2473fe3b3d873e5600139955c080f30ae44debe99f75e6db264",
     "native/runtime/nxnative/dm/third_party/ryujinx/src/Ryujinx.Common/Configuration/AppDataManager.cs": "bffe2a3055f10dd03d9242b3cdbb9db45efc8fb3baf97789793cc3aca9458ed0",
     "modkit/Tests/PJDModKitTests/PrimitiveTests.swift": "e8ed9480576054802fec918d039ab5d653834af76a187f6b1bfee916f986a1b6",
     "modkit/Tests/PJDModKitTests/SongTests.swift": "374238c5e7208988d99a33f02eddb7f4fd9d25b2699728ddaaa863a9214e5ec3",
@@ -80,7 +86,9 @@ def content(path, data):
         return "私钥、证书或密钥库"
     if b"-----BEGIN" in data and PEM.search(data):
         return "私钥或证书"
-    if (b"=" in data or b":" in data) and KEY.search(data):
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        data = data.decode("utf-16", errors="replace").encode()
+    if (b"=" in data or b":" in data) and KEY.search(data.removeprefix(b"\xef\xbb\xbf")):
         return "密钥赋值"
     if path.startswith("profiles/") and Path(path).name in ADDRESS_TABLES:
         try:
@@ -144,7 +152,11 @@ def licenses(paths, root):
         if match and match[1] not in registered:
             yield f"{path} 缺登记、缺许可索引"
             registered.add(match[1])
+    headers = {"stb_image.h", "stb_image_write.h", "tinyexr.h"}
     for path in sorted(paths):
+        if path.startswith("native/runtime/nxnative/dm/third_party/flip/tool/") and Path(path).name in headers:
+            if path not in registered:
+                yield f"{path} 缺登记"
         if path.endswith(".dll") and "/dmsh_xlate_bin/" in path and not path.endswith(
                 ("Humanizer.resources.dll", "dmsh_xlate.dll", "Spv.Generator.dll",
                  "Ryujinx.Common.dll", "Ryujinx.Graphics.Shader.dll")) and path not in registered:
@@ -178,11 +190,13 @@ def scan(root, username):
             errors.append(f"当前 {path} {reason}")
         if path.startswith("profiles/") and Path(path).name in ADDRESS_TABLES and reason != "无法核对原字节":
             count += originals(Path(path).name, data)[0]
-        if b"\0" in data[:8192]:
-            continue
-        if (account.search(data) or (PATH.search(data) and
-                sha256(data.replace(b"\r\n", b"\n")).hexdigest() != EXAMPLES.get(path))):
-            errors.append(f"当前 {path} 本机路径或用户名")
+        binary = b"\0" in data[:8192]
+        view = data.replace(b"\0", b"") if binary else data
+        pattern = BINARY_PATH if binary else PATH
+        if pattern.search(view) or (binary and pattern.search(data)) or account.search(view):
+            raw = data if binary else data.replace(b"\r\n", b"\n")
+            if sha256(raw).hexdigest() != EXAMPLES.get(path):
+                errors.append(f"当前 {path} 本机路径或用户名")
         if path.endswith(".md"):
             for target in LINK.findall(data):
                 link = unquote(target.decode()).replace("\\", "/").split("#")[0]

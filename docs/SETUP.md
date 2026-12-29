@@ -88,6 +88,15 @@ python -B tools/build.py run
 | [Swift Android SDK](https://download.swift.org/swift-6.4.4-release/android-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_android.artifactbundle.tar.gz) | 6.4.4 | 安卓交叉编译 | 已装，约 1.2 GiB | `02cbb6152920de71709c135d21e4b6797ee136825f834ed68396246f4a20f770` |
 | [NDK r30 Linux](https://dl.google.com/android/repository/android-ndk-r30-linux.zip) | 30.0.16248370 | 只编 MOD 内核 | 已装，约 2.3 GiB | `753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2` |
 
+【静】安装 Android 命令行工具后，在 PowerShell 把 SDK Manager 的 bin 目录加入本次会话的 PATH。依次安装应用所需组件，按提示阅读许可。下例使用默认 SDK 根目录。
+
+```powershell
+$env:JAVA_HOME = "[JDK 21 根目录]"
+$env:ANDROID_HOME = "$env:LOCALAPPDATA/Android/Sdk"
+$env:Path = "$env:ANDROID_HOME/cmdline-tools/latest/bin;$env:Path"
+sdkmanager.bat "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+```
+
 - 两份 NDK 并存。运行层用 r27c，Swift 内核用 r30，互不替换。
 - 【实】r27c 同时传 `-Wl,-z,max-page-size=16384` 和 `-Wl,-z,common-page-size=16384`。只传前者，样品的 LOAD 均已对齐，但 GNU_RELRO 末尾落在 `0x9000`。[检查函数](../pjd/elf.py) 还核对 Android note 的修订名和构建号。
 - NDK r27c、.NET、platform-tools 在 `%APPDATA%\nx2android\toolchains`。
@@ -123,7 +132,7 @@ Python 依赖：`lz4`、`capstone`、`pillow`、`fonttools`、`pyyaml`、`backpo
 
 ```powershell
 $tools = "$env:LOCALAPPDATA\PJD_FOR_ANDROID"
-Set-Location "$tools\downloads"
+Push-Location "$tools\downloads"
 wsl.exe --import PJDF-24.04 "$tools\Ubuntu" ./ubuntu-24.04.5-wsl-amd64.wsl --version 2
 wsl.exe -d PJDF-24.04
 ```
@@ -144,7 +153,13 @@ swift sdk list
 exit
 ```
 
-回到 Windows 的项目根目录执行 `python -B tools/doctor.py`。其中 `swift` 组核对 WSL2、Swift、对应的 Android SDK 和 Linux 版 NDK。需要改安装目录时，`pjd.swift` 和 `pjd.ndkSwift` 用 Linux 路径，分别指向 Swift 和 NDK 根目录。NDK 目录结构保持为 `<SDK>/ndk/<完整版本号>`。
+退出 Linux 后，在刚才的 PowerShell 返回项目根目录。
+
+```powershell
+Pop-Location
+```
+
+按前文补齐本机设置后执行 `python -B tools/doctor.py`。其中 `swift` 组核对 WSL2、Swift、对应的 Android SDK 和 Linux 版 NDK。需要改安装目录时，`pjd.swift` 和 `pjd.ndkSwift` 用 Linux 路径，分别指向 Swift 和 NDK 根目录。NDK 目录结构保持为 `<SDK>/ndk/<完整版本号>`。
 
 ### 编译和测试内核
 
@@ -290,7 +305,7 @@ python -B tools/build.py debug
 
 【静】生成器摘要包括日版配置、启用的功能、Python 生成步骤、改写器和着色器工具的内容。图标启动核对清单、文件名单和大小、镜像头和索引。外部目录缺文件或有不明产物时，应用停在管理页。当前只启用 720p、60 帧。
 
-【实，仅电脑】两个变体都用同一调试签名，副本引用主目录已有的调试身份。`release` 变体关闭调试入口，宿主以 `DM_RELEASE` 编译，仅供本机覆盖验证。`run` 仍只安装调试包。
+【实，仅电脑】两个变体都用同一调试签名，副本引用主目录已有的调试身份。`release` 变体关闭调试入口，宿主以 `DM_RELEASE` 编译，仅供本机覆盖验证。`run` 仍只安装调试包。正式验证变体也复用带调试功能的 Swift 内核，本地原生库可带编译目录信息。两种 APK 都不能分发。
 
 【实】Gradle 缓存放在 `private/build/gradle-home`，首次构建从 Google Maven 和 Maven Central 解析依赖。用 AGP 的调试身份，留在本机 `private/android-user`。调试包使用系统驱动，只打包 arm64。运行层 `libdmhost.so` 使用 r27c，内核 `libPJDKit.so` 和 JNI 桥 `libpjdfjni.so` 使用 r30。后两份带符号的原件在 `private/build/modkit/android/debug/`，用于同一构建的崩溃定位。
 
