@@ -7,6 +7,8 @@
 #include "../ext/hooks.h"
 #include <sqlite3.h>
 #ifndef DM_RELEASE
+#include <limits.h>
+#include <stdio.h>
 #include <zlib.h>
 #endif
 
@@ -111,12 +113,23 @@ static pjd_roster read_layer(const char *layer) {
 }
 
 #ifndef DM_RELEASE
+// C2 的 CRC 用于逐次核对读写。管理器整曲测试另在测试库旁留下最后一次提交的原槽供逐字节比较。
+static void copy_slots(const void *table, size_t bytes) {
+    char path[PATH_MAX];
+    int n = snprintf(path, sizeof path, "%s.slots", getenv("PJD_RECORDS"));
+    if (n < 0 || (size_t)n >= sizeof path) pjd_die("测试成绩路径过长");
+    FILE *out = fopen(path, "wb");
+    if (!out || fwrite(table, 1, bytes, out) != bytes || fclose(out))
+        pjd_die("无法留存测试区原版成绩槽");
+}
+
 // 调试局只记长度、运行号、记录负载校验值，不把歌词和存档写进日志。
 static void trace_scores(uint64_t *regs, int event) {
     score_handler(regs, event);
     if (event != 12 && event != 15) return;
     uintptr_t table = pjd_main_base() + PJD_SCORE_OFFSET;
     size_t bytes = PJD_EXT_STRIDE * PJD_EXT_SLOTS;
+    if (event == 15 && getenv("PJD_SCORE_SLOTS")) copy_slots((const void *)table, bytes);
     if (event == 15 || regs[20] == table)
         pjd_log("[scores] %s official=%08lx", event == 15 ? "commit" : "load",
                 crc32(0, (const Bytef *)table, bytes));

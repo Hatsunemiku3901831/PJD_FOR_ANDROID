@@ -80,8 +80,8 @@ def check_calls(cfg, library, cli):
             print(f"C 接口 {op} {code} 验证通过")
 
 
-def invoke(cfg, command, data=b""):
-    run = subprocess.run(wsl_command(cfg.tools, *command), cwd=cfg.root, input=data, capture_output=True, timeout=20)
+def invoke(cfg, command, data=b"", *, timeout=20):
+    run = subprocess.run(wsl_command(cfg.tools, *command), cwd=cfg.root, input=data, capture_output=True, timeout=timeout)
     if run.returncode or run.stderr:
         raise ValueError(f"调用返回 {run.returncode}，标准错误 {run.stderr.decode('utf-8', 'replace')[:400]}")
     return run.stdout

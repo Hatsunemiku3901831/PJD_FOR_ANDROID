@@ -38,9 +38,12 @@ class Probe:
         self.target.push(path, self.inbox + "/input/", timeout=300)
         return path.name
 
-    def send(self, operation, **request):
+    def check_temperature(self):
         battery, thermal = device.temperature(self.target.shell(device.THERMAL))
         require(battery < 42 and thermal <= 3, "达到功能试验温度线，暂停")
+
+    def send(self, operation, **request):
+        self.check_temperature()
         self.sequence += 1
         step = self.sequence
         local = self.logs / f"{step}.request"
@@ -53,7 +56,16 @@ class Probe:
 
     def result(self, step, timeout=300):
         path = f"{self.outbox}/{step}.json"
-        wait_for(lambda: self.exists(path), timeout, f"管理器任务 {step}")
+        due = time.monotonic() + 1
+
+        def finished():
+            nonlocal due
+            if time.monotonic() >= due:
+                self.check_temperature()
+                due += 1
+            return self.exists(path)
+
+        wait_for(finished, timeout, f"管理器任务 {step}")
         raw = self.target.exec_out(device.as_app(f"cat {path}"))
         (self.logs / f"{step}.reply").write_bytes(raw)
         require(self.player == device.player_hashes(self.target), "玩家文件发生变化，立即停下")
@@ -69,20 +81,23 @@ class Probe:
                  60, "首次工作进度")
         require(self.active(step), "任务已经结束，未能在处理中干预")
 
-    def measure(self, step):
+    def measure(self, step, *, intervene=None, timeout=600):
         # 复用工作进程的 KiB 口径，只适用于足够长的操作。
         meter = work_probe.Probe(self.target, self.logs / f"memory-{step}", None)
         pid = wait_for(meter.pid, 5, "工作进程启动")
         samples = []
         start = time.monotonic()
-        with self.target.stage("工作进程采样", 600):
+        with self.target.stage("工作进程采样", timeout):
             while self.active(step):
                 require(time.monotonic() < start + len(samples) + 1, f"第 {len(samples)} 秒已错过，不能补采")
                 samples.append(meter.sample(pid, len(samples)))
+                require(samples[-1] <= 512 * 1024, f"工作进程峰值 {samples[-1]} KiB，超过 512 MiB")
+                self.check_temperature()
+                if intervene:
+                    intervene(len(samples) - 1)
                 time.sleep(max(0, start + len(samples) - time.monotonic()))
         require(samples and meter.pid() == pid, "工作进程已变或没有采到内存")
         peak = max(samples) / 1024
-        require(peak <= 512, f"工作进程峰值 {max(samples)} KiB，超过 512 MiB")
         print(f":work 峰值 {peak:.2f} MiB，{len(samples)} 次采样")
         return self.result(step)
 

@@ -37,11 +37,7 @@ internal class LaunchFlow(private val context: Context) {
             if (record != null) record.writeText(failure?.reason.orEmpty())
             else preferences!!.edit().putString("previous-failure", failure?.reason).commit()
         }
-        if (destination is Start) {
-            val mounted = (trial?.root ?: context.filesDir).resolve("mounted")
-            val layer = destination.game.layer
-            if (layer == null) mounted.delete() else mounted.writeText(layer.name)
-        }
+        if (destination is Start) destination.game.recordMount(trial?.root ?: context.filesDir)
         val end = elapsedRealtime()
         Log.i("GameLaunch", "entry=$entry destination=${destination.javaClass.simpleName} " +
             "check_ms=${end - begin} history_ms=${filesAt - begin} files_ms=${end - filesAt}")

@@ -76,6 +76,11 @@ internal inline fun installBase(base: File, build: (File) -> Unit) {
 private val resultPath = Regex("""applied/[0-9]+/result\.json""")
 private val tables = listOf("tables/roster.tsv", "tables/names.tsv", "tables/font.tsv")
 
+internal fun Ready.recordMount(area: File) {
+    val mounted = area.resolve("mounted")
+    if (layer == null) mounted.delete() else mounted.writeText(layer.name)
+}
+
 internal fun Ready.withResult(mods: File?, key: String): Ready {
     if (mods == null) return this
     if (mods.resolve("publishing").exists()) return copy(modError = "MOD 结果还在发布。")

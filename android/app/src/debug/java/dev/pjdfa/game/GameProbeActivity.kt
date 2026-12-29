@@ -11,10 +11,18 @@ import android.os.Bundle
 import android.os.Process
 import android.system.Os
 import android.system.OsConstants
+import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import kotlin.concurrent.thread
+
+// 只借管理器的隔离库和独立底，演奏的存档、会话、控制文件仍由原测试入口持有。
+internal fun managerRoot(files: File): File {
+    val trial = entryTrial(files)
+    if (trial == null || trial.baseRoot(files) != trial.root) throw IOException("请启用隔离库和独立底。")
+    return trial.root
+}
 
 // 只对测试区做启动、返回和诊断，不接受目录、进程号或任意环境变量。
 class GameProbeActivity : Activity() {
@@ -52,18 +60,29 @@ class GameProbeActivity : Activity() {
         val body = intent.getBooleanExtra("body", false)
         val withLayer = intent.getBooleanExtra("layer", false)
         val without = intent.getBooleanExtra("withoutMods", false)
-        val mods = if (withLayer && !without) files.root.resolve(if (body) "mods-body" else "mods") else null
+        val manager = if (intent.getBooleanExtra("managerLibrary", false)) {
+            if (body || withLayer || intent.getBooleanExtra("testBase", false))
+                throw IOException("管理器隔离库不能与单层试验混用。")
+            managerRoot(filesDir)
+        } else null
+        val mods = when {
+            without -> null
+            manager != null -> manager.resolve("mods")
+            withLayer -> files.root.resolve(if (body) "mods-body" else "mods")
+            else -> null
+        }
         // 宽表反例只读测试区的底，不能改动正常启动使用的那份。
-        val baseRoot = if (intent.getBooleanExtra("testBase", false)) files.root else filesDir
+        val baseRoot = manager ?: if (intent.getBooleanExtra("testBase", false)) files.root else filesDir
         val checked = inspectGame(getExternalFilesDir(null), filesDir = baseRoot, bodyOnly = body, mods = mods)
         if (checked is Unavailable) throw IOException(checked.reason)
         checked as Ready
+        if (manager != null && checked.baseMap == null) throw IOException("缺少宽精灵表。")
         // 仅调试入口可用尚未开启宽表的模块做单层对照，仍按实装镜像核对试验层。
         val ready = if (mods != null && checked.baseMap == null) {
             checked.withResult(mods, baseKey(checked.files.aoc))
         } else checked
         ready.modError?.let { throw IOException(it) }
-        if (mods != null && ready.layer == null) throw IOException("没有挂载测试层。")
+        if (withLayer && !without && ready.layer == null) throw IOException("没有挂载测试层。")
         TestSessionSignal.register(applicationContext)
         val highRate = operation == "play" && intent.getBooleanExtra("compare120", false)
         if (highRate && intent.getBooleanExtra("cap60", false)) throw IOException("帧率对照只能选一档。")
@@ -93,6 +112,10 @@ class GameProbeActivity : Activity() {
             environment.putString("DM_CTL", files.root.resolve("play.ctl").path)
         }
         if (operation == "write:1") environment.putString("DM_TEST_KILL_AT", operation)
+        if (manager != null) {
+            ready.recordMount(manager)
+            if (intent.getBooleanExtra("scores", false)) environment.putString("PJD_SCORE_SLOTS", "1")
+        }
         startActivity(launch)
         return "启动测试"
     }

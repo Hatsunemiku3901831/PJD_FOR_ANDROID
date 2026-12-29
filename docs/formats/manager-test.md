@@ -4,6 +4,8 @@
 
 ## 电脑
 
+【静】从本机真包导入到游戏里核对重启与换号成绩，见[单曲对照](sky.md)。
+
 ```powershell
 python -B -m unittest tests.test_manager_probe
 python -B -m pjd.manager_probe reference

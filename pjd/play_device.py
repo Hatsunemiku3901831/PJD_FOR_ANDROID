@@ -230,8 +230,11 @@ class Game:
     def alive(self):
         return self.target.shell(f"pidof {GAME}", timeout=4, check=False).strip()
 
+    def worker_busy(self):
+        return self.target.shell(f"pidof {PACKAGE}:work", timeout=4, check=False).strip()
+
     def launch(self, mode, delay):
-        if self.alive() or self.target.shell(f"pidof {PACKAGE}:work", timeout=4, check=False).strip():
+        if self.alive() or self.worker_busy():
             raise ValueError("已有游戏或工作进程，保留现有会话")
         self.cool(first=True)
         self.wake()
