@@ -6,6 +6,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import dev.pjdfa.game.manager.ManagerPage
+import dev.pjdfa.game.manager.SetupPage
+import dev.pjdfa.game.manager.SetupSession
+import dev.pjdfa.game.manager.deviceLibrary
 import dev.pjdfa.game.manager.LibraryHost
 import dev.pjdfa.game.manager.importSources
 import dev.pjdfa.game.work.WorkClient
@@ -28,8 +31,11 @@ class MainActivity : Activity() {
     private val flow by lazy { LaunchFlow(applicationContext) }
     private val library get() = host ?: LibraryHost(applicationContext).also { host = it }
     private val manager by lazy {
-        ManagerPage(this, { enter(it) }, ::transfer, flow.trial != null, library.session, flow.downloads)
+        ManagerPage(this, { enter(it) }, ::transfer, flow.trial != null, library.session, flow.downloads) {
+            showSetup(SetupSession(deviceLibrary(this), fromManager = true))
+        }
     }
+    private var setup: SetupSession? = null
     private var request = 0
     private var visible = false
     private var playing = false
@@ -46,7 +52,9 @@ class MainActivity : Activity() {
         window.decorView.viewTreeObserver.addOnPreDrawListener { visible }
         val entry = intent.entry()
         if (state == null) host?.launch?.arrive(entry)
-        enter(if (state != null && entry == Entry.SHARE) Entry.SHORTCUT else entry, restoring = state != null)
+        val previous = lastNonConfigurationInstance as? SetupSession
+        if (previous != null) showSetup(previous)
+        else enter(if (state != null && entry == Entry.SHARE) Entry.SHORTCUT else entry, restoring = state != null)
         if (flow.trial != null && flow.trial.baseRoot(filesDir) == filesDir) {
             recovering = false
             return
@@ -64,6 +72,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (setup?.busy == true) return
         setIntent(intent)
         host?.launch?.arrive(intent.entry())
         enter(intent.entry())
@@ -111,6 +120,7 @@ class MainActivity : Activity() {
                         library.prepare(page)
                         showManager(Manage())
                     }
+                    is Setup -> showSetup(SetupSession(deviceLibrary(this), upgrade = page.upgrade, fromManager = visible))
                     Resume -> resumeGame()
                     is Manage -> showManager(page, restoring = restoring)
                     ConfirmImport -> {
@@ -121,6 +131,17 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    // 只在转屏时沿用同一次选取和进度，重开应用不保留文件授权。
+    @Deprecated("沿用 Activity 的配置变更回调")
+    override fun onRetainNonConfigurationInstance(): Any? = setup
+
+    private fun showSetup(session: SetupSession) {
+        if (visible) manager.detach()
+        setup = session
+        visible = true
+        SetupPage(this, session) { enter(Entry.RETRY) }.show()
     }
 
     private fun startGame(start: Start) {
@@ -159,29 +180,38 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         started = true
-        if (visible) library.finish = prepared
+        if (visible && setup == null) library.finish = prepared
     }
 
     override fun onStop() {
         started = false
         if (host?.finish === prepared) host?.finish = null
-        if (visible) manager.remember()
+        if (visible && setup == null) manager.remember()
         super.onStop()
     }
 
     override fun onDestroy() {
-        if (visible) manager.detach()
+        setup?.detach()
+        if (visible && setup == null) manager.detach()
         super.onDestroy()
         if (handedOff && !recovering && host?.session?.busy != true) exitProcess(0)
     }
 
     @Deprecated("主任务返回时要显式切回独立的游戏任务")
     override fun onBackPressed() {
-        if (visible && manager.back()) return
+        val current = setup
+        if (current?.busy == true) return current.cancel()
+        if (current?.fromManager == true) {
+            if (flow.trial == null) library.session.open()
+            return showManager(Manage())
+        }
+        if (visible && current == null && manager.back()) return
         if (playing) resumeGame() else finishAndRemoveTask()
     }
 
     private fun showManager(page: Manage, notice: String? = null, restoring: Boolean = false) {
+        setup?.detach()
+        setup = null
         if (started) library.finish = prepared
         library.open(playing)
         manager.show(page, playing, notice, restoring)
@@ -218,7 +248,12 @@ class MainActivity : Activity() {
     @Deprecated("系统文件选择器返回所选存档、压缩包或文件夹的 URI")
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         if (result != RESULT_OK || data == null) return
-        if (code == ManagerPage.PACKS || code == ManagerPage.FOLDER) {
+        if (code == SetupPage.GAMES || code == SetupPage.KEYS) {
+            dispatch {
+                val sources = importSources(data)
+                return@dispatch { setup?.selected(code, sources, filesDir.resolve("keys/prod.keys").isFile) }
+            }
+        } else if (code == ManagerPage.PACKS || code == ManagerPage.FOLDER) {
             dispatch {
                 val sources = importSources(data, folder = code == ManagerPage.FOLDER)
                 return@dispatch {

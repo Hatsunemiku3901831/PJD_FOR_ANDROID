@@ -23,6 +23,7 @@ internal class ManagerPage(
     private val trial: Boolean,
     private val appLibrary: LibrarySession,
     private val downloads: DownloadStore,
+    private val setup: () -> Unit,
 ) {
     companion object {
         private const val EXPORT = 1
@@ -85,8 +86,22 @@ internal class ManagerPage(
             box.place(words(getString(R.string.manager_low_latency_cost), 13, SOFT))
             lastRefreshReason()?.let { box.place(words(it, 15, SOFT), top = 10) }
         }
-        box.place(words(getString(if (playing) R.string.save_disabled else R.string.save_heading), 15, SOFT), top = 10)
         val available = !trial && !playing && !appLibrary.busy
+        if (!trial) {
+            if (playing) box.place(words(getString(R.string.setup_disabled), 15, SOFT), top = 10)
+            choice(R.string.setup_add, available, setup)
+            val keys = filesDir.resolve("keys/prod.keys")
+            choice(R.string.setup_remove, available && keys.isFile) {
+                dialog = AlertDialog.Builder(this).setTitle(R.string.setup_remove)
+                    .setMessage("只删除应用保存的密钥。已装的游戏文件和原来的 prod.keys 都会保留。")
+                    .setNegativeButton(R.string.manager_cancel, null)
+                    .setPositiveButton(R.string.setup_remove) { _, _ ->
+                        val text = if (keys.delete()) "已删除密钥" else "删除密钥失败"
+                        Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+                    }.show()
+            }
+        }
+        box.place(words(getString(if (playing) R.string.save_disabled else R.string.save_heading), 15, SOFT), top = 10)
         choice(R.string.save_export, available) { choose(EXPORT) }
         choice(R.string.save_import, available) { choose(IMPORT) }
         choice(R.string.save_restore, available) {

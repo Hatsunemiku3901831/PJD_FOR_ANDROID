@@ -15,7 +15,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 internal sealed interface GameStatus
-internal data class Unavailable(val reason: String) : GameStatus
+internal enum class Missing { BODY, GENERATED, UPGRADE }
+internal data class Unavailable(val reason: String, val missing: Missing? = null) : GameStatus
 internal val missingBase = Unavailable("底还没准备好。")
 internal data class Ready(
     val files: GameFiles, val memory: String = "111",
@@ -85,7 +86,7 @@ internal fun inspectGame(
 ): GameStatus {
     if (root == null) return Unavailable("无法访问应用的外部文件目录。")
     val files = GameFiles(root, bodyOnly)
-    if (!files.manifest.isFile) return Unavailable("缺少启动清单 generated/manifest.json，请先传入生成物。")
+    if (!files.manifest.isFile) return Unavailable("缺少启动清单 generated/manifest.json。", Missing.GENERATED)
     return try {
         val manifest = Json.parseToJsonElement(files.manifest.readText()) as? JsonObject
             ?: return Unavailable("启动清单不是 JSON 对象。")
@@ -151,7 +152,7 @@ private fun checkOutputs(files: GameFiles, entries: JsonObject, full: Boolean): 
             return Unavailable("启动清单中 $name 的大小或摘要格式有误。")
         }
         val file = files.generated.resolve(name)
-        if (!file.isFile) return Unavailable("缺少启动文件 $name，请重新传入。")
+        if (!file.isFile) return Unavailable("缺少启动文件 $name，请重新传入。", Missing.GENERATED)
         if (file.length() != bytes) return Unavailable("启动文件 $name 的大小与清单不符。")
         if (full && fingerprint(file) != entry["sha256"].text()) {
             return Unavailable("启动文件 $name 的 SHA-256 与清单不符。")
@@ -165,7 +166,7 @@ private fun JsonElement?.number() = (this as? JsonPrimitive)?.takeUnless { it.is
 private fun JsonElement?.digest() = sha256.matches(text().orEmpty())
 
 private fun checkImages(files: GameFiles, images: Map<String, ImageRecord>): Unavailable? {
-    if (!files.romfs.isFile) return Unavailable("缺少本体镜像 game/romfs.img，请先传入游戏。")
+    if (!files.romfs.isFile) return Unavailable("缺少本体镜像 game/romfs.img。", Missing.BODY)
     val expected = images.mapKeys { (name, _) ->
         if (name == "romfs") files.romfs else files.aoc.resolve("$name.img")
     }

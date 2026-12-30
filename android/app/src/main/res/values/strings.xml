@@ -1,4 +1,15 @@
 <resources>
+    <string name="setup_title">准备游戏</string>
+    <string name="setup_files">选择游戏文件（可多选）</string>
+    <string name="setup_keys">选择 prod.keys</string>
+    <string name="setup_check">查看清单</string>
+    <string name="setup_begin">开始导入</string>
+    <string name="setup_add">补游戏文件</string>
+    <string name="setup_remove">删除密钥</string>
+    <string name="setup_disabled">游戏运行中，请先退出游戏再补文件或删除密钥。</string>
+    <string name="setup_requirements">需要骁龙 8 系和安卓 12 或更高版本。全装约需 39 GiB，请另留 2 GiB 临时空间，不含原文件。预计需要数分钟到半小时。请停在这一页、插上电。</string>
+    <string name="setup_sources">选择日版 %1$s 的 XCI 或 NSP。本体和更新可分开选，DLC 可选。游戏装在 zip、7z、rar 里的，先解开再选。</string>
+    <string name="setup_key_hint">请选择自己的 prod.keys。应用只在本机保存需要的密钥，可在设置中删除。</string>
     <string name="refresh_screen">屏幕没有提供 120 Hz 模式，本次使用 60 帧。</string>
     <string name="refresh_hot">手机太热，本次使用 60 帧。</string>
     <string name="mod_manager">MOD 管理</string>

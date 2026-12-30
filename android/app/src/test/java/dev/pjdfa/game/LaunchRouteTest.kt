@@ -33,9 +33,9 @@ class LaunchRouteTest {
             assertEquals(Inspect, route(entry, false))
             assertEquals(Start(ready, false), route(entry, false, ok))
             assertEquals(Manage(first.message), route(entry, false, crashed))
-            for (reason in listOf("缺本体镜像", "缺少生成物 mods/main.gates.tsv", "不支持启动清单格式 8")) {
-                assertEquals(Manage(reason), route(entry, false, LaunchCheck(Unavailable(reason))))
-            }
+            val format = Unavailable("不支持启动清单格式 8")
+            assertEquals(Manage(format.reason), route(entry, false, LaunchCheck(format)))
+            assertEquals(Setup(true), route(entry, false, LaunchCheck(Unavailable("更新", Missing.UPGRADE))))
             assertEquals(Manage("无法挂载 MOD 结果。", true), route(entry, false, mod))
         }
     }

@@ -165,10 +165,21 @@ class GameFilesTest {
         assertEquals(Manage(failed), open(failed = failed))
         assertEquals(map, (open(Entry.WITHOUT_MODS) as Start).game.baseMap)
         manifest.delete()
-        assertTrue((open() as Manage).reason!!.contains("manifest.json"))
+        assertEquals(Setup(), open())
         publish(wide = true)
         root.resolve("game/romfs.img").delete()
-        assertTrue((open() as Manage).reason!!.contains("本体镜像"))
+        assertEquals(Setup(), open())
+    }
+
+    @Test fun setupUntilBodyAndOutputsAreReadyEvenWithoutDlc() {
+        fun open() = route(Entry.ICON, false, LaunchCheck(checkMount()))
+        assertTrue(open() is Start)
+        root.resolve("game/romfs.img").delete()
+        assertEquals(Setup(), open())
+        generated.resolve("mods/main.patched.bin").delete()
+        assertEquals(Setup(), open())
+        root.resolve("game/romfs.img").writeBytes(body)
+        assertEquals(Setup(), open())
     }
 
     @Test fun wideRequiresTheBaseForTheSelectedImages() {

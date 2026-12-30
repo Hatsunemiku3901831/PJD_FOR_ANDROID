@@ -23,6 +23,7 @@ internal data class LaunchCheck(
 internal sealed interface Destination
 internal data object Inspect : Destination
 internal data object Resume : Destination
+internal data class Setup(val upgrade: Boolean = false) : Destination
 internal data object ConfirmImport : Destination
 internal data class Manage(
     val reason: String? = null, val withoutModsFirst: Boolean = false, val canBypass: Boolean = true,
@@ -39,7 +40,7 @@ internal fun route(entry: Entry, running: Boolean, check: LaunchCheck? = null, p
     check == null -> Inspect
     check.game === missingBase -> check.preparationError?.let { Manage(it, canBypass = false) }
         ?: Prepare(entry, buildBase = true)
-    check.game is Unavailable -> Manage(check.game.reason)
+    check.game is Unavailable -> check.game.missing?.let { Setup(it == Missing.UPGRADE) } ?: Manage(check.game.reason)
     entry != Entry.WITHOUT_MODS && (check.game as Ready).oldBase -> Manage(check.preparationError)
     entry != Entry.WITHOUT_MODS && (check.game as Ready).reapply ->
         check.preparationError?.let { Manage(it) } ?: Prepare(entry, buildBase = false)
