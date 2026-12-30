@@ -74,7 +74,7 @@
 | `auth_3d/dlc_patch_auth_3d_db.bin`、`2d/dlc_patch_aet_db.bin`、`2d/dlc_patch_spr_db.bin`、`dlc_patch_hand_item_data.txt` | [机关、动画与手持物](scene_effects.md) |
 | `rob/dlc_patch_mot_db.farc` | [动作与动作头](scene_motions.md) |
 
-【静】模型、网格、贴图、舞台、动作和三维特效中，原有 `PV` 后恰好三位数的名字按包换成 `PVQ` 加两位 36 进制代号。小写 `pv` 用小写代号。只改完整的已登记词，二进制内部长度不变。连续四位数不会截成三位。镜头 `CAMPV`、手持组 `ITMPV`、`add_param/pv_<号>.adp`、`pv_param/pv<号>/` 的外部命名按新运行号改，原号可以超过三位。
+【静】模型、网格、贴图、舞台、动作和三维特效中，原有 `PV` 后恰好三位数的名字按包换成 `PVQ` 加两位 36 进制代号。小写 `pv` 用小写代号。只改完整的已登记词，二进制内部长度不变。连续四位数不会截成三位。镜头 `CAMPV`、手持组 `ITMPV`、`add_param/pv_<号>.adp`、`pv_param/pv<号>/` 的外部命名随完整运行号写出。保留原号时，四位、五位号的这些名字不变。模型、贴图、精灵和动作的资源号仍按各自的号池分配。
 
 ## 核验范围
 

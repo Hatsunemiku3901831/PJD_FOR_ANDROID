@@ -151,11 +151,11 @@ func validateContents(_ doc: JSON, profile: URL, payload: @autoclosure () throws
     for (pack, song) in zip(packs, rows) {
         let slot = try song["slot"].integer, number = String(format: "%03d", slot)
         try require(pack["slot"].integer == slot && song["key"].text.hasPrefix(pack["id"].text + "/pv-")
-                    && (1...999).contains(slot), "pack identity mismatch")
+                    && (1...maxSourcePV).contains(slot), "pack identity mismatch")
         accepted.insert("romfs/\(switchRoot)2d/spr_sel_pv\(number).farc")
         for (_, value) in try songResources(song, pack, accepted: &accepted) {
             let path = try value.text
-            guard let m = path.wholeMatch(of: #/rom_switch\/rom\/(?:sound\/song|movie|script)\/pv_([0-9]{3})(?:_[a-z0-9_]+)?\.(?:ogg|mp4|dsc)/#),
+            guard let m = path.wholeMatch(of: #/rom_switch\/rom\/(?:sound\/song|movie|script)\/pv_([0-9]{3,})(?:_[a-z0-9_]+)?\.(?:ogg|mp4|dsc)/#),
                   m.1 == number else { throw ModKitError("invalid resource path: \(path)") }
             accepted.insert("romfs/" + path)
         }

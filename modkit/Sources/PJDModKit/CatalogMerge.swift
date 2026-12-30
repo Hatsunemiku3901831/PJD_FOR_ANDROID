@@ -79,7 +79,7 @@ package func mergeCatalog(_ romfs: URL, _ dlc: [URL], display: String, db: [Data
         var seen = Set<Int>()
         for row in parsed.rows where seen.insert(row.number).inserted {
             let pv = try pvName(row.number)
-            if row.number > 999 { throw ModKitError("\(source): outside JP normal-mode enumeration \(pv)") }
+            if row.number > maxSourcePV { throw ModKitError("\(source): invalid PV id \(pv)") }
             if occupied.contains(row.number) || songs[row.number] != nil {
                 throw ModKitError("\(source): reserved or duplicate \(pv)")
             }

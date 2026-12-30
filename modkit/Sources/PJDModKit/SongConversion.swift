@@ -25,7 +25,7 @@ package struct SongConversion {
 
     package init(_ item: DMLSong, slot: JSON, root: URL, bindings: [String:Int],
                  relaxed: [String: String]? = nil, originals: URL? = nil) throws {
-        guard case .int(let number) = slot, (1...999).contains(number) else {
+        guard case .int(let number) = slot, (1...maxSourcePV).contains(number) else {
             throw ModKitError("invalid slot \(slot.pythonString)")
         }
         self.item = item

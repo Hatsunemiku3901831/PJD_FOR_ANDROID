@@ -19,7 +19,7 @@ func loadPack(_ root: URL, choice: JSON, bindings: [String:Int] = [:], checkMedi
     let folder = root.appendingPathComponent("ready/songs/\(pid)")
     let (pack, item, files, resources, blobs) = try declarations(root, folder, pid, choice["lock"].text, originals)
     let pv = try item["original"].integer, requested = try choice["slot"]
-    guard case .int(let slot) = requested, (1...999).contains(slot) else {
+    guard case .int(let slot) = requested, (1...maxSourcePV).contains(slot) else {
         throw ModKitError("\(pid): experimental JP slot \(requested.pythonString)")
     }
     guard let database = blobs["db"] else { throw ModKitError("\(pid): missing database") }

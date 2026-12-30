@@ -70,17 +70,17 @@ modkit/Sources/PJDModKit/AndroidStill.swift	new	K1、K4、K6、K9、K14、K7	生
 modkit/Sources/PJDModKit/AndroidThumbnail.swift	new	K1	按四个顶点和采样覆盖率绘制斜切小图	否
 modkit/Sources/PJDModKit/Catalog.swift	edit	K1、K4、K6、K14	核对静态背景和影片，设备导入逐首报告越界原号，正式表严格回读，导入表单独跳过坏行、规范原号与重复键，保留正式表严格回读，区分坏歌词和空串，回读时写官方音轨原路径	否
 modkit/Sources/PJDModKit/ConvertSelection.swift	edit	K1	非苹果平台不生成静态影片	否
-modkit/Sources/PJDModKit/Covers.swift	edit	K1、K3、K10、K7、C4	封面保持原纹理及精灵。共用图集和独立图集各自登记并回读，核对组容量	否
+modkit/Sources/PJDModKit/Covers.swift	edit	K1、K3、K10、K7、C4、H4	封面保持原纹理及精灵。共用图集和独立图集各自登记并回读，核对组容量，封面组和归档文件名允许五位运行号	是
 modkit/Sources/PJDModKit/DSC.swift	edit	K1、K5、K6、K14	从原始谱提取修订供导入清单和实际合表共用，按回退段判定时序，识别旧头，保留双结束和修尾的原谱身份，逐条保留歌词指令的时点与原编号位置	否
 modkit/Sources/PJDModKit/DeviceCharts.swift	edit	K1、K6	按静图模式去掉 67 和 68，保留非常规歌词颜色及编号，不改变时间	否
 modkit/Sources/PJDModKit/DeviceImport.swift	edit	K1、K2、K4、K5、K6、K14、K9、K8、K7、K10	按预览转换并在各内容根合并场次表的独有记录，复用逐行场景表，核对转换前后修订，更新影片状态时保留原谱面提示条数，应用原包曲号与翻唱声明，对 3D 共用改号结果，按原谱场景标记和公共登记收集全部启用包，再对已引用素材统一转制，按预览的选片结果应用并保留退回说明，写入补图提示，应用时只用选定的推荐衣装和已分的号，避免本包原曲号误替换，空方案清除场景分析	否
 modkit/Sources/PJDModKit/DeviceLayer.swift	edit	K1、K3、K2、K5、K6、K7、K15、C4	原件和缓存内的单曲资源可直接登进应用表，仍核对逻辑产物，按需共用当前底的资源表，使用分级补字结果，只有衣装时也能补字，共用上游另唱固定表与自制夹具表，向设备合表传入自备成员	否
 modkit/Sources/PJDModKit/DeviceSceneLayer.swift	edit	K1、K5、K9	交出已选的场景路径，实际资源可由库直接挂载，按歌查本包和借用来源，选背景时计入限额并按最终播放结果提示影片与场景缺件	否
 modkit/Sources/PJDModKit/DeviceSongFields.swift	edit	K1、K2、K5、K12、K6、K14、K9、K8、K7	预览与实际共用选谱和影片候选，按原件引用媒体，按有效索引读图，先选谱再按目标曲号改名，保留任意源文件名和共用谱，封面组装前完成选谱、歌词和另唱字段转换，保留入选谱的场景指令标记和源槽对应，按整数时刻判断黑尾并避免长片换算溢出，未声明时按原曲号找影片，接入缺图处理，小图单独按本包优先查找	否
-modkit/Sources/PJDModKit/LoadPack.swift	edit	K1、K4、K5、K14、K8	核对包内原件索引、角色和摘要，回读时识别外部媒体引用，复核跨包原件、官方路径及媒体摘要，核官方影片，受控影片沿用本次设备限额	否
-modkit/Sources/PJDModKit/MergeInputs.swift	edit	K1、K3、C4	核对静图、共享图和独立小图的交付清单	否
+modkit/Sources/PJDModKit/LoadPack.swift	edit	K1、K4、K5、K14、K8、H4	核对包内原件索引、角色和摘要，回读时识别外部媒体引用，复核跨包原件、官方路径及媒体摘要，核官方影片，受控影片沿用本次设备限额，载入单曲时接受多位运行号	是
+modkit/Sources/PJDModKit/MergeInputs.swift	edit	K1、K3、C4、H4	核对静图、共享图和独立小图的交付清单，交付清单按完整运行号核对媒体和谱面路径	是
 modkit/Sources/PJDModKit/PackChecks.swift	edit	K1、K4、K6、K14	按静图标记检查背景谱，区分普通 DML 转制物与预制包的专用校验，应用时按同一套时序规则复查谱面，另唱记录区分官方路径和文件指纹	否
-modkit/Sources/PJDModKit/SongConversion.swift	edit	K1、K4、K5、K14、K8	单曲清单引用库内媒体的相对路径，独立转换仍生成完整成品，外部音轨和影片记录所属包，官方音轨不复制，官方原片沿用原路径，不生成播放副本	否
+modkit/Sources/PJDModKit/SongConversion.swift	edit	K1、K4、K5、K14、K8、H4	单曲清单引用库内媒体的相对路径，独立转换仍生成完整成品，外部音轨和影片记录所属包，官方音轨不复制，官方原片沿用原路径，不生成播放副本，单曲转换允许多位运行号	是
 modkit/Sources/PJDModKit/SongMerge.swift	edit	K1、K3、K4、K5、C4	按身份传入原件位置，设备用校正窄表，独立图集传入取消检查	否
 modkit/Sources/pjdmod/MediaCommands.swift	edit	K1	隔离苹果专属媒体命令	否
 modkit/Tests/PJDModKitTests/AndroidArchiveTests.swift	new	K1	对照中日文文件名和四种压缩包、UTF-8 标志及 bzip2	否
@@ -294,3 +294,4 @@ profiles/v589824/0100F3100DA46000/shader_tasks.tsv	新增	F3	日版着色器位�
 features/pv-range/feature.json	new	H1	仅对日版 1.0.9 声明普通模式曲号扩展	是
 features/pv-range/hooks.py	new	H1	成组启用枚举及标志表改写	是
 features/pv-range/native/next_pv.h	new	H1	枚举时跳过千号以上未使用的曲号	是
+modkit/Sources/PJDModKit/CatalogMerge.swift	edit	H4	按曲号字段范围合并歌表，保留四位和五位号	是

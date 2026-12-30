@@ -93,11 +93,6 @@ struct CatalogTests {
         let result = try f.merge([f.two, fragment, f.one])[databasePath]!
         #expect(result.range(of: low + bytes("\npv_005.new_key=A\npv_005.new_key=B")) != nil)
         #expect(result.suffix(f.one.count + f.two.count + 2) == f.one + bytes("\r\n") + f.two)
-        let invalid = try extractSong(bytes(song), 111, 1000).0
-        do {
-            _ = try f.merge([invalid])
-            Issue.record("accepted PV1000")
-        } catch let error as ModKitError { #expect(error.message.contains("enumeration")) }
     }
 
     @Test func strictExtraction() throws {
@@ -205,7 +200,10 @@ extension CatalogTests {
     @Test func longSourceNumbers() throws {
         let f = try Fixture(large: true)
         let mods = f.root.appendingPathComponent("mods")
-        let ids = [12345, 12345678]
+        let ids = [1000, 12345, 12345678, 15061]
+        // 12345 与自制 DLC 撞号，12345678 超过运行范围。另两首沿用原号。
+        try bytes("pv_12345.bpm=120\n").write(to: f.dlc.appendingPathComponent("extra_pv_db.txt"))
+        let slots = [1000, 24575, 24574, 15061]
         let tex = texture(4, 4, 2, Data.words(Array(repeating: 0xff0000ff, count: 16)))
         let rect = rectangle(0, 0, 0, 4, 4, 4, 4)
         let chart: [Int32] = [0x14050921,1,0,25,67,1,68,1,58,1200,6,1,120000,86000,-360,220000,500,-2,1,100000,32,0]
@@ -230,7 +228,7 @@ extension CatalogTests {
         for (i, entry) in inbox.enumerated() {
             let folder = try URL(fileURLWithPath: entry["folder"].text)
             let item = try #require(discoverSongs(folder).first)
-            let job = try SongConversion(item, slot: .int(983+i), root: f.root, bindings: [:])
+            let job = try SongConversion(item, slot: .int(slots[i]), root: f.root, bindings: [:])
             #if !canImport(AVFoundation)
             let cache = f.root.appendingPathComponent("media/\(item.pid)")
             let movie = DeviceMovieTests().mp4()
@@ -245,6 +243,7 @@ extension CatalogTests {
             loaded.append(try loadPack(f.root, choice: choice))
         }
         let catalog = try f.merge(loaded.map(\.part), list: true)
+        #expect(try listIDs(unpackList(catalog[listPath]!)) == Set(slots + [10]))
         let songs = try parsePV(catalog[databasePath]!, "merged").songs
         var groups = (0..<3916).map { SpriteGroup($0+1, "SPR_TEST_\($0)", "s\($0).bin", $0) }
         groups[3915] = SpriteGroup(3916, "SPR_SEL_PVTMB", "spr_sel_pvtmb.bin", 3915)
@@ -253,7 +252,7 @@ extension CatalogTests {
         let files = try Dictionary(uniqueKeysWithValues: appendArt(db, atlas, loaded.map(\.art), jpShape, wide: false))
         let sprites = try SpriteDB(files["rom_switch/rom/2d/spr_db.bin"]!)
         for (i, source) in ids.enumerated() {
-            let slot = 983+i
+            let slot = slots[i]
             #expect(songs[slot]?["difficulty.easy.0.script_file_name"] == "rom/script/pv_\(slot)_easy.dsc")
             #expect(songs[slot]?["movie_file_name"] == "rom/movie/pv_\(slot).mp4")
             #expect(songs[slot]?["song_file_name"] == "rom/sound/song/pv_\(slot).ogg")

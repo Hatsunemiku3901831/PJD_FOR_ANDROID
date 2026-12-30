@@ -121,7 +121,7 @@ func appendArt(_ base: SpriteDB, _ thumb: Data?, _ art: [CoverInput], _ shape: [
 
     var output = [(String, Data)](), seen = Set<Int>(), thumbs = [(Int,Int,String)](), shared = [String: Data]()
     for (source, target, archive, thumbnail) in art {
-        try require((0...maxSourcePV).contains(source) && (0...9999).contains(target) && seen.insert(target).inserted,
+        try require((0...maxSourcePV).contains(source) && (0...maxSourcePV).contains(target) && seen.insert(target).inserted,
                     "invalid or duplicate PV")
         let code = label(target), src = label(source)
         let (member, payload, packed) = try farcMember(archive)
