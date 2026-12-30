@@ -37,6 +37,7 @@ def generator(cfg):
 
 def _generator_files(cfg):
     yield from cfg.profile.rglob("*")
+    yield from (cfg.root / "native/shaders").glob("*.cs*")
     plugins = cfg.root / "features"
     names = {"play-events", "autoplay", *features.enabled(cfg.profile)}
     names.update(path.parent.name for path in plugins.glob("*/feature.json"))

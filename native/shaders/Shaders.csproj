@@ -7,7 +7,16 @@
     <NuGetAudit>false</NuGetAudit>
     <RyuSrc>$(MSBuildThisFileDirectory)../runtime/nxnative/dm/third_party/ryujinx/src</RyuSrc>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
+    <PublishAot>true</PublishAot>
+    <IlcSingleThreaded>true</IlcSingleThreaded>
+    <DisableUnsupportedError>true</DisableUnsupportedError>
+    <PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>
+  </PropertyGroup>
   <ItemGroup>
+    <LinkerArg Include="-Wl,-soname,libpjdf_shaders.so" />
+    <LinkerArg Include="-Wl,-z,max-page-size=16384" />
+    <LinkerArg Include="-Wl,-z,common-page-size=16384" />
     <ProjectReference Include="$(RyuSrc)/Ryujinx.Graphics.Shader/Ryujinx.Graphics.Shader.csproj" />
     <ProjectReference Include="$(RyuSrc)/Ryujinx.Common/Ryujinx.Common.csproj" />
   </ItemGroup>

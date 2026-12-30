@@ -78,8 +78,8 @@
 **着色器**
 - 【实，仅电脑】[翻译程序](../../native/shaders/Program.cs)按[任务表](../../profiles/v589824/0100F3100DA46000/shader_tasks.tsv)直接读本体镜像，写不压缩的 DMSV 第 1 版。日版 808 段的 SPIR-V 和反射与原流程逐字节相同。526 段的常量取自 BNSH，表里只记长度。
 - 【静】`python -B -m pjd.shader_tasks <已核对的着色器包>` 按镜像索引与原拆分表算每段的位置、长度和深度测试开关，从已知反射取得顶点无符号输入掩码，写到标准输出。
-- 【实，仅电脑】[生成工具](../../pjd/shaders.py) 核对当前源码重编的翻译器及三张拆分表。日版 404 个 BNSH 译出 808 段，按阶段和来源比美版有 318 段相同、490 段不同。产物 `shaders.dmsv` 共 5,473,346 字节，SHA-256 开头为 `36764ef7aad4e11e`。旧的预编译版只译得了 391 段。
-- 【实，旧工程】手机上译 808 段约 2 秒，峰值 33 MiB，和电脑逐字节相同。那次是用 adb 的权限跑的，应用自己能不能启动翻译器没试过。
+- 【实，仅电脑】[生成工具](../../pjd/shaders.py)核对三张拆分表，再用同一份 C# 程序生成着色器包。共 18,813,236 字节，SHA-256 开头为 `ccebf9564d8b15e5`。生成器摘要也覆盖程序和工程文件。
+- 【实，仅电脑】`python -B -m pjd.shader_android` 用 NativeAOT 和 NDK r27c 编译到 `private/build/shaders/libpjdf_shaders.so`，四个 LOAD 段均按 16 KiB 对齐。程序顺序接收本体镜像、任务表、临时输出路径，成功返回 0。
 - 【静】日志里的 `no pipeline` 可能只是后台还在编译，不等于缺着色器。
 
 **设备** 【实】Adreno 730 的驱动是 Vulkan 1.1.128，缺的功能靠扩展补。只支持能直接读 BC 贴图的骁龙 8 系，不转码。
@@ -92,8 +92,7 @@
 | 连换 60 首歌还涨多少。旧数据（51 首涨约 1 GiB）是优化前的包 | B9 |
 | 120 Hz 能不能稳 | C3 |
 | 中文补字：贴图上传完以后，在字库图集之间拷格子 | C8，见[歌词卡](lyrics.md) |
-| 应用自己启动着色器翻译器 | C5 |
-| 手机上完整生成着色器包 | E4 |
+| 应用自己启动翻译程序并核对完整着色器包 | F7 |
 
 ## 归属
 
@@ -101,4 +100,4 @@
 | --- | --- |
 | 插件 | `features/` 的 `high-frame-rate`、`motion-step` |
 | 版本资料 | `profiles/v589824/0100F3100DA46000/` 的 `display.tsv`、`shader_*.tsv`、`pso_manifest.tsv`、`bf_want.tsv` |
-| 着色器译码与打包 | [native/shaders](../../native/shaders/)、[任务表生成](../../pjd/shader_tasks.py) |
+| 着色器译码与打包 | [native/shaders](../../native/shaders/)、[任务表生成](../../pjd/shader_tasks.py)、[安卓编译](../../pjd/shader_android.py) |
