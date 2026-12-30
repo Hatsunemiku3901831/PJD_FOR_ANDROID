@@ -15,12 +15,13 @@
 - 【静】`sr` 只在上屏时放大，不改游戏内部尺寸。【实，旧工程】测试机的驱动上，打开也不生效。
 
 **帧率**
+- 【静】不设 `PJD_STAGE_HZ` 时，3D 是否隔帧绘制由游戏决定。设置后，若 `DM_PRESENT_HZ` 高于它，游戏每两帧画一张 3D，音符和界面仍每帧绘制。只在游戏设置场景档位时生效，保留主菜单背景的初始化流程。
 - 【静】[启动判定](../../android/app/src/main/java/dev/pjdfa/game/Refresh.kt)只在准备新游戏时查屏幕模式和热状态。普通启动默认 60。有 120 Hz 模式且热状态低于 3 时不提示，缺少该模式或手机过热时短提示一次，管理器设置中保留原因。重开时重新判断。
 - 【静】清单的 `framerate` 为 `auto`。应用在装载前设置 `DM_PRESENT_HZ`、`DM_PRESENT_INTERVAL=display`、`DM_FPS_TARGET=0`、`DM_ADAPTIVE_FPS=0`。只有调试入口明确请求 120 对照、屏幕有对应模式且热状态低于 3 时才请求 120，玩家没有手动档。
 - 【实，仅电脑】高刷和动作步长按 120 一同生成，60 档也保留两项改写。除五个搬移字外，高刷同址未变的一个字也登记为复制来源。真机速度、刷新周期和性能另验。已知问题为高刷时粒子和部分二维动画可能慢一半。
 - 【静】[整曲对照](../../pjd/refresh.py)检查上屏节拍、窗口投票、实测刷新周期，按上屏计数算整曲平均，并检查首判两秒后超过 50 毫秒的帧。帧率场不采内存，命令见[演奏测试](../formats/play.md)。
 - 【实，旧工程】60 帧稳定，十场整曲 59.986 到 60.001。关掉 `DM_NVN_ASYNC` 更稳，只对 60 帧有效，120 要重新比。
-- 【实】[节拍对齐](../../native/runtime/nxnative/dm/android/ext_present_phase.h)让游戏节拍跟随屏幕刷新，成品帧不再多排一帧。每 60 帧看最紧一帧的余量，按目标 6 毫秒微调，每帧最多挪 0.1 毫秒。40 Extreme 整曲，60 Hz 屏幕，交帧到上屏的中位从 44 至 63 毫秒降到 35 至 38，演奏中没有掉帧，505 COOL。
+- 【静】[节拍对齐](../../native/runtime/nxnative/dm/android/ext_present_phase.h)每 60 帧取最小上屏余量，按屏幕周期的 36% 微调，60 Hz 时目标约 6 毫秒，120 Hz 时约 3 毫秒。每帧最多挪 0.1 毫秒。【实】此前按固定 6 毫秒测 40 Extreme 整曲，60 Hz 屏幕，交帧到上屏的中位从 44 至 63 毫秒降到 35 至 38，演奏中没有掉帧，505 COOL。
 - 【实】选曲页点虚拟按键 24 次，屏幕约 120 Hz，触摸事件到画面变化的中位从 48.3 毫秒降到 43.7。注入的点按不含触摸屏硬件。
 - 【静】节拍由 `DM_PRESENT_HZ` 决定，没有 60 的上限。`DM_FPS_TARGET` 只认 0、30、60，做 120 时设 0，`pacing` 不能再用 `fixed60`。
 - PJDIOS 真机：高刷和动作步长必须一起开，不然人物动作慢一半。粒子和一部分二维动画在 120 下仍慢一半，PJDIOS 也没修。
@@ -98,6 +99,6 @@
 
 | 类别 | 路径 |
 | --- | --- |
-| 插件 | `features/` 的 `high-frame-rate`、`motion-step` |
+| 插件 | `features/` 的 `high-frame-rate`、`motion-step`、`stage-rate` |
 | 版本资料 | `profiles/v589824/0100F3100DA46000/` 的 `display.tsv`、`shader_*.tsv`、`pso_manifest.tsv`、`bf_want.tsv` |
 | 着色器译码与打包 | [native/shaders](../../native/shaders/)、[任务表生成](../../pjd/shader_tasks.py)、[安卓编译](../../pjd/shader_android.py) |

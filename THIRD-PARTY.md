@@ -6,6 +6,7 @@
 | --- | --- | --- | --- |
 | [NX2Android](https://github.com/shirai91/nx2android) `edb8b502185bb4a67af652296adb93d1d669654f` | `native/runtime` | [MIT](native/runtime/nxnative/LICENSE)，另见[随附组件](native/runtime/nxnative/dm/third_party/README.md)、[libadrenotools](native/runtime/nxnative/dm/third_party/libadrenotools/LICENSE)、[linkernsbypass](native/runtime/nxnative/dm/third_party/libadrenotools/lib/linkernsbypass/LICENSE)、[SGSR](native/runtime/nxnative/dm/android/shaders/sgsr1.LICENSE) | 【实】A1 已导入 |
 | [PJDIOS](https://github.com/Hatsunemiku3901831/PJDIOS-C2Research) `ba4bea40bd6b255aa9754108d58f9a48461c6633` | `modkit`、`features`、`profiles`、`native/eden`、`native/devmods` | MIT，© 2026 PJDIOS contributors，[许可原文](docs/licenses/PJDIOS.txt) | 【实】A1 已导入 |
+| PJDIOS `5f91b95` | [场景帧率插件](features/stage-rate/)、[日版观察表](profiles/v589824/0100F3100DA46000/hooks.tsv)的四行、[场景用例](tests/devmods/stage.c) | MIT，[许可原文](docs/licenses/PJDIOS.txt) | 【实，仅电脑】插件和四行原样取，用例改为断言 |
 | libarchive、liblzma、stb_vorbis、TOMLDecoder、DSC 参数表 | 随 PJDIOS 导入 `modkit` | [来源、版本和许可](modkit/THIRD-PARTY.md) | 【实】A1 已导入 |
 
 ## 一键安装

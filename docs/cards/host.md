@@ -22,7 +22,7 @@
 
 **功能插件**
 
-【静】[安卓名单](../../profiles/v589824/0100F3100DA46000/features.json)里的 `enabled` 只管模块生成，独立于苹果和内核的同名文件。设备条件按真处理，内容类插件也须明确列名。原有 `play-events` 保留三个观察点，`autoplay` 的开关仍由测试会话控制。下表列出 PJDIOS 的 14 个插件及安卓侧的 `dlc-patch`、`pv-range` 和 `thumb-sets`。
+【静】[安卓名单](../../profiles/v589824/0100F3100DA46000/features.json)里的 `enabled` 只管模块生成，独立于苹果和内核的同名文件。设备条件按真处理，内容类插件也须明确列名。原有 `play-events` 保留三个观察点，`autoplay` 的开关仍由测试会话控制。下表列出 PJDIOS 的 15 个插件及安卓侧的 `dlc-patch`、`pv-range` 和 `thumb-sets`。
 
 | 名字 | 安卓安排 | 理由 |
 | --- | --- | --- |
@@ -30,6 +30,7 @@
 | `edit-motion-stop` | C1 已启用 | 设备上停止强制循环编辑动作，改一处 |
 | `song-limit`、`long-lyrics`、`chart-unlock`、`device-names` | C2 已启用 | 分别处理扩展成绩、长歌词、难度和衣装名 |
 | `high-frame-rate`、`motion-step` | C3 一起启用 | 【静】两档共用一份按 120 生成的改写。切换屏幕节拍不重新生成模块 |
+| `stage-rate` | R1 仅电脑 | 【静】只有设置了 `PJD_STAGE_HZ`，[会话](../../native/session/session.c)才挂 16 号门。四处场景设置共用[回调](../../features/stage-rate/native/PJDStage.h)，开机时不写场景档位 |
 | `wide-sprites` | C7 已启用 | 改 13 处，读取底或应用层的[宽表](../formats/spr_db.md) |
 | `dlc-patch` | C7 已启用 | 改一处，未装 DLC 11 和 15 时也搜索补丁目录 |
 | `pv-range` | 【实】日版 1.0.9 | 普通模式枚举到曲号池上限。26 号门从 1000 起按生效歌单跳过空号，高号不访问活动和演示标志表。两段长改写只从本机核验后的模块取原指令 |

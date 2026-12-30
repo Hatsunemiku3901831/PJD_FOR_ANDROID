@@ -1,6 +1,7 @@
 #include "pjd_host.h"
 #include "font.h"
 #include "../../features/autoplay/native/autoplay.h"
+#include "../../features/stage-rate/native/PJDStage.h"
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -64,5 +65,12 @@ void dm_session_start(void) {
     PlayHandler handler = play_mode(mode, delay);
     pjd_scores_start(getenv("PJD_RECORDS"));
     play_events_install(handler, begin);
+    const char *stage = getenv("PJD_STAGE_HZ");
+    if (stage) {
+        int stage_hz = atoi(stage), game_hz = atoi(play_required("DM_PRESENT_HZ"));
+        pjd_stage_half = game_hz > stage_hz;
+        pjd_gate_set(PJD_STAGE_GATE, pjd_stage_gate);
+        pjd_log("[stage] 3D %d Hz, game %d Hz", stage_hz, game_hz);
+    }
     pjd_log("[play] session autoplay=%s delay=%s test=%s isolated=%d pid=%d", mode, delay, test, isolated, getpid());
 }

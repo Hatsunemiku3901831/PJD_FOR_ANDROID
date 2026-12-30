@@ -24,7 +24,7 @@ DEVICE = (
     "module-id motion-step song-id song-limit touch-pad wide-sprites zh-hans"
 ).split()
 DEFAULT = ("achievement-display chart-unlock device-names dlc-patch edit-motion-stop high-frame-rate long-lyrics "
-           "motion-step play-events pv-range song-limit thumb-sets wide-sprites zh-hans").split()
+           "motion-step play-events pv-range song-limit stage-rate thumb-sets wide-sprites zh-hans").split()
 CUTS = [
     0x886DFC, 0x886E70, 0x1888E0, 0x2010A4, 0x201360, 0x201384, 0x424320, 0x424354, 0x4243F0,
     0x1DD124, 0x614E1C, 0x6150D4, 0x618D6C, 0x618E00, 0x61C3A8, 0x61C41C, 0x61C43C, 0x61C480,
@@ -43,6 +43,7 @@ OBSERVE = {
 PV_CUTS = [0x4C1274, 0x4C1344, 0x5D29CC, 0x5D1BC8, 0x295A74]
 THUMB_CUTS = [0x77734, 0x77A24]
 PV_EVENTS = [(0x4C1270, 282), (0x4C1340, 538)]
+STAGE_EVENTS = [(0x20C884, 784), (0x20C8D4, 1040), (0x20C924, 1296), (0x20C974, 1552)]
 THUMB_EVENTS = [(0x77730, 281), (0x6120D0, 537), (0x617E40, 793)]
 RESTORE = (0x8822A0, 280)
 EVENTS = [(0x1AF6A8, 279), (0x884C90, 535), (0x6D20EC, 791)]
@@ -129,7 +130,7 @@ class Device(Case):
             group = [(int(r[2], 16), int(r[3])) for r in self.rows if r[:2] == ["observe", name]]
             self.assertEqual([pos for pos, _ in group], offsets)
             ordered.extend(group)
-        self.assertEqual((len(self.rows), len(ordered)), (48, 25))
+        self.assertEqual((len(self.rows), len(ordered)), (52, 25))
         plan = features.arm(self.cfg, self.text)
         self.assertEqual([c[0] for c in plan.cuts], CUTS)
         ordered.insert(len(OBSERVE["song-limit"]), RESTORE)
@@ -159,7 +160,9 @@ class Device(Case):
         self.assertEqual(plan.sources[0x2010A4], [(8, None), (4, 0x2010AC), (4, None), (20, 0x2010B0), (36, None)])
         expected = [(int(r[2], 16), int(r[3])) for name in OBSERVE for r in self.rows if r[:2] == ["observe", name]]
         expected.insert(len(OBSERVE["song-limit"]), RESTORE)
-        self.assertEqual([(r.offset, r.number) for r in plan.observers], expected + EVENTS + PV_EVENTS + THUMB_EVENTS)
+        self.assertEqual((len(plan.cuts), len(plan.observers)), (30, 38))
+        self.assertEqual([(r.offset, r.number) for r in plan.observers],
+                         expected + EVENTS + PV_EVENTS + STAGE_EVENTS + THUMB_EVENTS)
         self.assertEqual([(r.feature, r.offset) for r in plan.data], [("song-limit", 0x4D0F18CC)])
         self.assertNotIn("没开：song-limit", self.log.getvalue())
 
@@ -171,7 +174,7 @@ class Device(Case):
         self.assertEqual(stock.cuts, [site for site in with_sets.cuts if site[0] not in THUMB_CUTS])
         self.assertEqual(stock.observers, [r for r in with_sets.observers if r.feature != "thumb-sets"])
         self.assertEqual(len(stock.cuts), 23 + len(PV_CUTS))
-        self.assertEqual(len(stock.observers), 29 + len(PV_EVENTS))
+        self.assertEqual(len(stock.observers), 29 + len(PV_EVENTS) + len(STAGE_EVENTS))
 
     def test_thumb_sets_requires_request_poll_release_order(self):
         rows = [row.copy() for row in self.android]

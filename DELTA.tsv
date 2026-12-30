@@ -39,9 +39,9 @@ native/runtime/nxnative/dm/gfx/nvn/nvn_dirty.c	插行	N1	仅调试模拟器缺 E
 native/runtime/nxnative/dm/android/gfx_vk_exec_state.inc	插行	N1	调试模拟器的计数器频率与增量不符时，绘制计时用单调时钟	可
 native/runtime/nxnative/dm/android/gfx_vk_core.c	插行	B4	读入描述符池容量，建池和余量判断共用，记录开池数	可
 native/runtime/nxnative/dm/android/ext_descriptor_pool.h	新增	B4	按开关缩放描述符池并报告内存配置与池数	可
-native/runtime/nxnative/dm/android/gfx_vk_present.c	插行	B1、B5、LAT	绘制菜单附加行，按外部布局绘制按键，半屏摇杆不画，排上屏时刻时取屏幕周期并报告余量	可
+native/runtime/nxnative/dm/android/gfx_vk_present.c	插行	B1、B5、LAT、R1	绘制菜单附加行，按外部布局绘制按键，半屏摇杆不画，排上屏时刻时报告余量和屏幕周期	可
 native/runtime/nxnative/dm/android/compat/ext_aaudio_output.c	新增	LAT、F7	拿不到低延迟输出时把外放换到通话输出，自己控制预存。回调上下文改名以免误报用户名	可
-native/runtime/nxnative/dm/android/ext_present_phase.h	新增	LAT	按上屏余量微调游戏节拍，缩短成品帧等上屏的时间	可
+native/runtime/nxnative/dm/android/ext_present_phase.h	新增	LAT、R1	按上屏余量微调游戏节拍，目标余量为屏幕周期的 36%	可
 native/runtime/nxnative/dm/gfx/nvn/hle_nvn.c	插行	LAT	每帧按上屏余量挪动节拍	可
 native/runtime/nxnative/dm/host/hle_hid.c	插行	B5	清理未读的按下沿，调试时记录游戏读取的手柄状态变化	可
 native/runtime/nxnative/dm/android/overlay_layout.h	插行	B1、B6	仅在游戏页空位展示附加行，藏起不含成绩库的存档操作	可
@@ -257,7 +257,7 @@ modkit/Tests/PJDModKitTests/ArtTests.swift	edit	K10	核封面改名及目录长�
 modkit/Sources/PJDModKit/AndroidSceneStudy.swift	new	K10	在进程内按原件清单与底和内核版本保留上一批场景分析值，不存号段、别名或归档正文	否
 modkit/Sources/PJDModKit/AndroidCore.swift	new	K15	仅按核过的另唱记录改日版歌表和日期，按表序压紧	否
 modkit/Tests/PJDModKitTests/AndroidCoreTests.swift	new	K15、G2	核对素材库、自带谱、另唱、同开与一次开关	否
-profiles/v589824/0100F3100DA46000/features.json	new	C1、C3、C4、H1	C4 启用独立小图组，安卓启用名单及改写照抄来源，C2 加入成绩、歌词、难度、衣装名，C7 加入宽表和补丁目录，C8 加入补字，C3 启用高刷和动作步长，启用曲号扩展并登记指令来源	否
+profiles/v589824/0100F3100DA46000/features.json	new	C1、C3、C4、H1、R1	C4 启用独立小图组，安卓启用名单及改写照抄来源，C2 加入成绩、歌词、难度、衣装名，C7 加入宽表和补丁目录，C8 加入补字，C3 启用高刷和动作步长，启用曲号扩展并登记指令来源，R1 启用场景帧率插件	否
 profiles/v589824/0100F3100DA46000/official-charts.tsv	new	C2	全部官方号的极限及 EX 极限标记，独立于玩家装的 DLC	否
 native/devmods/host/PJDRoster.h	edit	C2、H2	运行号拒绝非规范前导零，按版本上限读取歌单	是
 native/runtime/nxnative/dm/android/gfx_vk_exec_copies.inc	插行	C8	上传完成后调用可选贴图回调	可
@@ -297,3 +297,7 @@ features/pv-range/native/next_pv.h	new	H1	枚举时跳过千号以上未使用�
 modkit/Sources/PJDModKit/CatalogMerge.swift	edit	H4	按曲号字段范围合并歌表，保留四位和五位号	是
 modkit/Sources/PJDModKit/OriginalNumbers.swift	new	H3	跨平台分配原号和另发号	是
 modkit/Sources/pjdmod/MergeCommands.swift	edit	H3	计划命令显式接收曲号上限	是
+features/stage-rate/feature.json	new	R1	取 PJDIOS 5f91b95 的场景帧率插件声明	否
+features/stage-rate/hooks.py	new	R1	取 PJDIOS 5f91b95 的场景观察点读取接口	否
+features/stage-rate/native/PJDStage.h	new	R1	取 PJDIOS 5f91b95 的四个场景设置点共用回调	否
+profiles/v589824/0100F3100DA46000/hooks.tsv	edit	R1	取 PJDIOS 5f91b95 的四个日版场景帧率观察点	否

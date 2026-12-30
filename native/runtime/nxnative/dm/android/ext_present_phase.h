@@ -16,13 +16,14 @@ static uint64_t ext_phase_period(uint64_t period, uint64_t refresh) {
 }
 
 // slack 是这一帧排定的上屏时刻减去最早赶得上的时刻，单位纳秒。
-static void ext_phase_sample(int64_t slack) {
-    enum { FRAMES = 60, GOAL = 6000000, LIMIT = 100000 };
+static void ext_phase_sample(int64_t slack, int64_t refresh) {
+    enum { FRAMES = 60, LIMIT = 100000 };
     static int64_t least = INT64_MAX;
     static int count;
     if (slack < least) least = slack;
     if (++count < FRAMES) return;
-    int64_t step = (least - GOAL) / FRAMES;
+    int64_t goal = refresh * 36 / 100;
+    int64_t step = (least - goal) / FRAMES;
     atomic_store(&ext_phase_step, step > LIMIT ? LIMIT : step < -LIMIT ? -LIMIT : step);
     least = INT64_MAX;
     count = 0;
