@@ -25,7 +25,8 @@
 | `private/build/` | 镜像、工具缓存和编译中间产物 |
 | `private/build/generated/` | 五个模块各三份文件、着色器包和清单，一共 17 份 |
 | `private/build/android/app/outputs/apk/debug/` | 调试包 `app-debug.apk`，不含上面的游戏文件 |
-| `private/build/android/app/outputs/apk/release/` | 本机验证包 `app-release.apk`，使用同一把调试密钥，宿主按正式开关编译 |
+| `private/build/android/app/outputs/apk/release/` | 正式变体 `app-release.apk`，未配置正式签名时只用调试身份验证 |
+| `private/build/android/app/outputs/apk/trial/` | 并存试装包 `app-trial.apk`，包名带 `.trial`，仅用调试签名 |
 | `private/android-user/` | AGP 的应用调试身份，留在本机 |
 | `private/logs/<卡号>/` | 日志、截图、采样 |
 | `private/lab/<卡号>/` | 试验、没做完的补丁 |
@@ -91,7 +92,7 @@
 - 地址表里每处可以留不超过 16 字节的原指令，用来核对，和 PJDIOS、NX2Android 一样。它不进配方，也不进 APK。
 - 带游戏内容的 APK 和数据只能自己用。
 - 【实，仅电脑】自制 APK 中的自备和独立图集的成员及归档均按文件名拦截，含根目录及资源目录。调试部署先核对旧文件，底与试验层发布成功后才让新成员生效。
-- 发布前把 APK 解开，和游戏文件逐段比。压缩或加密的附件不许进包，否则查不出来。
+- 【静】本地构建用 [APK 检查](../../tools/check_apk.py)核对文件名单、配方、任务表、密钥赋值、签名材料和路径。它不做游戏文件逐段比对。发布口径待确认，验收包不得外发。
 - 正式签名由用户自己生成和保管，丢了就不能覆盖升级。包名发布后不能改。
 - 版本号用应用自己的递增号，不用游戏的版本号。
 

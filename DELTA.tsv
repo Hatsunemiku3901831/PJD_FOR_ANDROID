@@ -1,4 +1,5 @@
 path	kind	card	why	upstream
+modkit/Vendor/CArchive/NOTICES	new	F5	从 PJDIOS 49347c3 补入 NetBSD 基金会和加州大学的 libarchive 声明	否
 profiles/v589824/0100F3100DA46000/images.tsv	new	A3	核对本体及 DLC 镜像的大小、文件与索引摘要	否
 modkit/Package.swift	edit	S1、S2、K2、C4、F1	注册跨端试验、设备操作和独立的 C 接口目标，隔开平台依赖，增加小图 BC3 编码目标，加入处理器 AES 指令目标	否
 modkit/Sources/CDigest/Digest.c	new	S1、K1、K10	复用 liblzma 流式摘要，arm64 和 Linux x86_64 共用轮常数和分块入口	否

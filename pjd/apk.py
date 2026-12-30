@@ -1,11 +1,13 @@
-"""独立编译、测试并核验调试和正式变体。两者只用调试签名，不读取游戏文件。"""
+"""编译、测试和核验 APK。带后缀的试装包与原应用并存。"""
 
+import argparse
 import filecmp
 import hashlib
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
@@ -19,10 +21,11 @@ PACKAGE = "dev.pjdfa.game"
 ABI = "arm64-v8a"
 NDK = TOOLS["ndkRuntime"].version
 WORK_LIBRARIES = {"libPJDKit.so", "libpjdfjni.so"}
+TRANSLATOR = "libpjdf_shaders.so"
 
 
 def run(args):
-    return build(config.load(require_inputs=False), release=args.release)
+    return build(config.load(require_inputs=args.release), release=args.release)
 
 
 def debug_key(args):
@@ -43,17 +46,21 @@ def debug_key(args):
     print("已创建本机调试身份，保存在 private/android-user/，仅供本地构建")
 
 
-def build(cfg, *, release=False):
-    variant = "release" if release else "debug"
+def build(cfg, *, release=False, trial=None):
+    variant = "trial" if trial is not None else "release" if release else "debug"
     output = cfg.build / "android"
     assets = runtime.app_assets(cfg.profile)
-    prepare(cfg, output, assets, variant)
-    gradle(cfg, variant)
+    prepare(cfg, output, assets, "debug" if variant == "debug" else "release")
+    gradle(cfg, variant, trial)
     apk = output / "app/outputs/apk" / variant / f"app-{variant}.apk"
-    cert = inspect_apk(cfg, apk, assets, variant)
+    cert = inspect_apk(cfg, apk, assets, variant, trial)
     debug = output / "app/outputs/apk/debug/app-debug.apk"
-    if release and debug.is_file() and certificate(cfg, debug) != cert:
-        raise ValueError("本机两个验证包的签名不同，无法覆盖安装")
+    if variant != "debug" and debug.is_file():
+        local = cfg.root / "local.properties"
+        official = variant == "release" and any(line.lstrip().startswith("pjd.releaseStoreFile")
+                                                  for line in local.read_text("utf-8-sig").splitlines())
+        if not official and certificate(cfg, debug) != cert:
+            raise ValueError("本机两个验证包的签名不同，无法覆盖安装")
     print(f"{variant} 通过核验 {apk}，{apk.stat().st_size} 字节")
     return apk
 
@@ -75,6 +82,26 @@ def prepare(cfg, output, assets, variant):
     kit_android.prepare(cfg, jni, release=variant == "release")
     for name, source in assets.items():
         copy_changed(source, output / "assets" / name)
+    if variant == "release":
+        from pjd import shader_android
+        from tools.check_apk import setup_assets
+
+        for name, source in setup_assets(cfg).items():
+            copy_changed(source, output / "releaseAssets" / name)
+            assets[name] = source
+        copy_changed(shader_android.build(cfg), jni / TRANSLATOR)
+        for library in ("libdmhost.so", "libPJDKit.so"):
+            trim_build_paths(cfg.root, jni / library)
+
+
+def trim_build_paths(root, path):
+    # 上游 C 断言的 __FILE__ 在 strip 后仍有构建机目录。仅等长替换打包副本的目录前缀。
+    data = path.read_bytes()
+    wsl = f"/mnt/{root.drive[0].lower()}/{root.relative_to(root.anchor).as_posix()}"
+    for prefix in (str(root), root.as_posix(), wsl):
+        original = prefix.encode()
+        data = data.replace(original, b"." * len(original))
+    path.write_bytes(data)
 
 
 def copy_changed(source, target):
@@ -84,12 +111,14 @@ def copy_changed(source, target):
     shutil.copyfile(source, target)
 
 
-def gradle(cfg, variant):
+def gradle(cfg, variant, trial):
     env = dict(os.environ, JAVA_HOME=str(cfg.tools["jdk"]), ANDROID_HOME=str(cfg.tools["platform"].parents[1]),
                GRADLE_USER_HOME=str(cfg.build / "gradle-home"), ANDROID_USER_HOME=str(cfg.root / "private/android-user"))
     task = variant.capitalize()
     command = [cfg.executable("gradle"), "--console=plain", f"-PpjdKernel={modkit.kernel_digest(cfg)}",
                f":app:assemble{task}", f":app:test{task}UnitTest"]
+    if trial is not None:
+        command.append(f"-PpjdTrialCode={trial}")
     if cfg.main != cfg.root:
         store = cfg.main / "private/android-user/debug.keystore"
         if not store.is_file():
@@ -98,24 +127,31 @@ def gradle(cfg, variant):
     subprocess.run(command, cwd=cfg.root / "android", env=env, check=True, timeout=400)
 
 
-def inspect_apk(cfg, apk, assets, variant):
+def inspect_apk(cfg, apk, assets, variant, trial):
     tools = cfg.tools["buildTools"]
     aapt = cfg.executable("buildTools")
     xml = subprocess.check_output([aapt, "dump", "xmltree", "--file", "AndroidManifest.xml", apk],
                                   encoding="utf-8", timeout=10)
-    link = check_manifest(xml, release=variant == "release")
+    package = PACKAGE + (".trial" if variant == "trial" else "")
+    link = check_manifest(xml, release=variant != "debug", package=package)
     resources = subprocess.check_output([aapt, "dump", "resources", apk], encoding="utf-8", timeout=10)
     shortcut = subprocess.check_output([aapt, "dump", "xmltree", "--file", shortcut_path(resources, link), apk],
                                        encoding="utf-8", timeout=10)
-    check_shortcut(shortcut, PACKAGE, resources)
+    check_shortcut(shortcut, package, resources)
     badging = subprocess.check_output([aapt, "dump", "badging", apk], encoding="utf-8", timeout=10)
     if "application-label:'歌姬计划A'" not in badging.splitlines():
         raise ValueError("APK 的应用名不符")
-    print(f"AAPT2 已核对歌姬计划A {PACKAGE}，主进程、:work、:game，SDK 31/36，游戏分类和返回键")
-    check_contents(apk, assets, cfg.build / "android/jni", variant)
+    code = 200 if trial is None else trial
+    if f"versionCode='{code}' versionName='0.2.0'" not in badging:
+        raise ValueError("APK 的版本号不符")
+    print(f"AAPT2 已核对歌姬计划A {package}，主进程、:work、:game，SDK 31/36，游戏分类和返回键")
+    if variant != "debug":
+        from tools.check_apk import check
+        check(cfg, apk, resources)
+    check_contents(apk, assets, cfg.build / "android/jni", "debug" if variant == "debug" else "release")
     subprocess.run([tools / "zipalign.exe", "-c", "-P", "16", "4", apk], check=True, timeout=10)
     cert = certificate(cfg, apk)
-    print("APK 按 16 KiB 对齐，调试签名验证通过")
+    print("APK 对齐和签名验证通过")
     return cert
 
 
@@ -131,7 +167,10 @@ def check_contents(apk, assets, jni=None, variant="debug"):
     with zipfile.ZipFile(apk) as archive:
         names = set(archive.namelist())
         libraries = sorted(name for name in names if name.endswith(".so"))
-        for lib in sorted(WORK_LIBRARIES | {"libdmhost.so"}):
+        required = WORK_LIBRARIES | {"libdmhost.so"}
+        if variant == "release":
+            required.add(TRANSLATOR)
+        for lib in sorted(required):
             if f"lib/{ABI}/{lib}" not in libraries:
                 raise ValueError(f"APK 缺少 arm64 库 {lib}")
         for name in libraries:
@@ -140,7 +179,7 @@ def check_contents(apk, assets, jni=None, variant="debug"):
             lib = Path(name).name
             ndk = TOOLS["ndkSwift"].version if lib in WORK_LIBRARIES else NDK
             check_elf(zipfile.Path(archive, name), ndk)
-            if jni and lib in WORK_LIBRARIES | {"libdmhost.so"}:
+            if jni and lib in required:
                 with archive.open(name) as packed, (jni / variant / ABI / lib).open("rb") as built:
                     if hashlib.file_digest(packed, "sha256").digest() != hashlib.file_digest(built, "sha256").digest():
                         raise ValueError(f"APK 里的 {name} 和编译结果不同")
@@ -157,13 +196,13 @@ def check_contents(apk, assets, jni=None, variant="debug"):
                 raise ValueError(f"APK 含有游戏产物 {name}")
 
 
-def check_manifest(dump, *, release=False):
+def check_manifest(dump, *, release=False, package=PACKAGE):
     manifest = xmltree(dump)
     game = f"application/activity[@name='{PACKAGE}.GameActivity']"
     main = f"application/activity[@name='{PACKAGE}.MainActivity']"
     # Android 清单二进制中的枚举值分别为 game=0、singleTask=2、sensorLandscape=6。
     required = {
-        ".": {"package": PACKAGE, "compileSdkVersion": "36"},
+        ".": {"package": package, "compileSdkVersion": "36"},
         "uses-sdk": {"minSdkVersion": "31", "targetSdkVersion": "36"},
         "application": {"appCategory": "0", "enableOnBackInvokedCallback": "false"},
         main: {"exported": "true", "launchMode": "2"},
@@ -174,7 +213,7 @@ def check_manifest(dump, *, release=False):
         f"application/service[@name='{PACKAGE}.WorkService']": {
             "process": ":work", "exported": "false", "foregroundServiceType": "0x00000001",
         },
-        game: {"process": ":game", "exported": "false", "taskAffinity": PACKAGE + ".game",
+        game: {"process": ":game", "exported": "false", "taskAffinity": package + ".game",
                "launchMode": "2", "screenOrientation": "6", "configChanges": "0x50007fff"},
         game + "/meta-data[@name='android.app.lib_name']": {"value": "dmhost"},
     }
@@ -186,6 +225,8 @@ def check_manifest(dump, *, release=False):
             if element.get(key) != expected:
                 raise ValueError(f"APK 清单 {path} 的 {key} 应为 {expected}，实际为 {element.get(key)}")
     app = manifest.find("application")
+    if app.get("extractNativeLibs", "true") != "true":
+        raise ValueError("APK 未启用原生库解包")
     if app.get("debuggable", "false") != ("false" if release else "true"):
         raise ValueError("APK 的调试开关有误")
     if release and any(activity.get("name", "").endswith("ProbeActivity") for activity in app.findall("activity")):
@@ -203,11 +244,11 @@ def check_manifest(dump, *, release=False):
                and [data.attrib for data in item.findall("data")] == [{"scheme": "divamodmanager"}]
                for item in manifest.findall(main + "/intent-filter")):
         raise ValueError("APK 缺少一键安装入口")
-    if app.get("process", PACKAGE) != PACKAGE:
+    if app.get("process", package) != package:
         raise ValueError("APK 的默认进程不是主进程")
     for component in app:
-        allowed = {PACKAGE, ":work", ":game"} if component.get("name") != PACKAGE + ".MainActivity" else {PACKAGE}
-        if component.get("process", PACKAGE) not in allowed:
+        allowed = {package, ":work", ":game"} if component.get("name") != PACKAGE + ".MainActivity" else {package}
+        if component.get("process", package) not in allowed:
             raise ValueError(f"APK 清单 {component.get('name')} 进程有误")
     return manifest.find(main + "/meta-data[@name='android.app.shortcuts']").get("resource", "")
 
@@ -252,3 +293,13 @@ def xmltree(dump, root="manifest"):
     if result is None:
         raise ValueError(f"AAPT2 没有读到 {root}")
     return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--trial", type=int, required=True, help="试装包版本码")
+    sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        build(config.load(), trial=parser.parse_args().trial)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise SystemExit(str(error)) from error

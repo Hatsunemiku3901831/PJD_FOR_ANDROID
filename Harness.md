@@ -30,7 +30,7 @@ python -B tools/gate.py check index delta diff py doctor
 | `recipe` | 生成一次[配方](docs/formats/recipe.md)，核对重建结果并检查原指令来源 |
 | `generated` | 生成一次模块和着色器，核对清单和产物摘要，运行清单用例 |
 | `android` | 编译调试变体并跑单测，核对清单、快捷方式、资源、原生库和调试签名 |
-| `android-release` | 编译正式变体并跑同样的单测和包检查，仍用本机调试签名 |
+| `android-release` | 先备好五个离线 NativeAOT 包并通过 `recipe generated`，再编正式变体、跑单测和 APK 检查。未配置正式签名时用本机调试身份 |
 | `modkit` | 在 WSL2 编译并运行内核用例，逐项核对上游 239 条和新增用例，见[安装说明](docs/SETUP.md) |
 | `base` | 用全装镜像做一次原版底，核对资源数、号池、挂载表和精灵登记表 |
 | `ids` | 核对[身份](docs/formats/identity.md)固定向量、发号、保留和回收、重导、超额和回滚 |
@@ -50,7 +50,7 @@ python -B tools/gate.py check index delta diff py doctor
 | `native-build` | 用运行层 NDK 编译宿主库和独立的 arm64 测试程序 |
 | `native` | 自动先跑一次 `native-build`，成功才在已授权的 Mate X3 上执行，结束后清理临时文件 |
 
-日常按改动选门。发布源码前再跑 `release recipe ids library update songs voices art scenes core costumes resources movies eden packs kit android-release`。
+日常按改动选门。发布源码前再跑 `release recipe generated ids library update songs voices art scenes core costumes resources movies eden packs kit android-release`。
 
 新增[门](tools/gate.py)时补这张表。接上游用 [upstream.py](tools/upstream.py)，用法见[上游卡](docs/cards/upstream.md)。
 

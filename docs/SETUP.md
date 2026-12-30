@@ -56,7 +56,7 @@ python -B tools/build.py apk
 python -B tools/modkit.py base
 ```
 
-【静】`debug-key` 仅为调试构建创建本地身份，已有 `private/android-user/debug.keystore` 会保留。换目录构建要继续覆盖安装时，先在本地保留并沿用自己的调试身份，不要上传它。签名不同不能覆盖，切勿为了安装直接清数据。两个变体都只用于本地验证。
+【静】`debug-key` 仅为调试构建创建本地身份，已有 `private/android-user/debug.keystore` 会保留。换目录构建要继续覆盖安装时，先在本地保留并沿用自己的调试身份，不要上传它。签名不同不能覆盖，切勿为了安装直接清数据。未设置正式签名的 APK 只用于本地验证。
 
 5. 用数据线连接一台安卓 12 或更新、支持 arm64 的骁龙 8 系手机。启用 USB 调试，在手机上确认这台电脑的授权。保持解锁亮屏并确认允许安装。仅连一台已授权设备时不用指定型号。若有多台，按[部署说明](#安装调试包和启动)明确选择。
 
@@ -168,7 +168,7 @@ wsl.exe -d PJDF-24.04
 
 ```bash
 apt-get update
-apt-get install -y --no-install-recommends gcc g++ zlib1g-dev libcurl4t64 libxml2 libsqlite3-0 libedit2 libncurses6 gpg unzip zip time
+apt-get install -y --no-install-recommends gcc g++ python3-cryptography zlib1g-dev libcurl4t64 libxml2 libsqlite3-0 libedit2 libncurses6 gpg unzip zip time
 mkdir -p /opt/swift /opt/android-sdk/ndk
 tar -xf swift-6.4.4-RELEASE-ubuntu24.04.tar.gz --strip-components=1 -C /opt/swift
 unzip -q android-ndk-r30-linux.zip -d /opt/android-sdk/ndk
@@ -329,11 +329,26 @@ python -B tools/build.py debug
 | --- | --- |
 | `python -B tools/build.py generate` | 五个模块按[配方](formats/recipe.md)生成，着色器用当前源码编译的翻译器转换。输入或生成器有变化时重做，写完才换目录 |
 | `python -B tools/build.py generate --check` | 复查格式、画面档、生成器、输入、文件名单、大小和摘要，保留已有产物 |
-| `python -B tools/build.py apk` | 默认编译调试变体，加 `--release` 编译正式变体。核对单元测试、清单、快捷方式、签名、16 KiB 对齐和资源名单。需要上述两份字体，使用默认工具目录时无需游戏文件和 `local.properties` |
+| `python -B tools/build.py apk` | 编译调试变体。核对单元测试、清单、快捷方式、签名、16 KiB 对齐和资源名单。需要上述两份字体，使用默认工具目录时无需游戏文件和 `local.properties` |
 
 【静】生成器摘要包括日版配置、启用的功能、Python 生成步骤、改写器和着色器工具的内容。图标启动核对清单、文件名单和大小、镜像头和索引。外部目录缺文件或有不明产物时，应用停在管理页。当前只启用 720p、60 帧。
 
-【实，仅电脑】两个变体都用同一调试签名，副本引用主目录已有的调试身份。`release` 变体关闭调试入口，宿主以 `DM_RELEASE` 编译，仅供本机覆盖验证。`run` 仍只安装调试包。正式验证变体使用优化的 Swift 内核，本地原生库可带编译目录信息。两种 APK 都不能分发。
+### 构建 0.2.0 正式变体和试装包
+
+【静】两者都用优化的 Swift 内核、`DM_RELEASE` 宿主和系统解出的安卓翻译程序。准备好上述游戏输入和镜像，把[表中五个 NuGet 包](../THIRD-PARTY.md#c5-甲的翻译器试验)按链接中的文件名放在主目录 `private/build/shader-feed/`。依次执行下列命令。
+
+```powershell
+python -B -m pjd.recipe_build
+python -B tools/build.py generate
+python -B tools/build.py apk --release
+python -B tools/check_apk.py private/build/android/app/outputs/apk/release/app-release.apk
+```
+
+【静】`release` 版本码 200。构建时已调用[检查工具](../tools/check_apk.py)，最后一条可单独复核。只接受列出的文件，核对 APK 内五份配方的指令来源、清单、着色器任务表的七列，并检查密钥、签名材料和本机路径。不能以此替代原来连续 32 字节重合检查的结论。未获确认前仅限本机验证。
+
+【静】正式签名只从项目根目录的 `local.properties` 读取 `pjd.releaseStoreFile`、`pjd.releaseKeyAlias`、`pjd.releaseStorePassword` 和 `pjd.releaseKeyPassword`，按 `键=值` 写，密钥库路径相对于项目根目录或用绝对路径。配置四项或全部省略。省略时使用本机临时调试身份。不要提交或分享这些文件。
+
+【静】`python -B -m pjd.apk --trial 200` 以本机调试身份构建 `dev.pjdfa.game.trial`，输出到 `private/build/android/app/outputs/apk/trial/app-trial.apk`。与原应用分开存储。把 200 改成 201 即可构建覆盖升级用的试装包。副本沿用主目录的调试身份。`run` 仍只安装调试包。
 
 【实】Gradle 缓存放在 `private/build/gradle-home`，首次构建从 Google Maven 和 Maven Central 解析依赖。用 AGP 的调试身份，留在本机 `private/android-user`。调试包使用系统驱动，只打包 arm64。运行层 `libdmhost.so` 使用 r27c，内核 `libPJDKit.so` 和 JNI 桥 `libpjdfjni.so` 使用 r30。后两份带符号的原件按变体放在 `private/build/modkit/android/debug/` 或同级 `release/`，用于同一构建的崩溃定位。
 

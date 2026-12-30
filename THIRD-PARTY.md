@@ -37,21 +37,22 @@
 | PJDAndroid `96b04b0d55a59750a4d192c6e265ebee44302dbf` | 工具与输入检查、镜像、宿主接口、真机框架、生成流程、六张日版着色器表、安卓构建与游戏入口、调试包部署和真机自测思路、日版号池、精灵表两行和空表路径、镜像读取与路径表、启动检查和镜像用例、JNI 字节传递思路 | [MIT](docs/licenses/PJDAndroid.txt) | 【实】从固定提交适配 |
 | [AGP](https://developer.android.com/build) 8.10.1、[Kotlin](https://kotlinlang.org/) 2.2.0、[kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization/tree/v1.9.0) 1.9.0 | 构建插件、标准库和清单 JSON 解析 | Apache-2.0 | 【实】版本见[构建表](android/gradle/libs.versions.toml)，通过 Google Maven 和 Maven Central 解析 |
 | [JUnit](https://junit.org/junit4/) 4.13.2、[Hamcrest](https://hamcrest.org/) 1.3 | JVM 单元测试 | EPL-1.0、BSD | 【实】测试使用 |
-| [Ryujinx 1.3.2](native/runtime/nxnative/dm/third_party/ryujinx/README.md) 和 Spv.Generator | 桌面翻译器 | [MIT](native/runtime/nxnative/dm/third_party/ryujinx/LICENSE.txt) 和[子项目许可](native/runtime/nxnative/dm/third_party/ryujinx/src/Spv.Generator/LICENSE) | 【实】使用 NX2Android 随附源码 |
+| [Ryujinx 1.3.2](native/runtime/nxnative/dm/third_party/ryujinx/README.md) 和 Spv.Generator | 桌面和安卓翻译器 | [MIT](native/runtime/nxnative/dm/third_party/ryujinx/LICENSE.txt) 和[子项目许可](native/runtime/nxnative/dm/third_party/ryujinx/src/Spv.Generator/LICENSE) | 【实】使用 NX2Android 随附源码 |
 | [Gommon](https://github.com/GreemDev/Gommon) 2.8.1.2、[Humanizer](https://www.nuget.org/packages/Humanizer/3.0.10) 3.0.10、[Microsoft.IO.RecyclableMemoryStream](https://www.nuget.org/packages/Microsoft.IO.RecyclableMemoryStream/3.0.1) 3.0.1、[System.CodeDom](https://github.com/dotnet/corefx/blob/master/LICENSE.TXT) 4.4.0、[MsgPack.Cli](https://www.nuget.org/packages/MsgPack.Cli/1.0.1) 1.0.1 | 翻译器依赖 | 【网】前四项 MIT，MsgPack.Cli 为 Apache-2.0 | 【实】使用 NX2Android 自带的 DLL，限电脑构建，不进 APK |
 | [Gradle 8.11.1](https://services.gradle.org/distributions/gradle-8.11.1-bin.zip) | `android/gradlew*` 和 `android/gradle/wrapper` | [Apache-2.0](android/gradle/wrapper/LICENSE)，[声明](android/gradle/wrapper/NOTICE) | 【实】沿用旧工程 Wrapper 和分发包摘要 |
 | [lz4](https://pypi.org/project/lz4/)、[capstone](https://pypi.org/project/capstone/)、[Pillow](https://pypi.org/project/pillow/)、[fonttools](https://pypi.org/project/fonttools/)、[PyYAML](https://pypi.org/project/PyYAML/)、[backports.zstd](https://pypi.org/project/backports.zstd/) | 电脑端 Python 依赖 | 依次为 BSD、BSD、MIT-CMU、MIT、MIT、PSF-2.0 | 【实】版本见[依赖表](requirements.txt)，不随包分发 |
 | [Swift 6.4.4](https://www.swift.org/) 和配套 Android SDK | WSL2 中编译、测试 MOD 内核 | Apache-2.0 及 Swift 运行库例外，详见工具链 `usr/share/swift/LICENSE.txt` | 【实】安装包和摘要见[安装说明](docs/SETUP.md) |
 | [Android NDK](https://developer.android.com/ndk/downloads) r27c、r30 | Windows 运行层、Linux 内核 | 组件许可分别见各 NDK 的 NOTICE | 【实】构建工具 |
 | [Ubuntu 24.04.5](https://releases.ubuntu.com/24.04.5/) 和编译依赖 | WSL2 构建环境 | 每包许可见发行版 `/usr/share/doc/<包名>/copyright` | 【实】仅本机使用 |
+| cryptography 41.0.7（Ubuntu 的 python3-cryptography） | 只用于制作自制导入测试包 | Apache-2.0 或 BSD-3-Clause | 【静】不随应用分发 |
 | [XZ Utils 的 liblzma](modkit/THIRD-PARTY.md) | CDigest 复用内核已有的 SHA-256 和轮常数，支持时用 ARM 或 x86 指令处理整块 | [0BSD](modkit/Vendor/CLzma/COPYING.0BSD) | 【实】沿用 PJDIOS 自带版本 |
 | [Python 3.12](https://docs.python.org/3.12/library/codecs.html) | [生成](tools/make_codepages.py) 932 和 936 映射表 | [PSF-2.0](https://docs.python.org/3.12/license.html) | 【实】使用标准库的 cp932 与 gbk 解码结果 |
 
 ## C5 甲的翻译器试验
 
-【实，仅电脑】以下五包仅供本机试验。已逐一核对 NuGet 包内的标识、版本、作者、许可表达式和包文件 SHA-256。完整包保留在本机，离线还原。
+【实，仅电脑】以下五包供 C5 试验及安卓版翻译器编译。已逐一核对 NuGet 包内的标识、版本、作者、许可表达式和包文件 SHA-256。完整包保留在本机，离线还原。
 
-【实，仅电脑】试验子程序从上表的 Ryujinx、Spv.Generator 和桌面翻译器编译，NativeAOT 引用了上表的五份 DLL，摘要计算沿用 liblzma 的 SHA-256。未签名试验包只装编好的原生程序，不单带 DLL。发布前仍须按实际保留的组件核对许可和声明。
+【实，仅电脑】试验子程序从上表的 Ryujinx、Spv.Generator 和桌面翻译器编译，NativeAOT 引用了上表的五份 DLL，摘要计算沿用 liblzma 的 SHA-256。未签名试验包只装编好的原生程序，不单带 DLL。正式变体许可页附 Ryujinx、Spv.Generator 及 NativeAOT 的许可和声明。
 
 | 官方包 | 用途 | 许可 | SHA-256 |
 | --- | --- | --- | --- |
@@ -84,10 +85,11 @@
 | `android/gradle/wrapper` | Gradle Wrapper，Apache-2.0 | [LICENSE](android/gradle/wrapper/LICENSE)、[NOTICE](android/gradle/wrapper/NOTICE) |
 | `Kotlin` | Kotlin 和 kotlinx.serialization，Apache-2.0 | [LICENSE](android/gradle/wrapper/LICENSE) |
 | `features/zh-hans` | 思源黑体与 Unihan，OFL 1.1 和 Unicode V3 | [OFL.txt](features/zh-hans/OFL.txt)、[Unicode.txt](features/zh-hans/Unicode.txt) |
+| `.NET NativeAOT` | 10.0.16 安卓翻译程序所用运行库，MIT | [许可](docs/licenses/NativeAOT.txt)、[第三方声明](docs/licenses/NativeAOT-NOTICES.txt) |
 | `Swift` | Swift 6.4.4 运行库，Apache-2.0 和运行库例外 | [Swift.txt](docs/licenses/Swift.txt) |
 | `ICU` | [FoundationICU](https://github.com/swiftlang/swift-foundation-icu/tree/swift-6.4.4-RELEASE) 和 [ICU 76.1](https://github.com/unicode-org/icu/blob/release-76-1/LICENSE)，见分项声明 | [FoundationICU.txt](docs/licenses/FoundationICU.txt)、[ICU.txt](docs/licenses/ICU.txt) |
 | `native/third_party/sqlite` | SQLite 3.55.0，公有领域 | [SQLite.txt](docs/licenses/SQLite.txt) |
-| `modkit/Vendor/CArchive` | libarchive | [COPYING](modkit/Vendor/CArchive/COPYING) |
+| `modkit/Vendor/CArchive` | libarchive | [COPYING](modkit/Vendor/CArchive/COPYING)、[补充声明](modkit/Vendor/CArchive/NOTICES)（PJDIOS 49347c3） |
 | `modkit/Vendor/CLzma` | liblzma | [COPYING](modkit/Vendor/CLzma/COPYING)、[COPYING.0BSD](modkit/Vendor/CLzma/COPYING.0BSD) |
 | `modkit/Vendor/TOMLDecoder` | TOMLDecoder | [LICENSE.md](modkit/Vendor/TOMLDecoder/LICENSE.md) |
 | `modkit/Vendor/stb_vorbis` | stb_vorbis | [LICENSE](modkit/Vendor/stb_vorbis/LICENSE) |

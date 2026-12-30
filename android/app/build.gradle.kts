@@ -15,6 +15,11 @@ val kernel = providers.gradleProperty("pjdKernel").orNull.orEmpty()
 val displays = profile.parentFile.resolve("display.tsv").readLines().drop(1)
     .first { it.isNotBlank() && !it.startsWith('#') }.substringBefore('\t')
 
+val trialCode = providers.gradleProperty("pjdTrialCode").orNull?.toInt()
+val signing = repo.resolve("local.properties").takeIf { it.isFile }?.readLines()
+    .orEmpty().map { it.trimStart('\uFEFF', ' ', '\t') }.filter { it.startsWith("pjd.release") }
+    .associate { it.substringBefore('=').trim() to it.substringAfter('=') }
+
 android {
     namespace = "dev.pjdfa.game"
     compileSdk = libs.versions.sdk.get().toInt()
@@ -24,9 +29,8 @@ android {
         applicationId = "dev.pjdfa.game"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.sdk.get().toInt()
-        val (major, minor, patch) = listOf(0, 1, 0)
-        versionCode = major * 10000 + minor * 100 + patch
-        versionName = "$major.$minor.$patch"
+        versionCode = 200
+        versionName = "0.2.0"
         resValue("string", "game_version", game.getValue("build").split('\t')[1])
         ndk { abiFilters += "arm64-v8a" }
         resValue("string", "app_name", game.getValue("name"))
@@ -37,18 +41,38 @@ android {
         buildConfigField("String", "KERNEL", "\"$kernel\"")
     }
 
-    // 本机验证两个变体都用项目的调试签名，副本只引用主目录现有的那一份。
+    // 副本沿用主目录已有的调试身份，试装包也只用这一份。
     providers.gradleProperty("pjdDebugStore").orNull?.let {
         signingConfigs["debug"].storeFile = file(it)
     }
-    buildTypes["release"].signingConfig = signingConfigs["debug"]
+    val release = buildTypes["release"]
+    release.signingConfig = if (signing.isEmpty()) {
+        tasks.matching { it.name == "assembleRelease" }.configureEach {
+            doFirst { logger.lifecycle("未设置正式签名，release 使用本机临时调试身份，仅供本地验证") }
+        }
+        signingConfigs["debug"]
+    } else {
+        signingConfigs.create("distribution") {
+            storeFile = repo.resolve(signing.getValue("pjd.releaseStoreFile"))
+            storePassword = signing.getValue("pjd.releaseStorePassword")
+            keyAlias = signing.getValue("pjd.releaseKeyAlias")
+            keyPassword = signing.getValue("pjd.releaseKeyPassword")
+        }
+    }
+    buildTypes.create("trial") {
+        initWith(release)
+        applicationIdSuffix = ".trial"
+        signingConfig = signingConfigs["debug"]
+    }
     sourceSets["main"].assets.srcDir(output.resolve("assets"))
-    for (type in listOf("debug", "release")) {
-        sourceSets[type].jniLibs.srcDir(output.resolve("jni/$type"))
+    sourceSets["debug"].jniLibs.srcDir(output.resolve("jni/debug"))
+    for (type in listOf("release", "trial")) {
+        sourceSets[type].assets.srcDir(output.resolve("releaseAssets"))
+        sourceSets[type].jniLibs.srcDir(output.resolve("jni/release"))
     }
     packaging.jniLibs {
-        useLegacyPackaging = false
-        keepDebugSymbols += setOf("**/libdmhost.so", "**/libPJDKit.so", "**/libpjdfjni.so")
+        useLegacyPackaging = true
+        keepDebugSymbols += setOf("**/libdmhost.so", "**/libPJDKit.so", "**/libpjdfjni.so", "**/libpjdf_shaders.so")
     }
     buildFeatures { buildConfig = true }
     compileOptions {
@@ -104,6 +128,11 @@ val notices: LicenseResources.() -> Unit = {
         "TOMLDecoder" to "modkit/Vendor/TOMLDecoder/LICENSE.md",
         "DSC 参数表" to "modkit/LICENSE-DSC.txt",
         "libarchive" to "modkit/Vendor/CArchive/COPYING",
+        "libarchive 补充声明" to "modkit/Vendor/CArchive/NOTICES",
+        "Ryujinx" to "$third/ryujinx/LICENSE.txt",
+        "Spv.Generator" to "$third/ryujinx/src/Spv.Generator/LICENSE",
+        ".NET NativeAOT" to "docs/licenses/NativeAOT.txt",
+        ".NET 第三方声明" to "docs/licenses/NativeAOT-NOTICES.txt",
         "liblzma" to "modkit/Vendor/CLzma/COPYING.0BSD",
         "stb_vorbis" to "modkit/Vendor/stb_vorbis/LICENSE",
         "bcdec" to "$third/bcdec/LICENSE",
@@ -129,6 +158,7 @@ val notices: LicenseResources.() -> Unit = {
 }
 
 androidComponents.onVariants { variant ->
+    if (variant.name == "trial") trialCode?.let { code -> variant.outputs.forEach { it.versionCode.set(code) } }
     val name = variant.name.replaceFirstChar { it.uppercase() }
     val licenses = tasks.register<LicenseResources>("generate${name}Licenses") { notices() }
     variant.sources.res?.addGeneratedSourceDirectory(licenses, LicenseResources::directory)
