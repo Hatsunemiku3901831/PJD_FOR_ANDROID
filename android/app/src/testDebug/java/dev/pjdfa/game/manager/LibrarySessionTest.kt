@@ -97,6 +97,8 @@ class LibrarySessionTest {
         assertEquals("空中花园.zip", pack.source)
         assertTrue(pack.bytes > 0)
         assertEquals(listOf("ok", "rejected", "rejected", "ok"), pack.contents.map { it.status })
+        assertEquals(7301, pack.contents[0].slot)
+        assertNull(pack.contents[0].previousNumber)
         assertEquals("没有找到舞台，改放影片", pack.contents[0].notice)
         assertEquals("缺少主音轨，这首歌没有收下", pack.contents[1].reason)
         assertEquals("困难谱的音符时间倒退，没有可用谱面", pack.contents[2].reason)
@@ -111,10 +113,10 @@ class LibrarySessionTest {
         assertEquals("garden", session.cursor.detail)
     }
 
-    @Test fun shortageNamesTheSongsAndReleasesNumbersWhenDisabled() {
+    @Test fun shortageNamesTheSongsAndReleasesCoversWhenDisabled() {
         val session = sample(Sample.LIMIT)
         assertEquals(2, session.preview.shortage)
-        assertEquals(0, session.preview.songSlots)
+        assertEquals(0, session.preview.coverSlots)
         assertEquals(391, session.preview.costumeSlots)
         assertEquals(26_199_300_000L, session.preview.freeBytes)
         val deferred = session.preview.packs.flatMap { it.contents }.filter { it.status == "deferred" }
@@ -213,9 +215,15 @@ class LibrarySessionTest {
             put("id", "a"); put("name", "自制"); put("enabled", true)
             put("author", ""); put("version", ""); put("bytes", 0)
             putJsonObject("source") { put("site", "example"); put("type", "mods"); put("id", 7) }
-            putJsonArray("songs") { addJsonObject {
-                put("title", "测试"); put("status", "rejected"); put("reason", "被《别的包》盖住")
-            } }
+            putJsonArray("songs") {
+                addJsonObject {
+                    put("title", "测试"); put("status", "rejected"); put("reason", "被《别的包》盖住")
+                }
+                addJsonObject {
+                    put("title", "另发曲号"); put("status", "ok"); put("reason", "83 是官方歌的号")
+                    put("original", 83); put("slot", 24575)
+                }
+            }
         }
         val doc = buildJsonObject {
             put("current", "练习"); put("pending", false); put("preparing", false)
@@ -225,7 +233,11 @@ class LibrarySessionTest {
         }
         val entry = libraryFrom(doc).packs.single()
         assertEquals("example / mods / 7", entry.source)
-        assertEquals("rejected", entry.contents.single().status)
-        assertNull(entry.contents.single().winner)
+        val (rejected, reassigned) = entry.contents
+        assertEquals("rejected", rejected.status)
+        assertNull(rejected.winner)
+        assertEquals("83", reassigned.previousNumber)
+        assertEquals(24575, reassigned.slot)
+        assertEquals("83 是官方歌的号", reassigned.reason)
     }
 }

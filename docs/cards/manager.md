@@ -21,7 +21,7 @@
 
 **做成什么样**
 - 一列包：开关、拖动排序、方案、详情、导入、删除、筛选、体积。上面的优先。
-- 比 DMM 多三样：哪首歌被哪个包盖住；曲号、衣装号和空间还剩多少；每个包收了什么、没收什么、为什么。
+- 概览显示封面图集还能放多少首、衣装剩余名额和存储空间。详情列出每个包收下的项目、被盖住的歌和未收下的原因。
 - 点“应用更改”才写给游戏，重启游戏生效。失败就留着上次的结果。
 - 界面只调内核的接口，不自己存 MOD 的状态，也不写 MOD 规则。收什么见 [MODS](../MODS.md)。
 
@@ -30,6 +30,7 @@
 - 【静】[列表](../../android/app/src/main/java/dev/pjdfa/game/manager/PackList.kt)最上面的包优先。长按行或直接拖左侧手柄，靠近上下边缘会滚动，松手提交次序。轻点手柄可移到顶部、底部，或确认删除。搜索包名、作者或项目名后，排序仍提交全部包的身份，未拖动的包保持相对顺序。
 - 【静】首屏布局后，按列表高度、行的最小高度和分隔线计算页头滚出后最多会多出几行。先备好这些空行，滑动时优先用系统回收行。每次显示仍按当前位置和包重新绑定文字、开关和操作。行内横排按垂直居中测量，省去基线对齐的预量。
 - 【静】点名称看[详情](../../android/app/src/main/java/dev/pjdfa/game/manager/PackDetail.kt)。说明与来源按纯文字显示，长说明可展开。宽屏左侧放方案和余量，右侧仍是一列包。看详情时，左侧改放作者和说明。返回先关详情、搜索，再沿用原来的游戏去向。
+- 【静】歌曲沿用原号时只显示「曲号」。另发时列出「原曲号」「现曲号」和原因，规则见[原号分配](../formats/pv-range.md)。首次使用新底应用后提示检查播放列表。上次选曲沿用原存档中的号，不换算歌曲身份。
 - 【静】[主进程状态](../../android/app/src/main/java/dev/pjdfa/game/manager/LibrarySession.kt)保留当前操作、结果、搜索和滚动位置，换页或转屏不重复开始应用。调试版的[独立入口](../../android/app/src/debug/java/dev/pjdfa/game/ManagerProbeActivity.kt)要求 DUMP 权限，单独持有一套自制数据，不启动游戏、不操作存档。另有[自制库对照入口](../formats/manager-test.md)走与真实页面相同的服务，正式包没有这两个入口。
 - 【实，仅电脑】[调试用例](../../android/app/src/testDebug/java/dev/pjdfa/game/manager/LibrarySessionTest.kt)在 300 个包里核对 1,500 组拖动位置。开关、同号遮盖、缺号、半数收下、取消和应用失败的预览通过。[正式用例](../../android/app/src/testRelease/java/dev/pjdfa/game/manager/NoSamplesTest.kt)核对正式类路径中没有预览入口和样本。系统触摸及滑动慢帧另上真机验收。
 
@@ -54,9 +55,9 @@
 
 | 位置 | 内容 |
 | --- | --- |
-| 列表 | `preparing` 和空库分开。`enabledCount` 为启用包数。`remaining` 中 `songs`、`costumes` 是可用编号数，`bytes` 为剩余字节数。`shortage` 非零时 `warning` 点名未入选的歌 |
+| 列表 | `preparing` 和空库分开。`enabledCount` 为启用包数。`remaining` 中 `songs` 是剩余封面容量，`costumes` 是可用衣装号数，`bytes` 为剩余字节数。`shortage` 非零时 `warning` 点名未入选的歌 |
 | 包 | `source` 用 `name` 或 `site`、`type`、`id`。`description` 为配置原文。`labels` 可列 `song`、`scene`、`costume`、`resource`，`summary` 是给列表的简短提示 |
-| 逐项 | `songs`、`scenes`、`costumes`、`items`、`resources` 各项用 `title` 和 `status`。`ok` 收下，`rejected` 未收，`covered` 被盖住，`deferred` 待分号，`off` 停用。`winner` 为胜者身份，`reason` 写出包名和原因，`notice` 为附注 |
+| 逐项 | `songs`、`scenes`、`costumes`、`items`、`resources` 各项用 `title` 和 `status`。`ok` 收下，`rejected` 未收，`covered` 被盖住，`deferred` 待用，`off` 停用。`winner` 为胜者身份，`reason` 写出换号、被盖住或未收下的原因，`notice` 为附注 |
 
 **进程** 【实】[WorkClient](../../android/app/src/main/java/dev/pjdfa/game/work/WorkClient.kt) 把导入交给 `:work`。原独立入口只在提交任务时启动服务。在 Mate X3 上用自制包核对了 344122 字节应答、排队、取消和六次有意退出。主进程与游戏进程均未装载 Swift 内核或工作 JNI。
 

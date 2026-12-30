@@ -47,7 +47,9 @@
     <string name="manager_remove_plan">删除方案《%1$s》？所有 MOD 包都会保留。</string>
     <string name="manager_plan_name">方案名称</string>
     <string name="manager_pending">有更改待应用</string>
-    <string name="manager_songs">剩余曲号</string>
+    <string name="manager_covers">封面图集余量</string>
+    <string name="manager_cover_count">%1$d 首</string>
+    <string name="manager_playlist_notice">曲号改回了作者的原号，游戏里的播放列表请检查一遍。</string>
     <string name="manager_costumes">剩余衣装号</string>
     <string name="manager_space">可用空间</string>
     <string name="manager_order">拖动排序，上方优先</string>
@@ -90,12 +92,13 @@
     <string name="manager_resource">资源</string>
     <string name="manager_original">原曲号 %1$s</string>
     <string name="manager_slot">曲号 %1$d</string>
+    <string name="manager_changed_slot">现曲号 %1$d</string>
     <string name="manager_on">已启用</string>
     <string name="manager_off">已停用</string>
     <string name="manager_ok">已收下</string>
     <string name="manager_missed">未收下</string>
     <string name="manager_covered">被盖住</string>
-    <string name="manager_deferred">待分号</string>
+    <string name="manager_deferred">暂未加入</string>
     <string name="manager_bytes">%1$s B</string>
     <string name="manager_kb">%1$s KiB</string>
     <string name="manager_mb">%1$s MiB</string>

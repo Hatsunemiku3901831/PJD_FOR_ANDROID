@@ -13,7 +13,7 @@ from pjd.apk import PACKAGE
 from pjd.manager_compare import IMPORTED, compare
 from pjd.manager_probe import MODS, ROOT, Probe
 from pjd.sky_play import SkyGame, Scores
-from pjd.sky_reference import SLOT, MOVED, PACK
+from pjd.sky_reference import SLOT, PACK
 from pjd.work_probe import wait_for
 from pjd.work_verify import require
 
@@ -36,8 +36,7 @@ def main():
     logs = cfg.logs / "D1" / f"{args.action}-{time.time_ns()}"
     print(logs, flush=True)
     doc = json.loads((args.sample / "reference.json").read_bytes())
-    for slot in (SLOT, MOVED):
-        require((args.sample / f"{slot}.tsv").read_bytes() == ref.expected_row(doc, slot), "电脑歌单不符")
+    require((args.sample / f"{SLOT}.tsv").read_bytes() == ref.expected_row(doc), "电脑歌单不符")
     target = play.verified_target(cfg)
     smoke = args.action == "smoke"
     with isolated(target, logs), target.stage("V1" if smoke else "D1", 1800 if smoke else 3300):
@@ -112,13 +111,11 @@ class Trial:
         self.visit("again", SLOT)
         self.visit("without", None, without=True)
         self.visit("normal", SLOT)
-        # 正常删包保留登记。另用一个空库，不能伪改原库的登记或运行号。
+        # 另起空 MOD 库，保留隔离成绩库，核对 7z 导入后仍按原号读回同一成绩。
         self.target.shell(device.as_app(f"mv {MODS} {AREA}/first-mods"))
-        self.receive(ref.RESERVE)
-        self.call("disable", id=self.doc["reserve"])
         self.receive(ref.SEVEN)
-        self.apply(MOVED)
-        self.visit("moved", MOVED)
+        self.apply(SLOT)
+        self.visit("seven", SLOT)
         self.call("finish")
 
     def build(self):
@@ -168,8 +165,6 @@ class Trial:
             job = self.probe.send("device-import", source=source, imported=IMPORTED)
             if self.smoke:
                 reply = self.probe.result(job)
-            elif name == ref.RESERVE:
-                reply = self.probe.measure(job)
             else:
                 asleep = False
 
@@ -207,8 +202,7 @@ class Trial:
                     if asleep:
                         wake()
             require("ok" in reply, f"未能导入 {name}，{reply.get('error')}")
-            if name != ref.RESERVE:
-                ref.accepted(reply["ok"])
+            ref.accepted(reply["ok"])
 
     def apply(self, slot):
         self.call("apply")

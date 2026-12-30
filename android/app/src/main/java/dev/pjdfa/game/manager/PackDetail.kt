@@ -138,9 +138,13 @@ internal class PackDetail(
             status.setTextColor(tint)
             kind.setText(item.type.label())
             kind.setTextColor(item.type.color())
+            val previous = item.previousNumber
             info.text = listOfNotNull(
-                item.original?.let { context.getString(R.string.manager_original, it) },
-                item.slot?.let { context.getString(R.string.manager_slot, it) },
+                previous?.let { context.getString(R.string.manager_original, it) },
+                item.slot?.let {
+                    val changed = item.type == Layer.SONG && previous != null
+                    context.getString(if (changed) R.string.manager_changed_slot else R.string.manager_slot, it)
+                },
             ).joinToString("  ·  ")
             reason.text = listOfNotNull(item.reason, item.notice).joinToString("\n")
             reason.setTextColor(if (item.status == "rejected") PINK else SOFT)

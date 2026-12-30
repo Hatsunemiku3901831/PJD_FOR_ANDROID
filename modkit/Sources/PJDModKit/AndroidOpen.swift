@@ -43,7 +43,7 @@ extension DeviceLibrary {
                 let preview = try AndroidPreview(self, restoring: healthy)
                 _ = try apply(mounted: [], preview: preview)
                 if preview.plan.numbers.shortage > 0 {
-                    references.messages.append("曲号用完了，\(preview.plan.numbers.shortage) 首歌待用")
+                    references.messages.append("封面图集满了，\(preview.plan.numbers.shortage) 首歌待用")
                 }
                 current = try AndroidCurrent(self)
             }

@@ -176,7 +176,7 @@ internal class SampleLibrary(
     }
 
     private fun preview(): JsonObject {
-        val capacity = if (sample == Sample.LIMIT) 3 else 585
+        val capacity = if (sample == Sample.LIMIT) 3 else 1200
         val songs = mutableMapOf<Int, SamplePack>()
         val deferred = mutableMapOf<String, String>()
         var costumes = 0
@@ -208,7 +208,7 @@ internal class SampleLibrary(
                         }
                         part.kind == Layer.SONG && songs.size >= capacity -> {
                             put("status", "deferred")
-                            put("reason", "曲号用完了，停用别的包就能放进来")
+                            put("reason", "封面图集满了，停用别的包就能放进来")
                             deferred[id] = part.title
                             waiting++
                         }
@@ -216,7 +216,7 @@ internal class SampleLibrary(
                             put("status", "ok")
                             if (part.kind == Layer.SONG) {
                                 songs[part.number] = pack
-                                put("slot", songs.size)
+                                put("slot", part.number)
                             }
                             if (part.kind == Layer.COSTUME) costumes++
                         }
@@ -224,7 +224,7 @@ internal class SampleLibrary(
                 }
             }
             val summary = when {
-                waiting > 0 -> "$waiting 首等待曲号"
+                waiting > 0 -> "$waiting 首等待封面位置"
                 covered > 0 -> "$covered 首被《$winner》盖住"
                 rejected > 0 -> "$rejected 项未收下"
                 else -> ""
@@ -247,7 +247,7 @@ internal class SampleLibrary(
             put("shortage", deferred.size)
             putJsonArray("deferred") { deferred.keys.forEach { add(it) } }
             if (deferred.isNotEmpty()) {
-                put("warning", "还差 ${deferred.size} 个曲号，${deferred.values.joinToString("、") { "《$it》" }} 暂未加入。")
+                put("warning", "封面图集还差 ${deferred.size} 个位置，${deferred.values.joinToString("、") { "《$it》" }} 暂未加入。")
             }
             putJsonObject("remaining") {
                 put("songs", capacity - songs.size)

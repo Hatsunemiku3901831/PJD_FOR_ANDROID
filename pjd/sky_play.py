@@ -6,7 +6,7 @@ import zlib
 from pjd import play, play_device as device, score_check
 from pjd.manager_probe import ROOT
 from pjd.score_phone import DATABASE
-from pjd.sky_reference import KEY, MOVED, SLOT
+from pjd.sky_reference import KEY, SLOT
 from pjd.work_verify import require
 
 
@@ -34,8 +34,7 @@ class SkyGame(play.SmokeGame, LibraryGame):
             difficulty = "Hard" if official else "Extreme"
             self.select(slot or 40, difficulty)
             order, row = device.position(self.log)
-            present = set(order).intersection((SLOT, MOVED))
-            require(present == ({slot} if slot else set()), f"选曲中实际有 {present}，期望 {slot}")
+            require((SLOT in order) == bool(slot), f"选曲中曲号 {SLOT} 的有无与挂载不符")
             self.screenshot("selection.png")
             self.data["order"] = order
             return play.Song(row["pv"], difficulty, 272.18401 if slot else 201.1)

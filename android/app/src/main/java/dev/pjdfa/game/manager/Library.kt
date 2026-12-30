@@ -10,7 +10,10 @@ internal enum class Layer { SONG, SCENE, COSTUME, RESOURCE }
 internal data class Part(
     val type: Layer, val title: String, val status: String, val reason: String?,
     val original: String?, val slot: Int?, val winner: String?, val notice: String?,
-)
+) {
+    val previousNumber: String?
+        get() = original?.takeUnless { type == Layer.SONG && it == slot?.toString() }
+}
 
 internal data class Pack(
     val id: String, val name: String, val enabled: Boolean, val bytes: Long,
@@ -20,7 +23,7 @@ internal data class Pack(
 
 internal data class Library(
     val current: String, val plans: List<String>, val packs: List<Pack>, val pending: Boolean,
-    val preparing: Boolean, val enabled: Int, val songSlots: Int, val costumeSlots: Int,
+    val preparing: Boolean, val enabled: Int, val coverSlots: Int, val costumeSlots: Int,
     val freeBytes: Long, val shortage: Int, val warning: String?, val bootError: String?,
 ) {
     fun search(text: String): List<Pack> {

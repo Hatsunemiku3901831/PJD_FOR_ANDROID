@@ -38,7 +38,10 @@ struct AndroidManagerTests {
         #expect(try reply["remaining"]["costumes"].integer == 1021)
         #expect(try packs[0]["description"].text == "<b>说明</b>")
         #expect(try packs[0]["labels"].strings.contains("song"))
-        #expect(try packs[0]["songs"].items[0]["title"].text == "甲")
+        let song = try packs[0]["songs"].items[0]
+        #expect(try song["title"].text == "甲")
+        #expect(try song["original"].matches(song["slot"]))
+        #expect(try song["reason"].matches(.null))
         #expect(try packs[1]["songs"].items[0]["winner"].text == winner)
         #expect(try packs[1]["songs"].items[0]["status"].text == "covered")
         #expect(try packs[2]["labels"].strings.contains("costume"))
@@ -50,6 +53,11 @@ struct AndroidManagerTests {
         let answer = try JSON.parse(androidResponse("device-list", request.canonical()), name: "列表")
         #expect(try answer["ok"]["packs"].matches(.array(packs)))
         #endif
+        try receive(f, f.pack("official", charts: [1], first: 1))
+        try receive(f, f.pack("large", charts: [1], first: 24576))
+        let added = try f.library.list(available: 321)["packs"].items.suffix(2)
+        let reasons = try added.map { try $0["songs"].items[0]["reason"].text }
+        #expect(reasons == ["1 是原版占用的曲号", "24576 超过曲号上限 24575"])
     }
 
     @Test func reapply() throws {

@@ -215,6 +215,9 @@ struct AndroidIdentityTests {
         let pending = try #require(rows.first { try $0["id"].text == blocked })
         #expect(try pending["status"].text == "deferred")
         #expect(try pending["reason"].text == "封面图集满了，停用别的包就能放进来")
+        let overview = try library.list(available: 321)
+        #expect(try overview["warning"].text.hasPrefix("封面图集满了"))
+        #expect(try overview["remaining"]["songs"].integer == 0)
         let first = try roster(library)
         #expect(first == "10\tmods-demo-alice-8ce45ac7-10/pv-10\t\(ordinary.4)\t0\n"
                 + "24575\tmods-demo-alice-8ce45ac7-2/pv-2\t\(ordinary.4)\t0\n")

@@ -136,7 +136,7 @@ modkit/Sources/PJDModKit/AndroidSongPlan.swift	new	K4、K5、K13、K14、K10、H
 modkit/Sources/PJDModKit/DML.swift	edit	K4、K5、K12、K6、K14	不区分大小写读取配置，跨根同原号取首条有效记录，允许直接引用音轨，按合成后的登记顺序列歌，分根报告坏行、重复键与跳过的同号登记，记录改写后的音频来源，应用时打开预览已经选定的登记	否
 modkit/Sources/PJDModKit/SongPlan.swift	edit	K4、K5、H3	只收带配置的 DML 包，按有效根查找和列出嵌套包，预制歌单也按输入上限分配	是
 modkit/Tests/PJDModKitTests/AndroidEdenTests.swift	new	K4、H3	真实包按配置和原号识别，生成身份及特殊整曲修订供独立核对，按原号优先和仅另发登记核对结果	否
-modkit/Tests/PJDModKitTests/AndroidIdentityTests.swift	new	K4、K5、K6、K9、H3	对照应用结果和实际场景表核对身份、换号与保留，大包样本补齐五个必需字段，场景用带 7 指令的谱和完整动作段，各用例独立并行，按原号优先和仅另发登记核对结果	否
+modkit/Tests/PJDModKitTests/AndroidIdentityTests.swift	new	K4、K5、K6、K9、H3、H6	对照应用结果和实际场景表核对身份、换号与保留，大包样本补齐五个必需字段，场景用带 7 指令的谱和完整动作段，各用例独立并行，按原号优先和仅另发登记核对结果，核对封面满时的余量提示	否
 modkit/Tests/PJDModKitTests/AndroidNumberLedgerTests.swift	new	K4、H3	损坏登记保留、兼容旧行、回滚和重载用例，按原号优先和仅另发登记核对结果	否
 modkit/Tests/PJDModKitTests/AndroidNumberTests.swift	new	K4、H3	曲号保留回收、原号边界、物品共池与省略包身份的两路分配，按原号优先和仅另发登记核对结果	否
 modkit/Sources/PJDModKit/AndroidMovieOutput.swift	new	K2	影片分块写入同目录暂存，最后检查取消并切换目标	否
@@ -189,7 +189,7 @@ modkit/Sources/PJDModKit/AndroidStorage.swift	new	K12、K13、K14	按身份归�
 modkit/Sources/PJDModKit/AndroidUpdate.swift	new	K12、K6、K15	按影片候选、登记与歌表有效行判增量，分开记最新位置和旧有效件，移除合成后的重导比较，素材库不选语言目录	否
 modkit/Tests/PJDModKitTests/AndroidUpdateTests.swift	new	K12、K13、K6、H3	核查影片、更新、重导的谱面和登记、补号、末份拒收与重新接收、嵌套包、来源和损坏原件，改写旧记录后同步更新摘要，坏歌表行跳过后仍按 U05 收下并保持原号，按原号优先和仅另发登记核对结果	否
 modkit/Sources/PJDModKit/AndroidDisk.swift	new	K13、G2	发布前同步文件和目录，按一次改名生效的清单完成落位，随库清单保留包名	否
-modkit/Sources/PJDModKit/AndroidOpen.swift	new	K13、K9、K8、M2、C4	空闲开库时清理无引用的内容，核对登记、文件和结果，按上次选择排除坏包并重新应用，按摘要隔离损坏的包记录，重开库时沿用本次场景限额，恢复应用时沿用影片上限，换底时核对上次发布快照并用旧原件重合，回读带小图的底键	否
+modkit/Sources/PJDModKit/AndroidOpen.swift	new	K13、K9、K8、M2、C4、H6	空闲开库时清理无引用的内容，核对登记、文件和结果，按上次选择排除坏包并重新应用，按摘要隔离损坏的包记录，重开库时沿用本次场景限额，恢复应用时沿用影片上限，换底时核对上次发布快照并用旧原件重合，回读带小图的底键，封面容量不足时说明待用歌曲数	否
 modkit/Sources/PJDModKit/AndroidCache.swift	new	K13	保存应用前的有序候选和转换记录摘要，核对上次选择及实物，共用包记录与选择记录的规范化摘要读写	否
 modkit/Sources/PJDModKit/Audio.swift	edit	K6	按页校验单条 Vorbis 流、CRC 和时长，省去整曲解码	是
 modkit/Sources/pjdmod/ChartCommands.swift	edit	K6	命令行与内核共用回退段判定	是
@@ -266,8 +266,8 @@ features/zh-hans/OFL.txt	new	C8	字形包的字体许可	否
 features/zh-hans/Unicode.txt	new	C8	规范汉字码位来源许可	否
 native/runtime/nxnative/dm/host/hle_movie.c	edit	C9	CPU 视频输出四槽，空末帧沿用末帧时间	可
 features/song-limit/feature.json	edit	C2	登记安卓恢复上次选曲观察门，避免换号后读取不存在的成绩	是
-modkit/Sources/PJDModKit/AndroidManager.swift	new	M2	从同一份方案预览生成管理器列表、余量和逐项采用原因	否
-modkit/Tests/PJDModKitTests/AndroidManagerTests.swift	new	M2	自制包验管理器字段、换底重合及导入途中改选	否
+modkit/Sources/PJDModKit/AndroidManager.swift	new	M2、H6	从同一份方案预览生成管理器列表、余量和逐项采用原因，按原号和上限说明另发原因，容量按封面显示	否
+modkit/Tests/PJDModKitTests/AndroidManagerTests.swift	new	M2、H6	自制包验管理器字段、换底重合及导入途中改选，核对原号和两种另发原因	否
 modkit/Sources/PJDModKit/AndroidBC5.swift	new	K7	双级 BC5 解码与透明度边界	否
 modkit/Sources/PJDModKit/AndroidTiles.swift	new	K7、C4、H5	按精灵登记或图名选出小图，移除单曲封面的附图逻辑，登记错位时先查同份图集内的同名小图	否
 modkit/Sources/PJDModKit/AndroidGlyphs.generated.swift	new	K7	按宿主名单生成可写入字表的字形集合	否

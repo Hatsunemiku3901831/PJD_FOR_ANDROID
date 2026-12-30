@@ -96,7 +96,7 @@ internal class Dashboard(
         }
         card.place(View(this).apply { setBackgroundColor(LINE) }, height = 1, top = 12)
         val metrics = row()
-        metrics.place(balance(R.string.manager_songs, data.songSlots.toString(), data.shortage > 0), 0, weight = 1f)
+        metrics.place(balance(R.string.manager_covers, getString(R.string.manager_cover_count, data.coverSlots), data.shortage > 0), 0, weight = 1f)
         metrics.place(balance(R.string.manager_costumes, data.costumeSlots.toString()), 0, weight = 1f)
         metrics.place(balance(R.string.manager_space, sizeOf(data.freeBytes)), 0, weight = 1.2f)
         card.place(metrics, top = 10)

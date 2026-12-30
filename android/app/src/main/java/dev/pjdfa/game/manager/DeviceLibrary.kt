@@ -1,6 +1,7 @@
 package dev.pjdfa.game.manager
 
 import android.content.Context
+import android.widget.Toast
 import dev.pjdfa.game.*
 import dev.pjdfa.game.work.*
 import java.io.File
@@ -13,7 +14,16 @@ internal fun deviceLibrary(context: Context): LibraryApi {
     val client = WorkClient(context, fromManager = true)
     return LibraryApi { operation, request, progress, reply ->
         val id = client.submit(operation, request.toString().encodeToByteArray(), progress = progress) {
-            reply(Json.parseToJsonElement(it.response.decodeToString()).jsonObject)
+            val response = Json.parseToJsonElement(it.response.decodeToString()).jsonObject
+            if ("ok" in response && (operation == "device-apply" || operation == "device-reapply")) {
+                val scope = if (entryTrial(context.filesDir) == null) "launch" else "launch-test"
+                val settings = context.getSharedPreferences(scope, Context.MODE_PRIVATE)
+                if (!settings.getBoolean("original-song-numbers", false)) {
+                    Toast.makeText(context, R.string.manager_playlist_notice, Toast.LENGTH_LONG).show()
+                    settings.edit().putBoolean("original-song-numbers", true).apply()
+                }
+            }
+            reply(response)
         }
         val cancel: () -> Unit = { client.cancel(id) }
         cancel

@@ -10,7 +10,8 @@ extension AndroidPreview {
                 covers[try song["original"].integer] = owner
             }
         }
-        let rows = try packs.map { try managerPack($0, pv: pv, covers: covers) }
+        let songMax = try library.base.doc["songMax"].integer
+        let rows = try packs.map { try managerPack($0, pv: pv, covers: covers, songMax: songMax) }
         let waiting = try rows.flatMap { pack in
             try pack["songs"].items.filter { try $0["status"].text == "deferred" }.map { try "《\($0["title"].text)》" }
         }
@@ -20,14 +21,14 @@ extension AndroidPreview {
         let capacity = try AndroidNumbers.module.order(occupied: library.catalog.facts().modules).count
         let remaining: JSON = ["songs": .int(plan.numbers.remaining), "costumes": .int(capacity - used),
                                "bytes": .int(available)]
-        let warning = "还差 \(waiting.count) 个曲号，\(waiting.joined(separator: "、")) 暂未加入。"
+        let warning = "封面图集满了，\(waiting.joined(separator: "、")) 暂未加入。"
         return try list.merging(["packs": .array(rows), "preparing": .bool(false), "remaining": remaining,
                                  "enabledCount": .int(rows.filter { $0.get("enabled")?.isTrue == true }.count),
                                  "warning": waiting.isEmpty ? .null : .string(warning)])
     }
 }
 
-private func managerPack(_ pack: JSON, pv: JSON, covers: [Int: String]) throws -> JSON {
+private func managerPack(_ pack: JSON, pv: JSON, covers: [Int: String], songMax: Int) throws -> JSON {
     let enabled = try pack["enabled"].boolean, id = try pack["id"].text
     var groups = [(String, JSON)](), labels = [String](), counts = [String: Int]()
     var scenes = [JSON]()
@@ -41,7 +42,11 @@ private func managerPack(_ pack: JSON, pv: JSON, covers: [Int: String]) throws -
             if title.isEmpty { title = "原号 " + number.pythonString }
             var notes = try row.get("notes")?.strings ?? []
             if let notice = try row.get("notice")?.text { notes.append(notice) }
+            var reason = row.get("reason") ?? .null
             if key == "songs" {
+                if case .int(let slot) = row.get("slot"), case .int(let original) = number, slot != original {
+                    reason = .string(original > songMax ? "\(original) 超过曲号上限 \(songMax)" : "\(original) 是原版占用的曲号")
+                }
                 if status == "unbacked" { status = try covers[number.integer] == id ? "ok" : "rejected" }
                 if status == "ok", let song = try row.get("id")?.text, let background = pv.get(song) {
                     notes += try background["notes"].strings
@@ -53,7 +58,7 @@ private func managerPack(_ pack: JSON, pv: JSON, covers: [Int: String]) throws -
             let slot = key == "songs" ? row.get("slot") : key == "resources" ? nil : row.get("id")
             parts.append(["title": .string(title), "status": .string(status), "original": number,
                           "slot": slot ?? .null, "winner": row.get("winner") ?? .null,
-                          "reason": row.get("reason") ?? .null,
+                          "reason": reason,
                           "notice": notes.isEmpty ? .null : .string(notes.joined(separator: "；"))])
             counts[status, default: 0] += 1
         }

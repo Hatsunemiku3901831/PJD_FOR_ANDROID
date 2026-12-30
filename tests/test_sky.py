@@ -14,7 +14,7 @@ from tests.test_play import FakeAdb
 
 
 class Device(FakeAdb):
-    doc = dict(charts=dict(revision="a" * 64), reserve="test")
+    doc = dict(charts=dict(revision="a" * 64))
     official = bytes(300 * 0x11F4)
     data = b"a" * 4592
 
@@ -23,14 +23,13 @@ class Device(FakeAdb):
         self.doc = dict(self.doc, base="base", files={"item": [2, "1" * 64]})
         self.root = root
         self.slot = self.applied = None
-        self.pending = self.reserved = self.scored = False
+        self.pending = self.scored = False
         self.jobs = {}
         self.logs = []
         self.sources = []
         self.locked_for = None
         self.finished = True
-        for slot in (983, 984):
-            (root / f"{slot}.tsv").write_bytes(expected_row(self.doc, slot))
+        (root / "4130.tsv").write_bytes(expected_row(self.doc))
         score_check.database(root / "blank", [])
         key = "other" if fault == "identity" else KEY
         score_check.database(root / "result", [(key, "a" * 64, score_check.RULES, 0, self.data)])
@@ -46,10 +45,7 @@ class Device(FakeAdb):
         if op == "device-import":
             name = args["source"]
             self.sources.append(name)
-            if name == "reserve":
-                self.reserved = True
-            else:
-                result = dict(packs=[dict(id=PACK, result="imported")])
+            result = dict(packs=[dict(id=PACK, result="imported")])
         elif op == "device-list":
             result = dict(pending=self.pending, packs=[dict(id=PACK, enabled=False)])
         elif op == "device-open":
@@ -63,7 +59,7 @@ class Device(FakeAdb):
         elif op == "device-enable":
             self.pending = False
         elif op == "device-apply":
-            self.applied = None if self.pending else 984 if self.reserved else 983
+            self.applied = None if self.pending else 4130
             self.pending = False
         self.jobs[step] = dict(ok=result)
         self.ready = self.now + 1 if op in ("device-import", "device-base") else self.now
@@ -105,7 +101,7 @@ class Device(FakeAdb):
             return '{"result":"applied/1/result.json"}'
         if sky.MODS + "/applied/" in cmd:
             if "roster.tsv" in cmd:
-                return expected_row(self.doc, self.applied)
+                return expected_row(self.doc)
             return json.dumps(dict(packs=[PACK] if self.applied else []))
         if sky.AREA + "/mounted" in cmd:
             return "1"
@@ -164,14 +160,14 @@ class SkyTests(unittest.TestCase):
 
     def test_smoke(self):
         fake = self.run_case(smoke=True)
-        self.assertEqual(fake.logs, [983, 983])
+        self.assertEqual(fake.logs, [4130, 4130])
         self.assertEqual(fake.sources, ["sky.zip"])
         self.assertFalse(fake.samples)
 
-    def test_all_rows_and_remap(self):
+    def test_all_rows_and_fresh_library(self):
         fake = self.run_case()
-        self.assertEqual(fake.logs, [None, 983, 983, 983, None, 983, None, 983, None, 983, 984])
-        self.assertEqual(fake.sources, ["For The Sky mod", "sky.zip", "reserve", "sky.7z"])
+        self.assertEqual(fake.logs, [None, 4130, 4130, 4130, None, 4130, None, 4130, None, 4130, 4130])
+        self.assertEqual(fake.sources, ["For The Sky mod", "sky.zip", "sky.7z"])
 
     def test_old_runtime_number_cannot_pass(self):
         with self.assertRaisesRegex(ValueError, "读档门"):
