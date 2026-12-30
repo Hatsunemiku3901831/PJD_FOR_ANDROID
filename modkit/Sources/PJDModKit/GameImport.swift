@@ -14,6 +14,10 @@ package func scanGame(_ request: JSON) throws -> JSON {
     try GameImport(request).scan
 }
 
+package func importGame(_ request: JSON) throws -> JSON {
+    try GameImport(request).run(available: request["available"].integer)
+}
+
 private extension JSON {
     func descriptor() throws -> Int32 {
         guard let fd = try Int32(exactly: self["fd"].integer), fd >= 0 else { throw ModKitError(GameText.gone) }
@@ -25,24 +29,23 @@ private extension GameNote {
     var json: JSON { .strings([what, fix, kept]) }
 }
 
-private extension GameRecord {
-    func url(_ game: URL) -> URL {
-        game.appendingPathComponent(name == "romfs" ? "romfs.img" : "aoc/\(name).img")
-    }
-}
-
 private struct GameImport {
     let scan: JSON
-    private var jobs = [(GameRecord, GameImage)]()
+    private static let modules = ["main", "subsdk0", "subsdk1", "subsdk2", "sdk"]
+    private var jobs = [(record: GameRecord, image: GameImage?, files: [(name: String, file: GameSlice)])]()
+    private let game: URL
 
     init(_ request: JSON) throws {
         let game = try request.url("game"), file = try request.url("keys")
+        self.game = game
         let manifest = try request.url("profile").appendingPathComponent("images.tsv")
         let records = try GameRecord.read(manifest).values.sorted { $0.number < $1.number }
         try require(records.first?.name == "romfs", "镜像清单缺少本体")
         let fm = FileManager.default
-        for record in records {
-            let part = record.url(game).appendingPathExtension("part")
+        let exefs = game.appendingPathComponent("exefs")
+        let targets = records.map { $0.url(game) } + Self.modules.map { exefs.appendingPathComponent($0) }
+        for target in targets {
+            let part = target.appendingPathExtension("part")
             if exists(part) { try fm.removeItem(at: part) }
         }
         var pile = GamePile(records: records)
@@ -56,19 +59,21 @@ private struct GameImport {
         for record in records {
             var state = "missing", note = JSON.null
             let url = record.url(game)
-            if (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) == record.bytes {
-                state = "installed"
-            } else {
-                do {
-                    if let image = try shelf.image(record) {
-                        state = "ready"
-                        jobs.append((record, image))
-                    } else if exists(url) {
-                        throw ModKitError(GameText.broken + GameText.repair)
-                    }
-                } catch {
-                    (state, note) = ("wrong", GameNote(GameText.reading(error)).json)
+            let installed = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) == record.bytes
+            let missing = record.name == "romfs" ? Self.modules.filter { !exists(exefs.appendingPathComponent($0)) } : []
+            do {
+                let image = try installed ? nil : shelf.image(record)
+                let files: [(name: String, file: GameSlice)] = try missing.isEmpty ? [] : shelf.modules(record, names: missing)
+                if image != nil || (installed && !files.isEmpty) {
+                    state = "ready"
+                    jobs.append((record, image, files))
+                } else if installed {
+                    state = "installed"
+                } else if exists(url) {
+                    throw ModKitError(GameText.broken + GameText.repair)
                 }
+            } catch {
+                (state, note) = ("wrong", GameNote(GameText.reading(error)).json)
             }
             images.append(["id": .string(record.name), "title": .string(record.label), "bytes": .int(record.bytes),
                            "state": .string(state), "note": note])
@@ -77,6 +82,63 @@ private struct GameImport {
         if !keys.missing.isEmpty { status = hasKeys ? "missing" : "none" }
         scan = ["images": .array(images), "keys": .string(status), "missingKeys": .strings(keys.missing.sorted()),
                 "refused": .array(pile.refused.map { ["source": .string($0.source), "note": $0.note.json] })]
+    }
+
+    func run(available: Int) throws -> JSON {
+        var total = 0, done = 0
+        for job in jobs {
+            total += job.image?.size ?? 0
+            for part in job.files { total += part.file.size }
+        }
+        guard total + GameText.reserve <= available else {
+            throw AndroidFailure.space(GameText.shortfall(need: total, available: available))
+        }
+        var written = [String](), failed = [JSON]()
+        for (record, image, files) in jobs {
+            func step(_ count: Int) throws {
+                done += count
+                try AndroidWork.step("导入游戏", done, total, done)
+            }
+            do {
+                if let image {
+                    try write(record.url(game), step) { sink in
+                        let sum = try image.stream(sink)
+                        try require(sum == record.sha256, GameText.mismatch)
+                    }
+                }
+                for (name, file) in files {
+                    try write(game.appendingPathComponent("exefs/" + name), step) { sink in
+                        _ = try gameStream([{ file }], sink)
+                    }
+                }
+                written.append(record.name)
+            } catch {
+                try AndroidWork.propagate(error)
+                failed.append(["id": .string(record.name), "note": GameNote(error).json])
+                if !(error is ModKitError) { break }
+            }
+        }
+        return ["written": .strings(written), "failed": .array(failed)]
+    }
+
+    private func write(_ target: URL, _ step: @escaping (Int) throws -> Void,
+                       stream: ((UnsafeRawBufferPointer) throws -> Void) throws -> Void) throws {
+        let part = target.appendingPathExtension("part"), fm = FileManager.default
+        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: part)
+        do {
+            let out = try FileHandle(forWritingTo: part)
+            try stream {
+                try out.write(contentsOf: $0)
+                try step($0.count)
+            }
+            try out.close()
+            try AndroidDisk.sync(part)
+            try AndroidDisk.replace(part, target)
+        } catch {
+            try? fm.removeItem(at: part)
+            throw error
+        }
     }
 }
 
@@ -165,6 +227,11 @@ private struct GameShelf {
         let image = GameImage(tree)
         try require(image.size == record.bytes, GameText.altered)
         return image
+    }
+
+    func modules(_ record: GameRecord, names: [String]) throws -> [(name: String, file: GameSlice)] {
+        guard let update = titles.first(where: { $0.id == record.title && $0.version == record.version }) else { return [] }
+        return try nca(update).files(keys, tickets).filter { names.contains($0.name) }
     }
 
     private func nca(_ title: GameTitle) throws -> NCA {

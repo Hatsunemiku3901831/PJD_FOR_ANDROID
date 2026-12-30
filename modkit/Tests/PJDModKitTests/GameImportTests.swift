@@ -62,6 +62,37 @@ struct GameImportTests {
             let states = try scan["images"].items.map { try $0["state"].text }
             #expect(states == Array(repeating: "ready", count: records.count))
             #expect(try scan["keys"].text == "fine")
+            let result = try call("game-import", request.merging(["available": .int(3 << 30)]))
+            let written = try result["written"].strings
+            #expect(try written == records.map { try $0["name"].text })
+            for row in records {
+                let id = try row["name"].text
+                let file = game.appendingPathComponent(id == "romfs" ? "romfs.img" : "aoc/\(id).img")
+                #expect(try sha256(Data(contentsOf: file)) == row["sha256"].text)
+            }
+            let answer = name == "ticket" ? "ticket.main" : "standard.main"
+            let module = try Data(contentsOf: game.appendingPathComponent("exefs/main"))
+            #expect(try module == Data(contentsOf: fixtures.appendingPathComponent(answer)))
+            if name == "plain" { try partial(game, request) }
         }
+    }
+
+    private func partial(_ game: URL, _ request: JSON) throws {
+        let base = game.appendingPathComponent("romfs.img"), old = try Data(contentsOf: base)
+        let target = game.appendingPathComponent("aoc/23.img")
+        try FileManager.default.removeItem(at: target)
+        var damaged = try Data(contentsOf: fixtures.appendingPathComponent("plain.pkg"))
+        let range = try #require(damaged.range(of: Data("14 bytes here.".utf8)))
+        damaged[range.lowerBound] ^= 1
+        let bad = scratch.appendingPathComponent("bad.nsp")
+        try damaged.write(to: bad)
+        let source = try FileHandle(forReadingFrom: bad)
+        defer { try? source.close() }
+        let sources = JSON.array([["fd": .int(Int(source.fileDescriptor)), "name": .string("bad.nsp")]])
+        let result = try call("game-import", request.merging(["sources": sources, "available": .int(3 << 30)]))
+        let failed = try result["failed"].items.map { try $0["id"].text }
+        #expect(failed == ["23"])
+        #expect(!exists(target))
+        #expect(try Data(contentsOf: base) == old)
     }
 }

@@ -10,7 +10,7 @@ package struct AndroidImages {
         let canonical = ([GameRecord.header] + rows.map(\.line)).joined(separator: "\n") + "\n"
         digest = sha256(Data(canonical.utf8))
         images = try rows.map { row in
-            let file = directory.appendingPathComponent(row.name == "romfs" ? "romfs.img" : "aoc/\(row.name).img")
+            let file = row.url(directory)
             return (row.name, try AndroidRomImage(file, bytes: row.bytes, index: row.index))
         }
     }
@@ -21,6 +21,10 @@ struct GameRecord {
     let line: String, name: String, number: Int, bytes: Int, index: String
 
     let title: String, label: String, version: Int, sha256: String
+
+    func url(_ game: URL) -> URL {
+        game.appendingPathComponent(name == "romfs" ? "romfs.img" : "aoc/\(name).img")
+    }
 
     static func read(_ file: URL) throws -> [String: Self] {
         let label = file.lastPathComponent

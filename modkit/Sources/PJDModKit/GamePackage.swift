@@ -160,6 +160,15 @@ struct NCA {
         throw ModKitError(GameText.altered)
     }
 
+    func files(_ keys: GameKeys, _ tickets: GameTickets) throws -> [(name: String, file: GameSlice)] {
+        let section = try section(NCA.files, keys, tickets)
+        let files = try GameSlice(inner: section, start: section.fs.long(0x40), size: section.fs.long(0x48))
+        guard let rows = try partition(files, at: 0) else {
+            throw section.key.map { keys.reject($0.name) } ?? ModKitError(GameText.damaged)
+        }
+        return try rows.map { ($0.name, try GameSlice(inner: files, start: $0.start, size: $0.size)) }
+    }
+
     // The generation moved from 0x206 to 0x220 after the first two generations.
     private func contentKey(_ keys: GameKeys, _ tickets: GameTickets) throws -> (name: String, value: [UInt8]) {
         let generation = try max(head.word(0x206) & 0xff, head.word(0x220) & 0xff)
@@ -275,12 +284,9 @@ struct GameTitle {
     let type: UInt8, id: String, version: Int, contents: [(id: String, type: UInt8)]
 
     init(_ nca: NCA, _ keys: GameKeys, _ tickets: GameTickets) throws {
-        let section = try nca.section(NCA.files, keys, tickets)
-        let files = try GameSlice(inner: section, start: section.fs.long(0x40), size: section.fs.long(0x48))
-        guard let rows = try partition(files, at: 0), let row = rows.first(where: { $0.name.hasSuffix(".cnmt") }) else {
-            throw section.key.map { keys.reject($0.name) } ?? ModKitError(GameText.damaged)
-        }
-        let raw = try files.bytes(row.start, row.size), first = 32 + (try raw.word(14) & 0xFFFF)
+        let files = try nca.files(keys, tickets)
+        guard let row = files.first(where: { $0.name.hasSuffix(".cnmt") }) else { throw ModKitError(GameText.damaged) }
+        let raw = try row.file.bytes(0, row.file.size), first = 32 + (try raw.word(14) & 0xFFFF)
         type = try UInt8(raw.word(12) & 0xff)
         id = String(format: "%016lX", try raw.long(0))
         version = try raw.word(8)

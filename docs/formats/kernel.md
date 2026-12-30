@@ -38,6 +38,9 @@
 | --- | --- | --- |
 | `game-keys` | `fd` 为用户所选密钥文件的描述符，`out` 为内部密钥文件 | 空对象。只存读包用的条目，格式不对保留旧文件 |
 | `game-scan` | `sources` 每项包含显示名 `name` 和描述符 `fd`，`keys` 为内部密钥路径，`profile` 含 `images.tsv`，`game` 为镜像目录 | 清理上次的临时文件，返回 `images`、`refused`、`keys` 和 `missingKeys` |
+| `game-import` | 同上，另传 `available`（剩余字节） | `written` 为完成的编号数组，`failed` 逐个列出失败的 `id` 和 `note` |
+
+【静】开工前按待写字节另留 2 GiB，空间不够返回 `space` 和差额。按 4 MiB 分块，进度按字节。镜像写入同目录的 `.part`，边写边核 SHA-256，通过后同步并改名。已有且大小正确的镜像跳过。只从更新的程序分区补齐 `exefs/` 下的 `main`、`subsdk0`、`subsdk1`、`subsdk2` 和 `sdk`，原模块摘要由应用在套配方前核对。
 
 【静】`images` 的 `id` 取登记表的字符串编号，`title` 取显示名，`bytes` 为镜像大小。按大小判断已装（`installed`），其余分为能导（`ready`）、没找到（`missing`）和有问题（`wrong`）。`refused` 逐个列出不可用的 `source`。两种列表都有 `note`，正常时为空值，出错时列出原因、建议和保留内容。密钥状态 `keys` 为 `fine`、`none`、`missing` 或 `wrong`，`missingKeys` 只含缺少的名称。
 

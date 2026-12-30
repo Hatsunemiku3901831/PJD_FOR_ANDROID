@@ -279,14 +279,14 @@ modkit/Sources/CThumbnail/Thumbnail.c	new	C4	把 132×68 的小图逐块写成 B
 modkit/Sources/PJDModKit/ThumbnailSet.swift	new	C4	按运行号分页并登记独立小图组，回读宽表及图集	是
 modkit/Tests/PJDModKitTests/ThumbnailSetTests.swift	new	C4	用自制双色图核对 729 格、分页和取消回调	是
 features/thumb-sets/native/thumbnail_groups.h	new	C4	按生效运行号与精灵登记去重，管理单轮请求、轮询和复位	是
-profiles/v589824/0100F3100DA46000/shader_tasks.tsv	新增	F3	日版着色器位置、长度和翻译参数，不带常量值	否
 modkit/Sources/CAES/include/CAES.h	new	F1	登记 ECB 和 CTR 接口	否
 modkit/Sources/CAES/AES.c	new	F1	arm64 和 x86_64 的 AES-128 指令实现	否
 modkit/Sources/PJDModKit/GameKeys.swift	new	F1	移植 PJDIOS 49347c3 密钥筛选和 XTS，底层用处理器指令	否
-modkit/Sources/PJDModKit/GamePackage.swift	new	F1	移植 PJDIOS 49347c3 读包，改从描述符读取	否
+modkit/Sources/PJDModKit/GamePackage.swift	new	F1	移植 PJDIOS 49347c3 读包，改从描述符读取，共用分区入口读取模块	否
 modkit/Sources/PJDModKit/GameImage.swift	new	F1	移植 PJDIOS 49347c3 的镜像布局和流式摘要	否
 modkit/Sources/PJDModKit/GameText.swift	new	F1	移植 PJDIOS 49347c3 的读包和空间提示	否
-modkit/Sources/PJDModKit/GameImport.swift	new	F1	移植 PJDIOS 49347c3 多选收包和清单	否
+modkit/Sources/PJDModKit/GameImport.swift	new	F1	移植 PJDIOS 49347c3 多选收包、清单与分块写镜像，补更新模块	否
 modkit/Tests/Fixtures/game/make.py	new	F1	移植 PJDIOS 49347c3 自制包生成器，另存自制模块答案	否
 modkit/Tests/Fixtures/game/expected.json	new	F1	PJDIOS 49347c3 自制包的镜像答案	否
 modkit/Tests/PJDModKitTests/GameImportTests.swift	new	F1	从 PJDIOS 49347c3 三包用例改为通过工作进程接口检查，补 AES 向量	否
+profiles/v589824/0100F3100DA46000/shader_tasks.tsv	新增	F3	日版着色器位置、长度和翻译参数，不带常量值	否
