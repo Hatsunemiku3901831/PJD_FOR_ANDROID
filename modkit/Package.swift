@@ -20,6 +20,7 @@ let package = Package(
     targets: [
         .systemLibrary(name: "zlib"),
         .target(name: "CThumbnail"),
+        .target(name: "CAES"),
         .target(name: "CDigest", dependencies: ["CLzma"],
                 cSettings: [.define("HAVE_CONFIG_H"), .headerSearchPath("../../Vendor/CLzma"),
                             .headerSearchPath("../../Vendor/CLzma/base"), .headerSearchPath("../../Vendor/CLzma/common"),
@@ -33,7 +34,7 @@ let package = Package(
                             .headerSearchPath("simple")]),
         .target(name: "CArchive", dependencies: ["CLzma"], path: "Vendor/CArchive", exclude: ["COPYING"],
                 cSettings: [.define("HAVE_CONFIG_H")], linkerSettings: [.linkedLibrary("z")]),
-        .target(name: "PJDModKit", dependencies: ["TOMLDecoder", "CVorbis", "CArchive", "CDigest", "CThumbnail", "zlib"]),
+        .target(name: "PJDModKit", dependencies: ["TOMLDecoder", "CVorbis", "CArchive", "CDigest", "CThumbnail", "CAES", "zlib"]),
         .target(name: "PJDFCases", dependencies: ["PJDModKit"], path: "Tests/device/Cases"),
         .target(name: "PJDFProbe", dependencies: ["PJDFCases", "PJDModKit"], path: "Tests/device/Probe"),
         .target(name: "CKitSupport"),

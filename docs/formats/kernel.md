@@ -30,6 +30,17 @@
 
 所有操作的请求和路径错误都按上表处理，检查到取消时返回 `cancelled`。有写入的操作可能返回 `space`。包内容被拒收的理由还会出现在成功应答内，不能把 `ok` 当成每一项都已导入。
 
+### 从自备游戏文件准备镜像
+
+【静】[读包](../../modkit/Sources/PJDModKit/GameImport.swift)只借用工作进程已打开的描述符，按偏移读，不接管所有权。密钥的值不随请求或应答传递。
+
+| 操作 | 请求 | 成功 |
+| --- | --- | --- |
+| `game-keys` | `fd` 为用户所选密钥文件的描述符，`out` 为内部密钥文件 | 空对象。只存读包用的条目，格式不对保留旧文件 |
+| `game-scan` | `sources` 每项包含显示名 `name` 和描述符 `fd`，`keys` 为内部密钥路径，`profile` 含 `images.tsv`，`game` 为镜像目录 | 清理上次的临时文件，返回 `images`、`refused`、`keys` 和 `missingKeys` |
+
+【静】`images` 的 `id` 取登记表的字符串编号，`title` 取显示名，`bytes` 为镜像大小。按大小判断已装（`installed`），其余分为能导（`ready`）、没找到（`missing`）和有问题（`wrong`）。`refused` 逐个列出不可用的 `source`。两种列表都有 `note`，正常时为空值，出错时列出原因、建议和保留内容。密钥状态 `keys` 为 `fine`、`none`、`missing` 或 `wrong`，`missingKeys` 只含缺少的名称。
+
 ## 3. 库
 
 【静】更换内核后，先用新的内核摘要和本次实装镜像[做底](../cards/catalog.md)，再用这个底开库。底清单变了，启用包的资源和歌曲登记在内存中重查，原件和旧包记录不改写。安卓端接线也要按这个先后次序。

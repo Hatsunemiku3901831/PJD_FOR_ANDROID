@@ -25,9 +25,11 @@ final class SHA256 {
     }
 
     func update(data: Data) {
-        data.withUnsafeBytes { bytes in
-            pjdfa_hash_update(state, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
-        }
+        data.withUnsafeBytes(update(bufferPointer:))
+    }
+
+    func update(bufferPointer bytes: UnsafeRawBufferPointer) {
+        pjdfa_hash_update(state, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
     }
 
     func finalize() -> [UInt8] {

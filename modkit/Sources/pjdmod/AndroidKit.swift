@@ -4,7 +4,7 @@ import PJDModKit
 
 package typealias Operation = (JSON) throws -> JSON
 package let androidOperations = Dictionary(uniqueKeysWithValues:
-    [deviceCommands, libraryCommands, overlayCommands, resourceCommands, costumeCommands, debugCommands].flatMap { $0 })
+    [["game-keys": storeGameKeys, "game-scan": scanGame], deviceCommands, libraryCommands, overlayCommands, resourceCommands, costumeCommands, debugCommands].flatMap { $0 })
 
 package func androidResponse(_ name: String, _ input: Data, work: AndroidWork = AndroidWork()) -> Data {
     do {

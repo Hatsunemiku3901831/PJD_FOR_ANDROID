@@ -1,9 +1,9 @@
 path	kind	card	why	upstream
 profiles/v589824/0100F3100DA46000/images.tsv	new	A3	核对本体及 DLC 镜像的大小、文件与索引摘要	否
-modkit/Package.swift	edit	S1、S2、K2、C4	注册跨端试验、设备操作和独立的 C 接口目标，隔开平台依赖，增加小图 BC3 编码目标	否
+modkit/Package.swift	edit	S1、S2、K2、C4、F1	注册跨端试验、设备操作和独立的 C 接口目标，隔开平台依赖，增加小图 BC3 编码目标，加入处理器 AES 指令目标	否
 modkit/Sources/CDigest/Digest.c	new	S1、K1、K10	复用 liblzma 流式摘要，arm64 和 Linux x86_64 共用轮常数和分块入口	否
 modkit/Sources/CDigest/include/CDigest.h	new	S1	隔离 liblzma 内部状态和 Swift 调用	否
-modkit/Sources/PJDModKit/AndroidPlatform.swift	new	S1、K1	接上摘要、匿名映射和无 Objective-C 的闭包，移除影片占位	否
+modkit/Sources/PJDModKit/AndroidPlatform.swift	new	S1、K1、F1	接上摘要、匿名映射和无 Objective-C 的闭包，移除影片占位，支持从缓冲区更新 SHA-256	否
 modkit/Sources/PJDModKit/Archive.swift	edit	S1、S2、K1、K2、K5	按解开字节预估空间，统一处理跳过目录、分卷、取消和写入失败	是
 modkit/Sources/PJDModKit/DeviceCovers.swift	edit	S1、K1、K12、K14、K7、K10	保留内置小图，非苹果系统使用自绘斜切小图，从有效索引取跨根封面和小图，统一转换时沿用按摘要核过的 Doatz 矩形校正，只校正满足整幅条件的 LOGO，供补图共用读图入口，小图从重排后的未压缩图集取像素，复用按登记表取图的入口，按片追加纹理	是
 modkit/Sources/PJDModKit/DeviceFormats.swift	edit	S1	仅在有 CryptoKit 时导入	是
@@ -95,7 +95,7 @@ modkit/Sources/PJDModKit/JSON.swift	edit	K1	固定使用日版表，不再读取
 modkit/Tests/PJDModKitTests/AndroidPlatformTests.swift	new	K1	核对版本表及小图的边缘覆盖率	否
 modkit/Sources/PJDModKit/AndroidBase.swift	new	K3、K2、K5、K13、C4	应用结果与原版底共用同一份镜像和内核摘要键，原版底同步落盘，回收做底暂存，自备小图成员校验并分底	否
 modkit/Sources/PJDModKit/AndroidFacts.swift	new	K3、K4	读取原版号池、实装路径和场景资料，复用官方占号核对	否
-modkit/Sources/PJDModKit/AndroidImages.swift	new	K3	核对清单、按安装组合计算与输入顺序无关的摘要	否
+modkit/Sources/PJDModKit/AndroidImages.swift	new	K3、F1	核对清单、按安装组合计算与输入顺序无关的摘要，复用 GameRecord 读登记表，PJDIOS 49347c3	否
 modkit/Sources/PJDModKit/AndroidRomImage.swift	new	K3、K2	在按段读取 DMROMFS1 镜像时检查取消	否
 modkit/Sources/PJDModKit/DeviceArchives.swift	edit	K3、K9、K10	按需读取并复用 FARC 的明文目录解析，复用原压缩成员，预览和应用按同样的压缩方式计数，用同一压缩参数计算归档上界，重用归档头计量与压缩初始化	否
 modkit/Sources/PJDModKit/DeviceBase.swift	edit	K3、K4	从日版镜像建底核摘要，按统一身份核对、分号和报告缺额	否
@@ -123,7 +123,7 @@ modkit/Sources/PJDModKit/AndroidWork.swift	new	K2	同步回调、限频、检查
 modkit/Sources/PJDModKit/AndroidWorkFixture.swift	new	K2	仅在调试版接受与固定清单和文件摘要一致的自制底	否
 modkit/Sources/PJDModKit/DeviceCostumes.swift	edit	K2、K5、K10	跨根合并首个有效记录，原样衣装文件直指原件，依方案写菜单和部件，合入有效文字、皮肤索引，重命名同源冲突模型并隔离坏表	否
 modkit/Sources/PJDModKit/DeviceResources.swift	edit	K2、K5、K9、K10	区分已归属材料并允许预览，替换时可直接引用原件，同名替换不适用时说明独立场景归档缺登记，按白名单核日版路径、归档、预览和图集展开上限，标记托管表和官方曲目，保留已分派模型的补丁提示并排除歌曲封面和小图	否
-modkit/Sources/pjdmod/AndroidKit.swift	new	K2、K13	发布冲突与回调重入共用忙提示，命令行和 C 共用应答，写入失败报告空间，调试操作仅调试版可见	否
+modkit/Sources/pjdmod/AndroidKit.swift	new	K2、K13、F1	发布冲突与回调重入共用忙提示，命令行和 C 共用应答，写入失败报告空间，调试操作仅调试版可见，接入游戏文件操作	否
 modkit/Sources/pjdmod/CatalogCommands.swift	edit	K2	与设备入口共用 JSON 路径读取方法	否
 modkit/Tests/PJDModKitTests/AndroidKitTests.swift	new	K2、K5、K13	核对真实解包空间、分块取消与原件清单对外应答，在暂存结果写齐后取消应用	否
 modkit/Tests/PJDModKitTests/AndroidWorkFixtureTests.swift	new	K2、G2	从自制夹具准备可供工作进程重复导入的一首歌和底	否
@@ -280,3 +280,13 @@ modkit/Sources/PJDModKit/ThumbnailSet.swift	new	C4	按运行号分页并登记�
 modkit/Tests/PJDModKitTests/ThumbnailSetTests.swift	new	C4	用自制双色图核对 729 格、分页和取消回调	是
 features/thumb-sets/native/thumbnail_groups.h	new	C4	按生效运行号与精灵登记去重，管理单轮请求、轮询和复位	是
 profiles/v589824/0100F3100DA46000/shader_tasks.tsv	新增	F3	日版着色器位置、长度和翻译参数，不带常量值	否
+modkit/Sources/CAES/include/CAES.h	new	F1	登记 ECB 和 CTR 接口	否
+modkit/Sources/CAES/AES.c	new	F1	arm64 和 x86_64 的 AES-128 指令实现	否
+modkit/Sources/PJDModKit/GameKeys.swift	new	F1	移植 PJDIOS 49347c3 密钥筛选和 XTS，底层用处理器指令	否
+modkit/Sources/PJDModKit/GamePackage.swift	new	F1	移植 PJDIOS 49347c3 读包，改从描述符读取	否
+modkit/Sources/PJDModKit/GameImage.swift	new	F1	移植 PJDIOS 49347c3 的镜像布局和流式摘要	否
+modkit/Sources/PJDModKit/GameText.swift	new	F1	移植 PJDIOS 49347c3 的读包和空间提示	否
+modkit/Sources/PJDModKit/GameImport.swift	new	F1	移植 PJDIOS 49347c3 多选收包和清单	否
+modkit/Tests/Fixtures/game/make.py	new	F1	移植 PJDIOS 49347c3 自制包生成器，另存自制模块答案	否
+modkit/Tests/Fixtures/game/expected.json	new	F1	PJDIOS 49347c3 自制包的镜像答案	否
+modkit/Tests/PJDModKitTests/GameImportTests.swift	new	F1	从 PJDIOS 49347c3 三包用例改为通过工作进程接口检查，补 AES 向量	否

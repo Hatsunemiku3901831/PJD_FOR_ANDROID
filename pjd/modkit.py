@@ -164,6 +164,7 @@ MOVIES = {
     )
 }
 EXTRA = {
+    "GameImportTests/vectors", "GameImportTests/wholePackages",
     "AndroidManagerTests/list", "AndroidManagerTests/reapply", "AndroidManagerTests/editing",
     *{"AndroidCoreTests/" + case for case in ("mini", "similar", "badPins", "toggle", "remove", "official")},
     *ART, *FONTS, "AndroidArtSamplesTests/covers",
@@ -204,6 +205,9 @@ def test(cfg, *, ids=False):
     out.mkdir(parents=True, exist_ok=True)
     directory = subprocess.check_output(wsl_command(cfg.tools, "wslpath", "-a", out.as_posix()),
                                         timeout=10).decode().strip()
+    if not ids:
+        subprocess.run(wsl_command(cfg.tools, "python3", "-B", "modkit/Tests/Fixtures/game/make.py", f"{directory}/game"),
+                       cwd=cfg.root, timeout=15, check=True)
     label = "ids" if ids else "results"
     options = ("--filter", "Android(Identity|Number.*|EdenImport)Tests") if ids else ()
     swift(cfg, "test", "--parallel", *options, "--xunit-output", f"{directory}/{label}.xml", ids=ids)

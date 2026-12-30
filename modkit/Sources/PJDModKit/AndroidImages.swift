@@ -6,8 +6,8 @@ package struct AndroidImages {
     package let digest: String
 
     package init(_ directory: URL, manifest: URL, selected: [String]) throws {
-        let rows = try ImageRow.selected(manifest, names: selected)
-        let canonical = ([ImageRow.header] + rows.map(\.line)).joined(separator: "\n") + "\n"
+        let rows = try GameRecord.selected(manifest, names: selected)
+        let canonical = ([GameRecord.header] + rows.map(\.line)).joined(separator: "\n") + "\n"
         digest = sha256(Data(canonical.utf8))
         images = try rows.map { row in
             let file = directory.appendingPathComponent(row.name == "romfs" ? "romfs.img" : "aoc/\(row.name).img")
@@ -16,11 +16,13 @@ package struct AndroidImages {
     }
 }
 
-private struct ImageRow {
+struct GameRecord {
     static let header = "name\ttitle\tversion\tbytes\tsha256\tindex\tlabel\tsongs"
     let line: String, name: String, number: Int, bytes: Int, index: String
 
-    static func selected(_ file: URL, names: [String]) throws -> [Self] {
+    let title: String, label: String, version: Int, sha256: String
+
+    static func read(_ file: URL) throws -> [String: Self] {
         let label = file.lastPathComponent
         let lines: [Data]
         do {
@@ -35,6 +37,11 @@ private struct ImageRow {
             try require(rows[row.name] == nil, "\(label) 重复的镜像 \(row.name)")
             rows[row.name] = row
         }
+        return rows
+    }
+
+    static func selected(_ file: URL, names: [String]) throws -> [Self] {
+        let rows = try read(file), label = file.lastPathComponent
         var selected = Set(names)
         try require(selected.count == names.count, "\(label) 选中的镜像编号有重复")
         selected.insert("romfs")
@@ -47,11 +54,16 @@ private struct ImageRow {
     init(_ data: Data, source: String) throws {
         guard let text = String(data: data, encoding: .utf8) else { throw ModKitError("\(source) 不是 UTF-8") }
         let fields = text.split(separator: "\t", omittingEmptySubsequences: false)
-        guard fields.count == 8, let size = Int(fields[3]), size > 0,
+        guard fields.count == 8, UInt64(fields[1], radix: 16) != nil, let revision = Int(fields[2]),
+              let size = Int(fields[3]), size > 0,
               fields[4].wholeMatch(of: #/[0-9a-f]{64}/#) != nil, fields[5].wholeMatch(of: #/[0-9a-f]{64}/#) != nil
         else { throw ModKitError("\(source) 镜像清单字段不符") }
         line = text
         name = String(fields[0])
+        title = String(fields[1])
+        version = revision
+        label = String(fields[6])
+        sha256 = String(fields[4])
         bytes = size
         index = String(fields[5])
         if name == "romfs" {
