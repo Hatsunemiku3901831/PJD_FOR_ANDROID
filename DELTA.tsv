@@ -279,3 +279,4 @@ modkit/Sources/CThumbnail/Thumbnail.c	new	C4	把 132×68 的小图逐块写成 B
 modkit/Sources/PJDModKit/ThumbnailSet.swift	new	C4	按运行号分页并登记独立小图组，回读宽表及图集	是
 modkit/Tests/PJDModKitTests/ThumbnailSetTests.swift	new	C4	用自制双色图核对 729 格、分页和取消回调	是
 features/thumb-sets/native/thumbnail_groups.h	new	C4	按生效运行号与精灵登记去重，管理单轮请求、轮询和复位	是
+profiles/v589824/0100F3100DA46000/shader_tasks.tsv	新增	F3	日版着色器位置、长度和翻译参数，不带常量值	否
