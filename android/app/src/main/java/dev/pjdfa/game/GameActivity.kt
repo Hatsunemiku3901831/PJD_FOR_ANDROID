@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.input.InputManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.system.Os
@@ -17,11 +20,22 @@ import kotlin.system.exitProcess
 class GameActivity : NativeActivity(), InputManager.InputDeviceListener {
     private external fun releaseInput(deviceId: Int)
     private external fun registerManager()
+    private external fun outputAdded()
 
     // 运行层在输入线程调用。管理页只在主进程显示。
     fun openManager() = runOnUiThread {
         startActivity(Intent(this, MainActivity::class.java).setAction(MainActivity.GAME_MENU)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    // 外放走通话输出时，音量键也要调通话音量。运行层在切换输出时调用。
+    fun useVoiceVolume() = runOnUiThread { volumeControlStream = AudioManager.STREAM_VOICE_CALL }
+    fun useMusicVolume() = runOnUiThread { volumeControlStream = AudioManager.STREAM_MUSIC }
+
+    private val outputs = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<AudioDeviceInfo>) {
+            if (added.any { it.isSink && it.type !in BUILTIN }) outputAdded()
+        }
     }
 
     // 仅调试包允许有 DUMP 权限的测试工具模拟拔掉设备。使用与系统通知相同的回调。
@@ -61,6 +75,7 @@ class GameActivity : NativeActivity(), InputManager.InputDeviceListener {
         System.loadLibrary("dmhost")
         registerManager()
         getSystemService(InputManager::class.java)!!.registerInputDeviceListener(this, null)
+        getSystemService(AudioManager::class.java)!!.registerAudioDeviceCallback(outputs, null)
         if (testRemoval != null) {
             val filter = IntentFilter("$packageName.TEST_INPUT_REMOVAL")
             val flags = if (Build.VERSION.SDK_INT >= 33) Context.RECEIVER_EXPORTED else 0
@@ -99,12 +114,16 @@ class GameActivity : NativeActivity(), InputManager.InputDeviceListener {
     override fun onDestroy() {
         if (testRemoval != null) unregisterReceiver(testRemoval)
         getSystemService(InputManager::class.java)!!.unregisterInputDeviceListener(this)
+        getSystemService(AudioManager::class.java)!!.unregisterAudioDeviceCallback(outputs)
         gameRun.destroy(isFinishing)
         super.onDestroy()
     }
 
     companion object {
         private const val MODE = "mode"
+        private val BUILTIN = setOf(
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, AudioDeviceInfo.TYPE_TELEPHONY,
+        )
         internal const val ENVIRONMENT = "environment"
 
         internal fun launch(
@@ -113,6 +132,9 @@ class GameActivity : NativeActivity(), InputManager.InputDeviceListener {
         ): Intent {
             val environment = Bundle()
             environment.putString("DM_PRESENT_HZ", context.startRefresh(probe, highRate).toString())
+            context.getSystemService(AudioManager::class.java)!!.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                ?.let { environment.putString("EXT_SPEAKER_ID", it.id.toString()) }
             game.environment(BuildConfig.DEBUG, withoutMods).forEach { (key, value) -> environment.putString(key, value) }
             if (mode == GameMode.TEST) environment.putString("EXT_APP_ENV_ONLY", "1")
             return Intent(context, GameActivity::class.java)
