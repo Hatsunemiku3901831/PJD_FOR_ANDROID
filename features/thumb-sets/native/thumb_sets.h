@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "score_layout.h"
 #include "../../../native/session/pjd_host.h"
 #include "../../song-limit/native/extension.h"
 
@@ -37,7 +38,7 @@ static void thumb_dispatch(uint64_t *regs, int event) {
 }
 
 static size_t thumb_collect(const char *layer, const pjd_ext_song *songs, size_t count) {
-    unsigned char active[1000] = {0};
+    unsigned char active[PJD_PV_MAX + 1] = {0};
     for (size_t i = 0; i < count; ++i) active[songs[i].pv] = 1;
     // AndroidResult 把三份同内容的合成表写在 out 下。这里只读游戏首先访问的那份。
     char path[4096];

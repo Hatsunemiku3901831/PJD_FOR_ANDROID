@@ -38,7 +38,10 @@ int main(void) {
     check(1, 1);
     check(2, 1);
     fixture();
-    const unsigned char active[1000] = {0,1,1,1,1};
+    unsigned char active[PJD_PV_MAX + 1] = {0,1,1,1,1};
+    active[15061] = 1;
+    assert(thumb_kind("SPR_SEL_PVTMB_15061", active) == THUMB_MATCH);
+    assert(thumb_kind("SPR_SEL_PVTMB_15061_EX", active) == THUMB_MATCH);
     size_t n = thumb_index(db, names, active);
     assert(n == 2);
     thumb_prepare(n);

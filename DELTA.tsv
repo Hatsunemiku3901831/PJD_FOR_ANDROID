@@ -259,7 +259,7 @@ modkit/Sources/PJDModKit/AndroidCore.swift	new	K15	仅按核过的另唱记录�
 modkit/Tests/PJDModKitTests/AndroidCoreTests.swift	new	K15、G2	核对素材库、自带谱、另唱、同开与一次开关	否
 profiles/v589824/0100F3100DA46000/features.json	new	C1、C3、C4、H1	C4 启用独立小图组，安卓启用名单及改写照抄来源，C2 加入成绩、歌词、难度、衣装名，C7 加入宽表和补丁目录，C8 加入补字，C3 启用高刷和动作步长，启用曲号扩展并登记指令来源	否
 profiles/v589824/0100F3100DA46000/official-charts.tsv	new	C2	全部官方号的极限及 EX 极限标记，独立于玩家装的 DLC	否
-native/devmods/host/PJDRoster.h	edit	C2	运行号拒绝非规范前导零，和写表约定一致	是
+native/devmods/host/PJDRoster.h	edit	C2、H2	运行号拒绝非规范前导零，按版本上限读取歌单	是
 native/runtime/nxnative/dm/android/gfx_vk_exec_copies.inc	插行	C8	上传完成后调用可选贴图回调	可
 features/zh-hans/glyphs.txt	new	C8	安卓离线字形名单，保留上游已有字形	否
 features/zh-hans/OFL.txt	new	C8	字形包的字体许可	否
@@ -274,12 +274,12 @@ modkit/Sources/PJDModKit/AndroidGlyphs.generated.swift	new	K7	按宿主名单生
 modkit/Sources/PJDModKit/Atlas.swift	edit	C4	RGBA 小图尾页按格数选择两档较小尺寸	否
 features/thumb-sets/feature.json	new	C4	独立小图组需要宽表，登记 25 号门	否
 features/thumb-sets/hooks.py	new	C4	核对小图请求和轮询所用的批量入口	是
-features/thumb-sets/native/thumb_sets.h	new	C4	安卓宿主提供运行号和宽表，向游戏传递分组范围	否
+features/thumb-sets/native/thumb_sets.h	new	C4、H2	安卓宿主按版本上限标记生效曲号，向游戏传递分组范围	否
 modkit/Sources/CThumbnail/include/CThumbnail.h	new	C4	登记单格 RGBA8 到 BC3 的 C 接口	是
 modkit/Sources/CThumbnail/Thumbnail.c	new	C4	把 132×68 的小图逐块写成 BC3，保留透明边	是
 modkit/Sources/PJDModKit/ThumbnailSet.swift	new	C4	按运行号分页并登记独立小图组，回读宽表及图集	是
 modkit/Tests/PJDModKitTests/ThumbnailSetTests.swift	new	C4	用自制双色图核对 729 格、分页和取消回调	是
-features/thumb-sets/native/thumbnail_groups.h	new	C4	按生效运行号与精灵登记去重，管理单轮请求、轮询和复位	是
+features/thumb-sets/native/thumbnail_groups.h	new	C4、H2	解析完整曲号与可选 _EX 后缀，按组去重并管理请求、轮询和复位	是
 modkit/Sources/CAES/include/CAES.h	new	F1	登记 ECB 和 CTR 接口	否
 modkit/Sources/CAES/AES.c	new	F1	arm64 和 x86_64 的 AES-128 指令实现	否
 modkit/Sources/PJDModKit/GameKeys.swift	new	F1	移植 PJDIOS 49347c3 密钥筛选和 XTS，底层用处理器指令	否

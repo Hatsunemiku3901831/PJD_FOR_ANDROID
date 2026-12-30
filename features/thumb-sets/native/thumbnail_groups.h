@@ -52,9 +52,11 @@ static int thumb_kind(const char *name, const unsigned char *active) {
     const char *digits = name + sizeof prefix - 1;
     size_t n = strspn(digits, "0123456789");
     if (n < 3 || (digits[n] && strcmp(digits + n, "_EX"))) return THUMB_OTHER;
-    // 宽表写的是运行号，当前歌单只分配 1 至 999，原包的大号在合表时已换号。
-    if (n != 3) return 0;
-    unsigned pv = 100 * (digits[0] - '0') + 10 * (digits[1] - '0') + (digits[2] - '0');
+    unsigned pv = 0;
+    for (size_t i = 0; i < n; ++i) {
+        pv = pv * 10 + (digits[i] - '0');
+        if (pv > PJD_PV_MAX) return 0;
+    }
     return active[pv] ? THUMB_MATCH : 0;
 }
 

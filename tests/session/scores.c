@@ -39,11 +39,12 @@ static void save(int pv) {
     gates[18](r, 1);
     unsigned char *slot = (unsigned char *)(uintptr_t)r[1];
     assert(slot != original[1]);
-    if (pv == 904) {
+    if (pv == 904 || pv >= 1000) {
         int32_t id;
         memcpy(&id, slot, sizeof id);
         assert(id == pv);
         for (int i = 4; i < PJD_EXT_STRIDE; ++i) assert(slot[i] == 0x71);
+        if (pv >= 1000) return;
     }
     memcpy(slot, &pv, 4);
     memset(slot + 4, 0x42, PJD_EXT_STRIDE - 4);
@@ -80,12 +81,12 @@ int main(int argc, char **argv) {
     // 换号、停用与空方案不能再用旧号恢复。官方歌和随机行不变。
     assert(gates[24]);
     int active = atoi(argv[3]);
-    const int ids[] = {40, 700, -2, 900, 904};
+    const int ids[] = {40, 700, -2, 900, 904, 1000, 15061, 24575};
     for (size_t i = 0; i < sizeof ids / sizeof *ids; ++i) {
         int id = ids[i];
         uint64_t r[100] = {[22] = (uint32_t)id};
         gates[24](r, 1);
-        int expected = (id == 900 || id == 904) && id != active ? -2 : id;
+        int expected = id >= 1000 ? (active >= 1000 ? id : -2) : (id >= 900 && id != active ? -2 : id);
         assert((int32_t)r[22] == expected);
     }
     if (active) save(active);

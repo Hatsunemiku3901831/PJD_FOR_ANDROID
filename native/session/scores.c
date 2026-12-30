@@ -5,6 +5,7 @@
 #include "../devmods/host/PJDRoster.h"
 #include "../devmods/host/PJDNames.h"
 #include "../ext/hooks.h"
+#include "../../features/pv-range/native/next_pv.h"
 #include "../../features/thumb-sets/native/thumb_sets.h"
 #include <sqlite3.h>
 #ifndef DM_RELEASE
@@ -15,8 +16,8 @@
 
 static const char score_rules[] = "d4bcb1f3556234bfa92a6649a7ef2aff2cec2fe1dc2132ad809ec564439a56d6";
 static pjd_eden_session score_session;
-enum { RESTORE_GATE = 24 };
-static unsigned char selectable[sizeof pjd_official];
+enum { RESTORE_GATE = 24, PV_RANGE_GATE = 26 };
+static unsigned char selectable[PJD_PV_MAX + 1];
 
 #ifndef DM_RELEASE
 static pjd_gate_callback score_handler, lyric_handler;
@@ -26,6 +27,7 @@ static void trace_lyrics(uint64_t *regs, int event);
 
 static const char *score_layer(void);
 static void restore_selection(uint64_t *regs, int event);
+static void skip_empty_pvs(uint64_t *regs, int event);
 static pjd_roster read_layer(const char *layer);
 static void score_failure(const char *reason) { pjd_die("%s", reason); }
 
@@ -45,6 +47,7 @@ void pjd_scores_start(const char *database) {
     memcpy(selectable, pjd_official, sizeof selectable);
     for (size_t i = 0; i < roster.count; ++i) selectable[roster.songs[i].pv] = 1;
     pjd_gate_set(RESTORE_GATE, restore_selection);
+    if (pjd_gate_present(PV_RANGE_GATE)) pjd_gate_set(PV_RANGE_GATE, skip_empty_pvs);
     if (layer) pjd_gate_set(PJD_NAME_GATE, pjd_name_gate);
 #ifndef DM_RELEASE
     const char *test = getenv("PJD_PLAY_TEST");
@@ -58,11 +61,17 @@ void pjd_scores_start(const char *database) {
     pjd_log("[scores] songs=%zu db=%s", roster.count, roster.count ? "file" : "memory");
 }
 
+// 两个枚举出口都在回调后重放 x21 += 1，故先写回目标号减一。
+static void skip_empty_pvs(uint64_t *regs, int event) {
+    (void)event;
+    regs[21] = pjd_next_pv((unsigned)regs[21] + 1, selectable) - 1;
+}
+
 // 游戏按运行号恢复上次选曲。号已撤下时走原有随机行分支，避免取不存在的成绩子项。
 static void restore_selection(uint64_t *regs, int event) {
     (void)event;
     uint32_t pv = (uint32_t)regs[22];
-    if (pv > 0 && pv < sizeof selectable && !selectable[pv]) {
+    if (pv > 0 && pv <= PJD_PV_MAX && !selectable[pv]) {
         regs[22] = (uint32_t)-2;
 #ifndef DM_RELEASE
         pjd_log("[scores] removed pv=%u, restore random row", pv);

@@ -34,7 +34,7 @@ def build(cfg, cc, out, generated, run):
         ("lyric_runtime/test_observer.c", lyrics, observer),
         ("upgrade/test.c", extension, sqlite),
         ("devmods/names.c",),
-        ("devmods/tables.c",),
+        ("devmods/tables.c", "-include", "score_layout.h"),
         ("session/scores.c", "-DDM_RELEASE", "-Dgate_obs_set=pjd_gate_set", "-Dgate_obs_present=pjd_gate_present",
          root / "native/session/scores.c", lyrics, observer, extension, eden, sqlite),
     ]
@@ -83,7 +83,7 @@ def session(row, path):
     second = f"900\tother/pv-2\t{rev}\t2\n"
     data = {"malformed": first + "bad\n", "empty": "", "same-id": first + second,
             "same-key": first + first.replace("900", "901"), "song": first, "bad-names": first}
-    for kind, number in (("remap", "904"), ("zero", "0"), ("overflow", "1000"), ("official", "40"),
+    for kind, number in (("remap", "904"), ("zero", "0"), ("overflow", "24576"), ("official", "40"),
                          ("tutorial-1", "700"), ("tutorial-2", "701"), ("leading-zero", "0900")):
         data[kind] = first.replace("900", number)
     roster = row["roster"]
@@ -128,6 +128,15 @@ def fixtures(folder):
         target = folder / row["case"]
         command = session(row, target)
         steps.append(f"(cd {target.name} && {command} > result)")
+    # 同一库、三个运行号，每次只移动身份，完整回读后不写回。
+    high = folder / "high"
+    session(dict(roster="remap", initial="valid", layer="mod"), high)
+    ids = (1000, 15061, 24575)
+    for active in ids:
+        songs = [(pv, RECORD[0] if pv == active else f"other/pv-{pv}") for pv in ids]
+        text = "".join(f"{pv}\t{key}\t{RECORD[1]}\t1\n" for pv, key in songs)
+        (high / f"{active}.tsv").write_bytes(text.encode())
+        steps.append(f"(cd high && cp {active}.tsv tables/roster.tsv && ../scores ./files.map . {active} >> result)")
     steps.extend(["./names fresh 1:769 2:769 1:4 > names.txt", "./tables fresh > tables.txt",
                   "./names bad-names > bad-names.txt", "./tables broken > broken.txt"])
     (folder / "run.sh").write_bytes(("\n".join(steps) + "\n").encode())
@@ -165,6 +174,9 @@ def verify(before, after):
                 raise ValueError(f"{name} 规则指纹、身份、模式或负载有误")
         elif digest(initial) != digest(db):
             raise ValueError(f"{name} 不应修改库")
+    if (after / "high/result").read_text("utf-8").count("PASS session") != 3:
+        raise ValueError("高号歌单或成绩读回失败")
+    print("同一成绩在 1000、15061、24575 下逐字节读回")
     print(f"SQLite {sqlite3.sqlite_version} 回读 350 个身份及 299/300/301，{len(cases())} 组会话通过")
 
 
