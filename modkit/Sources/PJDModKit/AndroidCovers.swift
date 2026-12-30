@@ -4,7 +4,7 @@ import Foundation
 func androidArt(_ files: DevicePackFiles, pv: Int, doatzAt folder: URL? = nil,
                 tileSources: [DevicePackFiles]? = nil) throws
     -> (cover: Data, thumbs: Data, note: String?) {
-    let code = String(format: "%03d", pv)
+    let code = tileCode(pv)
     var tile: Data?
     for pack in tileSources ?? [files] {
         if let found = try pack.tileIndex.read(pack, code) {
@@ -35,6 +35,11 @@ func androidArt(_ files: DevicePackFiles, pv: Int, doatzAt folder: URL? = nil,
 func fullLogo(_ row: Data, _ images: DeviceTextures) throws -> Data {
     let b = try SpriteBounds(row), mip = images.items[b.texture].mips[0]
     let w = Double(mip.width), h = Double(mip.height)
+    // 有的包把 LOGO 矩形留空，图仍在第二张纹理里。
+    if b.width == 0 && b.height == 0 {
+        return .words([b.texture, b.unknown, 0, 0, 0x3f800000, 0x3f800000, 0, 0,
+                       Int(Float(w).bitPattern), Int(Float(h).bitPattern)])
+    }
     if mip.format == 11 && (b.x >= w || b.y >= h), let box = opaqueBox(mip),
        b.width == Double(box.width), b.height == Double(box.height) {
         return b.moved(box.x, box.y, mip.width, mip.height, texture: b.texture)

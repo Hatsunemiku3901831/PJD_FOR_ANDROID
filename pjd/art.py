@@ -65,6 +65,26 @@ def check_bc5(folder, out):
     print("格式 11 的 JK、小图逐点对照通过，透明度相同，RGB 舍入差不超过 1")
 
 
+TILES = {"Doatz Song Pack": 3388, "DeltaSongPack": 8804, "ke fang songpack v1": 6110, "Hololive Song Pack": 9981}
+
+
+def check_tiles(mods, out):
+    for name, pv in TILES.items():
+        tile = Image.frombytes("RGBA", (128, 64), (out / f"{pv}.rgba").read_bytes())
+        tile.save(out / f"{pv}.png")
+        if pv in (3388, 8804):
+            source = mods / name / "rom/2d/spr_sel_pvtmb.farc"
+            raw, = scene_model.farc(source.read_bytes()).values()
+            rows, images = module_verify.atlas(raw, original=True)
+            (_, page, rect), = [row for row in rows if row[0] == str(pv)]
+            w, h, _, data = images[page][0]
+            image = Image.frombytes("RGBA", (w, h), bytes(data), "bcn", 3).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+            x, y = map(int, rect[4:6])
+            if image.crop((x, y, x + 128, y + 64)).tobytes() != tile.tobytes():
+                raise ValueError(f"{pv} 小图与图集内同名格不同")
+    print("3388、8804 与图集同名格一致，6110、9981 从封面取 JK，四张小图已保存")
+
+
 def samples(cfg, runner, out, deadline):
     names = song_model.samples(cfg)[:18]
     mods = scenes.wsl_path(cfg, cfg.mods)
@@ -74,13 +94,14 @@ def samples(cfg, runner, out, deadline):
         for i in range(3):
             target = out / str(i)
             target.mkdir()
-            request = dict(mods=mods, folders=names[i::3])
+            request = dict(mods=mods, folders=names[i::3], tiles=TILES if i == 0 else {})
             (target / "request.json").write_text(json.dumps(request), "utf-8")
             jobs.append(pool.submit(songs.test, cfg, runner, target, {"AndroidArtSamplesTests/covers"},
                                     deadline, request="PJD_ART_CASE"))
         wanted = {name: expected(cfg.mods / name) for name in names}
         for job in jobs:
             job.result()
+    check_tiles(cfg.mods, out / "0")
     check_bc5(cfg.mods / "For The Sky mod", out / str(names.index("For The Sky mod") % 3))
     total, notes = 0, {}
     for i, name in enumerate(names):

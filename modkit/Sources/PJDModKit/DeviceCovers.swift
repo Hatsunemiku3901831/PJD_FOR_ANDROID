@@ -9,7 +9,7 @@ func deviceArt(_ roots: [URL], pv: Int) throws -> (cover: Data, thumbs: Data) {
 }
 
 func deviceArt(_ files: DevicePackFiles, pv: Int, doatzAt folder: URL? = nil) throws -> (cover: Data, thumbs: Data) {
-    let code = String(format: "%03d", pv)
+    let code = tileCode(pv)
     let name = "2d/spr_sel_pv\(code).farc"
     guard let file = files.files[name]?.url else { throw ModKitError("missing dependency: rom/" + name) }
     let source = try folder.map { try doatzRectangles(file, $0) } ?? file
@@ -28,7 +28,8 @@ func spriteSet(_ file: URL) throws -> DeviceSprites {
 func normalCover(_ file: URL, _ code: String) throws -> Data {
     let set = try spriteSet(file), order = ["BG", "JK", "LOGO"]
     let kinds = set.names.map { String($0.dropFirst(5)).replacing(#/[0-9]+$/#, with: "") }
-    try require(kinds.sorted() == order && set.images.items.count == 2, "cover layout")
+    let parts = kinds.indices.filter { set.names[$0] != "IMAGE" }.map { kinds[$0] }
+    try require(parts.sorted() == order && set.images.items.count == 2, "cover layout")
     let picked = order.map { kinds.firstIndex(of: $0)! }
     let art = try DeviceSprites(textures: ["MERGE_D5COMP_0", "MERGE_D5COMP_1"],
                                 names: order.map { "SONG_\($0)\(code)" }, images: set.images,

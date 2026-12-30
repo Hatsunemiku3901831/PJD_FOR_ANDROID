@@ -4,6 +4,9 @@ import Foundation
 let tileGroup = "SPR_SEL_PVTMB_MOD"
 let tileMember = tileGroup.lowercased() + ".bin"
 
+// 原号和运行号都只补足到三位，四位、五位按全号登记和回读。
+func tileCode(_ number: Int) -> String { String(format: "%03d", number) }
+
 // 原包取图和缺图互补已经完成。这里只按生效顺序排页，歌名、封面与曲号一同发布。
 func independentTiles(_ art: [CoverInput], groupID: Int, index: Int, add: (String, Int) -> Void,
                       check: () throws -> Void) throws -> (archive: Data, group: SpriteGroup) {
@@ -24,7 +27,7 @@ func independentTiles(_ art: [CoverInput], groupID: Int, index: Int, add: (Strin
         rows += rects
     }
     let sprites = DeviceSprites(textures: images.indices.map { "MERGE_D5COMP_\($0)" },
-                                names: art.map { String(format: "%03d", $0.target) },
+                                names: art.map { tileCode($0.target) },
                                 images: DeviceTextures(tail: 0x01010100 | images.count, items: images),
                                 rows: rows, modes: modes)
     var raw = Data()
@@ -66,7 +69,7 @@ func checkIndependentTiles(_ bytes: Data, slots: [Int], group: SpriteGroup, refs
                     "独立小图第 \(page+1) 页纹理不符")
     }
     for (i, slot) in slots.enumerated() {
-        let code = String(format: "%03d", slot)
+        let code = tileCode(slot)
         let item = atlas.sprites[i], b = item.bounds
         try require(item.name == code && item.matches && b.width == 128 && b.height == 64 &&
                     b.texture == i / tilesPerPage && refs["SPR_SEL_PVTMB_" + code] == (bits | i),

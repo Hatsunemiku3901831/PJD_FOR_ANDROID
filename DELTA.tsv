@@ -6,7 +6,7 @@ modkit/Sources/CDigest/Digest.c	new	S1、K1、K10	复用 liblzma 流式摘要，
 modkit/Sources/CDigest/include/CDigest.h	new	S1	隔离 liblzma 内部状态和 Swift 调用	否
 modkit/Sources/PJDModKit/AndroidPlatform.swift	new	S1、K1、F1	接上摘要、匿名映射和无 Objective-C 的闭包，移除影片占位，支持从缓冲区更新 SHA-256	否
 modkit/Sources/PJDModKit/Archive.swift	edit	S1、S2、K1、K2、K5	按解开字节预估空间，统一处理跳过目录、分卷、取消和写入失败	是
-modkit/Sources/PJDModKit/DeviceCovers.swift	edit	S1、K1、K12、K14、K7、K10	保留内置小图，非苹果系统使用自绘斜切小图，从有效索引取跨根封面和小图，统一转换时沿用按摘要核过的 Doatz 矩形校正，只校正满足整幅条件的 LOGO，供补图共用读图入口，小图从重排后的未压缩图集取像素，复用按登记表取图的入口，按片追加纹理	是
+modkit/Sources/PJDModKit/DeviceCovers.swift	edit	S1、K1、K12、K14、K7、K10、H5	保留内置小图，非苹果系统使用自绘斜切小图，从有效索引取跨根封面和小图，统一转换时沿用按摘要核过的 Doatz 矩形校正，只校正满足整幅条件的 LOGO，供补图共用读图入口，小图从重排后的未压缩图集取像素，复用按登记表取图的入口，按片追加纹理，封面保留 BG、JK、LOGO 时略过附加的 IMAGE	是
 modkit/Sources/PJDModKit/DeviceFormats.swift	edit	S1	仅在有 CryptoKit 时导入	是
 modkit/Sources/PJDModKit/DeviceInbox.swift	edit	S1	保留清单数据，隔开苹果文件协调和克隆	是
 modkit/Sources/PJDModKit/DeviceLibrary.swift	edit	S1、S2、K3、K2、K4、K5、K13、K6、K9、K8、K7、K10、M2	管理整库方案，开库验证清单与登记，暂存改动和结果一次发布，换底只重查启用包并共用当前底的资源表，预览和应用合计每首歌的可见提示，按待应用的包预览场景并接收可调整的限额，接收本次影片上限，汇总应用和转换期间的提示，图集上限改变时只重查涉及图集的包，复用同一份启用包换底重查，传可用空间时生成管理器列表	是
@@ -238,9 +238,9 @@ modkit/Sources/PJDModKit/AndroidSceneBatch.swift	new	K9	按完整原号判定素
 modkit/Tests/PJDModKitTests/AndroidSceneCacheTests.swift	new	K9、K10	核对单独公共登记再启用、同名道具的网格归属和动作号前移时的实物复用，各用例独立并行，核对整组动作、表情组依赖和未登记成员损坏	否
 modkit/Tests/PJDModKitTests/AndroidSceneRetentionTests.swift	new	K9	按实物标记和九步连续应用核对跨包素材复用、停用与空闲清理	否
 modkit/Sources/PJDModKit/AndroidSceneHistory.swift	new	K9	按上次实物登记保号，逐件核对来源和改名后复用缓存	否
-modkit/Sources/PJDModKit/AndroidCovers.swift	new	K7、G5	封面与小图互补，裁取小图中心放大为方形封面，生成占位图并修正整幅 LOGO，分开取封面与小图，格式 11 越界 LOGO 按透明度边界修正	否
+modkit/Sources/PJDModKit/AndroidCovers.swift	new	K7、G5、H5	封面与小图互补，裁取小图中心放大为方形封面，生成占位图并修正整幅 LOGO，分开取封面与小图，格式 11 越界 LOGO 按透明度边界修正，用整张曲名纹理补空矩形	否
 modkit/Tests/PJDModKitTests/AndroidCoverTests.swift	new	K7、C4、G5	核对方形补图尺寸及方向、读盘、矩形、分集和双级 BC5，另查独立组、容量、停用和回收	否
-modkit/Tests/PJDModKitTests/AndroidArtSamplesTests.swift	new	K7	回读真实与自制图集，核对矩形、纹理和提示，核对格式 11 纹理、矩形和解码像素	否
+modkit/Tests/PJDModKitTests/AndroidArtSamplesTests.swift	new	K7、H5	回读真实与自制图集，核对矩形、纹理和提示，核对格式 11 纹理、矩形和解码像素，导出指定的真包小图	否
 modkit/Sources/PJDModKit/AndroidFont.swift	new	K7	取最终生效的歌与衣装名	否
 modkit/Tests/PJDModKitTests/AndroidFontTests.swift	new	K7	验证满格取舍、字表、额外字形和缺字，独立导出并对照额外字形名单	否
 modkit/Sources/CDigest/X86SHA256.h	new	K10	Linux x86_64 支持 SHA 扩展时用处理器指令计算整块	否
@@ -269,7 +269,7 @@ features/song-limit/feature.json	edit	C2	登记安卓恢复上次选曲观察门
 modkit/Sources/PJDModKit/AndroidManager.swift	new	M2	从同一份方案预览生成管理器列表、余量和逐项采用原因	否
 modkit/Tests/PJDModKitTests/AndroidManagerTests.swift	new	M2	自制包验管理器字段、换底重合及导入途中改选	否
 modkit/Sources/PJDModKit/AndroidBC5.swift	new	K7	双级 BC5 解码与透明度边界	否
-modkit/Sources/PJDModKit/AndroidTiles.swift	new	K7、C4	按精灵登记或图名选出小图，移除单曲封面的附图逻辑	否
+modkit/Sources/PJDModKit/AndroidTiles.swift	new	K7、C4、H5	按精灵登记或图名选出小图，移除单曲封面的附图逻辑，登记错位时先查同份图集内的同名小图	否
 modkit/Sources/PJDModKit/AndroidGlyphs.generated.swift	new	K7	按宿主名单生成可写入字表的字形集合	否
 modkit/Sources/PJDModKit/Atlas.swift	edit	C4	RGBA 小图尾页按格数选择两档较小尺寸	否
 features/thumb-sets/feature.json	new	C4	独立小图组需要宽表，登记 25 号门	否
@@ -277,8 +277,8 @@ features/thumb-sets/hooks.py	new	C4	核对小图请求和轮询所用的批量�
 features/thumb-sets/native/thumb_sets.h	new	C4、H2	安卓宿主按版本上限标记生效曲号，向游戏传递分组范围	否
 modkit/Sources/CThumbnail/include/CThumbnail.h	new	C4	登记单格 RGBA8 到 BC3 的 C 接口	是
 modkit/Sources/CThumbnail/Thumbnail.c	new	C4	把 132×68 的小图逐块写成 BC3，保留透明边	是
-modkit/Sources/PJDModKit/ThumbnailSet.swift	new	C4	按运行号分页并登记独立小图组，回读宽表及图集	是
-modkit/Tests/PJDModKitTests/ThumbnailSetTests.swift	new	C4	用自制双色图核对 729 格、分页和取消回调	是
+modkit/Sources/PJDModKit/ThumbnailSet.swift	new	C4、H5	按运行号分页并登记独立小图组，回读宽表及图集，登记和回读都取完整曲号	是
+modkit/Tests/PJDModKitTests/ThumbnailSetTests.swift	new	C4、H5	用自制双色图核对千首多位号、逐格回读、重复生成和取消回调	是
 features/thumb-sets/native/thumbnail_groups.h	new	C4、H2	解析完整曲号与可选 _EX 后缀，按组去重并管理请求、轮询和复位	是
 modkit/Sources/CAES/include/CAES.h	new	F1	登记 ECB 和 CTR 接口	否
 modkit/Sources/CAES/AES.c	new	F1	arm64 和 x86_64 的 AES-128 指令实现	否

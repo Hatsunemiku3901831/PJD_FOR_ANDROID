@@ -12,7 +12,7 @@ final class TileIndex {
         if registered == nil { registered = try registrations(files) }
         for key in [code, code + "_EX"] {
             for entry in registered![key] ?? [] {
-                if let bytes = try pixels(entry) { return bytes }
+                if let bytes = try pixels(entry, registeredAs: key) { return bytes }
             }
             for entry in named[key] ?? [] {
                 if let bytes = try pixels(entry) { return bytes }
@@ -24,8 +24,7 @@ final class TileIndex {
                 do {
                     let set = try spriteSet(file)
                     for (i, name) in set.names.enumerated() {
-                        let label = String(name.trimmingPrefix("SPR_SEL_PVTMB_"))
-                        guard label.wholeMatch(of: #/[0-9]+(_EX)?/#) != nil else { continue }
+                        guard let label = tileName(name) else { continue }
                         named[label, default: []].append((file, i))
                     }
                     for entry in named[key] ?? [] where entry.file == file {
@@ -53,11 +52,20 @@ final class TileIndex {
         return result
     }
 
-    private func pixels(_ entry: Position, _ sheet: DeviceSprites? = nil) throws -> Data? {
+    private func tileName(_ name: String) -> String? {
+        let label = name.trimmingPrefix("SPR_SEL_PVTMB_")
+        return label.wholeMatch(of: #/[0-9]+(_EX)?/#) == nil ? nil : String(label)
+    }
+
+    private func pixels(_ entry: Position, _ sheet: DeviceSprites? = nil, registeredAs key: String? = nil) throws -> Data? {
         do {
             let set = try sheet ?? spriteSet(entry.file)
-            let i = entry.index
+            var i = entry.index
             guard set.rows.indices.contains(i) else { return nil }
+            // 登记有时错开几格。图内写了别的曲号时，优先取这一份图集里的同名格。
+            if let key, let name = tileName(set.names[i]), name != key {
+                i = set.names.firstIndex { tileName($0) == key } ?? i
+            }
             let bounds = try SpriteBounds(set.rows[i])
             guard bounds.width == 128 && bounds.height == 64 else { return nil }
             let row = try squared(set.rows[i], set.images)

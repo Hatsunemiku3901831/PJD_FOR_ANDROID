@@ -16,6 +16,14 @@ struct AndroidArtSamplesTests {
         let out = URL(fileURLWithPath: path)
         let request = try JSON.read(out.appendingPathComponent("request.json").path)
         let mods = try URL(fileURLWithPath: request["mods"].text)
+        for (name, number) in try request.get("tiles")?.pairs ?? [] {
+            let pv = try number.integer, code = String(pv)
+            let files = try inspectedPack(mods.appendingPathComponent(name)).files
+            let art = try androidArt(files, pv: pv)
+            #expect(art.note == nil)
+            let tile = try Artwork(art.thumbs).decode(code).2
+            try tile.writeFile(out.appendingPathComponent(code + ".rgba"))
+        }
         for name in try request["folders"].strings {
             let source = try inspectedPack(mods.appendingPathComponent(name))
             var results = [JSON]()
