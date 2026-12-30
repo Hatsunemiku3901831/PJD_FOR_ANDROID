@@ -40,7 +40,7 @@ native/runtime/nxnative/dm/android/gfx_vk_exec_state.inc	插行	N1	调试模拟�
 native/runtime/nxnative/dm/android/gfx_vk_core.c	插行	B4	读入描述符池容量，建池和余量判断共用，记录开池数	可
 native/runtime/nxnative/dm/android/ext_descriptor_pool.h	新增	B4	按开关缩放描述符池并报告内存配置与池数	可
 native/runtime/nxnative/dm/android/gfx_vk_present.c	插行	B1、B5、LAT	绘制菜单附加行，按外部布局绘制按键，半屏摇杆不画，排上屏时刻时取屏幕周期并报告余量	可
-native/runtime/nxnative/dm/android/compat/ext_aaudio_output.c	新增	LAT	拿不到低延迟输出时把外放换到通话输出，自己控制预存	可
+native/runtime/nxnative/dm/android/compat/ext_aaudio_output.c	新增	LAT、F7	拿不到低延迟输出时把外放换到通话输出，自己控制预存。回调上下文改名以免误报用户名	可
 native/runtime/nxnative/dm/android/ext_present_phase.h	新增	LAT	按上屏余量微调游戏节拍，缩短成品帧等上屏的时间	可
 native/runtime/nxnative/dm/gfx/nvn/hle_nvn.c	插行	LAT	每帧按上屏余量挪动节拍	可
 native/runtime/nxnative/dm/host/hle_hid.c	插行	B5	清理未读的按下沿，调试时记录游戏读取的手柄状态变化	可

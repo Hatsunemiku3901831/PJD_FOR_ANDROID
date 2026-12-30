@@ -25,7 +25,7 @@ static struct {
 } voice;   // 通话输出同时只能开一条
 static __thread AAudioStream_dataCallback asked_render;
 static __thread AAudioStream_errorCallback asked_fail;
-static __thread void *asked_user;
+static __thread void *asked_context;
 
 // 接上了耳机一类的新设备。通话输出指定了外放，系统不会自动切走，要重新选路。
 void ext_output_added(void) { atomic_store(&voice.leave, 1); }
@@ -72,7 +72,7 @@ static void *voice_writer(void *stream) {
 
 static void set_render(AAudioStreamBuilder *builder, AAudioStream_dataCallback render, void *user) {
     asked_render = render;
-    asked_user = user;
+    asked_context = user;
     AAudioStreamBuilder_setDataCallback(builder, render, user);
 }
 
@@ -103,7 +103,7 @@ static aaudio_result_t open_stream(AAudioStreamBuilder *builder, AAudioStream **
     voice.stream = *out = direct;
     voice.render = asked_render;
     voice.fail = asked_fail;
-    voice.user = asked_user;
+    voice.user = asked_context;
     atomic_store(&voice.leave, 0);
     fprintf(stderr, "[dm] audio: voice output on the speaker, buffer %d, keeping %d frames\n", AAudioStream_getBufferSizeInFrames(direct), KEEP);
     return result;
