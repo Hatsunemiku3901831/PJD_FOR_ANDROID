@@ -12,6 +12,8 @@ from pjd.play_device import ERRORS, LEVELS, Game, InterruptedByHeat, Locked, Sto
 
 JUDGMENTS = ("cool", "fine", "safe", "sad", "worst")
 RESULT = ("pv", "difficulty", "edition", "grade", "notes", *JUDGMENTS, "combo", "score", "achievement", "kinds")
+RATES = {"60/30": (60, " --ei stage 30"), "120/60": (120, " --ez compare120 true --ei stage 60"),
+         "120/120": (120, " --ez compare120 true")}
 
 
 @dataclass(frozen=True)
@@ -24,10 +26,16 @@ class Song:
     delay_ms: int = 0
     trial: refresh.Trial | None = None
     smoke: bool = False
+    rates: str | None = None
 
 
 class SmokeGame(Game):
     functional = True
+
+    def rpc(self, operation, args):
+        if operation == "play" and self.data.get("rates"):
+            args += RATES[self.data["rates"]][1]
+        super().rpc(operation, args)
 
     def cool(self, *, first=False, trigger=None):
         battery, thermal = trigger or self.reading()
@@ -60,7 +68,8 @@ def commands(sub):
     single.add_argument("--delay-ms", type=int, choices=(0, 60), default=0, help="输入模式统一延迟")
     meter = single.add_mutually_exclusive_group()
     meter.add_argument("--frames", type=int, choices=(60, 120), help="帧率验收，只查温度、不采内存")
-    meter.add_argument("--smoke", action="store_true", help="短验，不候温、不采内存，按默认 60 帧验收")
+    meter.add_argument("--smoke", action="store_true", help="短验，不候温、不采内存，默认 60 帧")
+    single.add_argument("--rates", choices=RATES, help="判定模式短验的音游帧率和 3D 帧率")
     single.add_argument("--card", required=True, help="本次日志所属卡号")
     single.set_defaults(run=run)
 
@@ -83,8 +92,11 @@ def selected_song(args, profile):
         raise ValueError("请用 --seconds 指定该曲目的实际时长")
     if args.frames and args.mode != "judge":
         raise ValueError("帧率验收只接受判定模式")
+    if args.rates and (not args.smoke or args.mode != "judge"):
+        raise ValueError("--rates 只支持 --smoke --mode judge")
     trial = refresh.Trial(args.frames) if args.frames else None
-    return Song(args.pv, args.difficulty, seconds, mode=args.mode, delay_ms=args.delay_ms, trial=trial, smoke=args.smoke)
+    return Song(args.pv, args.difficulty, seconds, mode=args.mode, delay_ms=args.delay_ms, trial=trial,
+                smoke=args.smoke, rates=args.rates)
 
 
 def result_fields(log, song):
@@ -198,10 +210,15 @@ def attempt(target, folder, song, scores, end, group, *, allow_unlock=False):
                 provenance=getattr(target, "provenance", None))
     start, wall = target.active_now(), time.monotonic()
     deadline = min(end, start + data["limit_s"])
-    if song.trial:
-        game = refresh.MeasuredGame(target, folder, data, deadline, song.trial)
+    trial = song.trial
+    if song.smoke:
+        data["rates"] = song.rates
+        trial = refresh.Trial(RATES[song.rates][0] if song.rates else 60, "smoke")
+        game = SmokeGame(target, folder, data, deadline)
+    elif trial:
+        game = refresh.MeasuredGame(target, folder, data, deadline, trial)
     else:
-        game = (SmokeGame if song.smoke else Game)(target, folder, data, deadline)
+        game = Game(target, folder, data, deadline)
     try:
         if start >= end:
             raise StopSegment("阶段有效时限已到")
@@ -213,6 +230,8 @@ def attempt(target, folder, song, scores, end, group, *, allow_unlock=False):
             else:
                 game.launch(song.mode, song.delay_ms)
                 game.enter()
+                if song.smoke:
+                    data["startup"] = refresh.startup(game.read_log(), trial)
             try:
                 game.select(song.pv, song.difficulty)
             except Locked:
@@ -225,11 +244,9 @@ def attempt(target, folder, song, scores, end, group, *, allow_unlock=False):
                 game.back()
                 log = game.read_log()
                 data.update(frame_metrics(log))
-                if song.smoke:
-                    refresh.check_song(log, data, refresh.Trial(60))
-                elif song.trial:
-                    refresh.check_song(log, data, song.trial)
-                    if song.trial.meter == "timing":
+                if trial:
+                    refresh.check_song(log, data, trial)
+                    if trial.meter == "timing":
                         game.read_capture(log)
             if group and not group.last and not data.get("locked"):
                 group.previous = game

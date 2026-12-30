@@ -14,6 +14,20 @@ COUNTS = "[vk] replay up to present 1200: skipped (no program 0, no target 0, no
 
 
 class DisplayRules(unittest.TestCase):
+    def test_smoke_rejects_118_submitted_but_60_displayed(self):
+        log = COUNTS + ("[dm] 20.0s [play] begin\n"
+                        "[dm] 21.0s [vk] replay up to present 1200: presents shown 1200,\n"
+                        "[dm] 31.0s [vk] replay up to present 2400: presents shown 2380,\n"
+                        "[dm] 35.0s [play] result\n")
+        for t, cost in [(18, 22), (22, 7), (32, 9), (38, 20)]:
+            log += (f"[dm] {t}.0s [vk] [perf] latency (last 600 frames, p50 / p90 ms)\n"
+                    f"[dm] {t}.0s [vk] replay per frame (last 600): GPU busy {cost}.00 ms\n")
+        row = play.frame_metrics(log)
+        with self.assertRaisesRegex(dev.StopSegment, "实际显示"):
+            refresh.check_song(log, row, refresh.Trial(120, "smoke"))
+        self.assertFalse(row["rate_ok"])
+        self.assertEqual((row["fps"], row["shown_fps"], row["gpu_ms"]), (118, 60, 8))
+
     def test_required_evidence(self):
         trial = refresh.Trial(120)
         self.assertEqual(refresh.startup(START, trial), dict(tick=120, vote=120, refresh_ms=8.336, asynchronous=False))

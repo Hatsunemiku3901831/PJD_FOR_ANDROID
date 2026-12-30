@@ -566,6 +566,22 @@ class Watchdog(unittest.TestCase):
 
 
 class PlayRules(unittest.TestCase):
+    def test_smoke_launch_rates(self):
+        parser = argparse.ArgumentParser()
+        play.commands(parser.add_subparsers())
+        base = ["play", "135", "Hard", "--seconds", "30", "--card", "R3", "--mode", "judge"]
+        args = "--es autoplay judge --ei delay_ms 0"
+        for rates, extra in [(None, ""), ("60/30", " --ei stage 30"), ("120/60", " --ez compare120 true --ei stage 60"),
+                             ("120/120", " --ez compare120 true")]:
+            cli = parser.parse_args(base + ["--smoke"] + (["--rates", rates] if rates else []))
+            song = play.selected_song(cli, Path("."))
+            game = play.SmokeGame(phone.Phone("fake-adb", "test-serial", None), Path("."), {"rates": song.rates}, 100)
+            with patch.object(play_device.Game, "rpc") as rpc:
+                game.rpc("play", args)
+                rpc.assert_called_once_with("play", args + extra)
+        with self.assertRaisesRegex(ValueError, "--smoke"):
+            play.selected_song(parser.parse_args(base + ["--rates", "120/60"]), Path("."))
+
     def test_parse_result_only_for_the_selected_song(self):
         row = play.result_fields(RESULT, SONG)
         self.assertEqual(row["kinds"], 0x10f)

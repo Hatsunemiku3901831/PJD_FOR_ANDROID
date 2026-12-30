@@ -96,7 +96,7 @@ def check_song(log, data, trial):
         if len(notes) < data["notes"]:
             raise dev.StopSegment("逐音符记录少于游戏结算音符数")
         data["judgments"] = notes
-    if trial.meter != "frames":
+    if trial.meter not in ("frames", "smoke"):
         return
     if data["pauses"]:
         raise dev.StopSegment("演奏中途挂起，不能证明整首帧率")
@@ -106,6 +106,19 @@ def check_song(log, data, trial):
                        if data["begin_s"] + 2 <= float(t) <= data["result_s"] and float(ms) > 50]
     target = 118 if trial.hz == 120 else 59.5
     data["rate_ok"] = data["frames"] * 1000 >= target * data["counted_ms"]
+    if trial.meter == "smoke":
+        start, end = data["begin_s"], data["result_s"]
+        # 每满 600 个有效显示反馈才记一次 latency。只计首判与结算之间的完整区间。
+        stamps = [float(t) for t in re.findall(r"([\d.]+)s \[vk\] \[perf\] latency \(last 600 frames\b", log)
+                  if start <= float(t) <= end]
+        shown = 600 * (len(stamps) - 1) / (stamps[-1] - stamps[0]) if len(stamps) >= 2 else None
+        gpu = [float(ms) for t, ms in re.findall(r"([\d.]+)s \[vk\] [^\n]*GPU busy ([\d.]+) ms", log)
+               if start <= float(t) <= end]
+        data["shown_fps"] = round(shown, 3) if shown is not None else None
+        data["gpu_ms"] = round(sum(gpu) / len(gpu), 3) if gpu else None
+        if trial.hz == 120 and (shown is None or shown < target):
+            data["rate_ok"] = False
+            raise dev.StopSegment(f"平均交帧 {data['fps']}，实际显示 {data['shown_fps']}，目标 {target}")
     if data["over_50"] or not data["rate_ok"]:
         raise dev.StopSegment(f"平均 {data['fps']} 帧，目标 {target}，开头两秒后超过 50 毫秒 {len(data['over_50'])} 帧")
 

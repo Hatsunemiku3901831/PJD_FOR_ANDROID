@@ -58,7 +58,12 @@ python -B -m pjd.refresh compare <同类60目录> <同类120目录>
 python -B tools/build.py run --no-launch
 python -B tools/build.py play 40 Extreme --mode judge --card B8
 python -B tools/build.py play 266 Hard --mode judge --smoke --card G4
+python -B tools/build.py play 266 Hard --mode judge --smoke --rates 120/60 --card R3
 ```
+
+【静】单曲的 `--rates` 只和 `--smoke --mode judge` 一起用。按音游和 3D 帧率选 `60/30`、`120/60` 或 `120/120`。前两档给调试入口传 `stage`，分别设 `PJD_STAGE_HZ=30` 和 `60`。两档 120 都传 `compare120`。不选档时默认音游 60，和 `120/120` 一样由游戏决定 3D 是否减半。
+
+【静】短验核对启动节拍、窗口投票和刷新周期。首判到结算之间，`fps` 按 `presents shown` 算交帧率，`shown_fps` 按相邻两条 `latency` 之间的 600 次有效上屏算实际显示帧率，`gpu_ms` 取各条 `GPU busy` 的平均毫秒数。120 档两种帧率均须达到 118，60 档交帧率须达到 59.5。
 
 【静】成绩测试用 `python -B -m pjd.score_phone official`，先查两档极限的可选数，再打 40 号极限。挂单曲试验层后按次运行 `song`、`resume`、`bad-db`、`bad-row`；改挂 904 号后运行 `remap`。失败样本只替换隔离区的文件，保留原件。此入口的不带 MOD 验证与实际点击菜单分开记录。
 

@@ -98,6 +98,11 @@ class GameProbeActivity : Activity() {
         environment.putString("PJD_DELAY_MS", delay.toString())
         if (operation == "play") {
             environment.putString("PJD_SCRIPTED_PLAY", "1")
+            if (intent.hasExtra("stage")) {
+                val stage = intent.getIntExtra("stage", 0)
+                if (stage != (if (highRate) 60 else 30)) throw IOException("3D 帧率须为音游帧率的一半。")
+                environment.putString("PJD_STAGE_HZ", stage.toString())
+            }
             if (intent.getBooleanExtra("async", false)) environment.putString("DM_NVN_ASYNC", "1")
             if (intent.getBooleanExtra("timing", false)) {
                 val shots = files.root.resolve("frames-${intent.getLongExtra("id", 0)}")
