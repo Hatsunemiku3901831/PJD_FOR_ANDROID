@@ -60,6 +60,10 @@ def synthetic_text(rows):
             if at == 0x2010A4:
                 text[0x2010AC:0x2010B0] = bytes.fromhex(b)[8:12]
                 text[0x2010B0:0x2010C4] = bytes.fromhex(b)[16:36]
+            if at in PV_CUTS[2:4]:
+                text[at:at + 4] = bytes.fromhex(b)[:4]
+            if at == PV_CUTS[3]:
+                text[at + 8:at + 20] = bytes.fromhex(b)[16:28]
     # 自制的 12 条登记路径，一半向前跳，一半向后跳，B 和 BL 都有。
     target = 0xC8000
     transfers = [(), (0, 19), (), (28,), (26,), (27,), (0, 20), (0, 19), (21,), (20,), (21,)]

@@ -48,7 +48,7 @@ EXAMPLES = {
     "native/runtime/tests/test_gui_setup.py": "cdaa54e5bec27c6a2522720847f0715f9c33caaa616a7bdc8137146dc92a83f0",
     "native/third_party/sqlite/sqlite3.c": "d16663a4682aed21b2e595c68d94758b94c1efba655636093cf18f12b4c1df5a",
     "native/third_party/sqlite/sqlite3.h": "40f64c4288bb9ec835d5f8926bfcbb610e715af625d4041a4d82beaaa3945ed6",
-    "tests/test_library_check.py": "2f389d8dde31f48ff05c43ffacf62630218a6af1b7291ddf2d7520f411a5881c",
+    "tests/test_library_check.py": "67c55c2421d9cfdcd9937e7bcfc59b5a1887810be95b33f160664225801bacb7",
     "tests/test_modules.py": "83502fb9ff7d4213c997bf195424cbe20afbd23527c60436aaab5b52731fb740",
 }
 

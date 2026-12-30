@@ -227,7 +227,7 @@ features/play-events/feature.json	new	B8	声明演奏事件和 23 号门的三�
 features/play-events/native/events.c	new	B8	独立报告选曲、开始、结算和回到选曲事件	否
 features/play-events/native/events.h	new	B8	把演奏事件、自动模式和会话通知分开	否
 profiles/v589824/0100F3100DA46000/accept.tsv	new	B8	保留阶段一十场次序并登记各曲结束时间	否
-profiles/v589824/0100F3100DA46000/hooks-android.tsv	new	B8、C2、C7、C4、H1	C4 小图批量请求、等待和释放，核日版判定、选曲、结算及恢复上次选曲的原字并登记事件，C7 另加固定搜索补丁目录的改写，登记枚举、跳号和标志表改写	否
+profiles/v589824/0100F3100DA46000/hooks-android.tsv	new	B8、C2、C7、C4、H1、H6	C4 小图批量请求、等待和释放，核日版判定、选曲、结算及恢复上次选曲的原字并登记事件，C7 另加固定搜索补丁目录的改写，登记枚举、跳号和标志表改写，长段原指令从已核验模块读取	否
 features/dlc-patch/feature.json	new	C7	声明固定搜索补丁目录的插件	否
 features/dlc-patch/hooks.py	new	C7	从安卓表取固定搜索补丁目录的一处改写	否
 profiles/v589824/0100F3100DA46000/play-check.tsv	new	B8	演奏对照音符数、分数和全程内存上限	否
@@ -292,7 +292,7 @@ modkit/Tests/Fixtures/game/expected.json	new	F1	PJDIOS 49347c3 自制包的镜�
 modkit/Tests/PJDModKitTests/GameImportTests.swift	new	F1	从 PJDIOS 49347c3 三包用例改为通过工作进程接口检查，补 AES 向量	否
 profiles/v589824/0100F3100DA46000/shader_tasks.tsv	新增	F3	日版着色器位置、长度和翻译参数，不带常量值	否
 features/pv-range/feature.json	new	H1	仅对日版 1.0.9 声明普通模式曲号扩展	是
-features/pv-range/hooks.py	new	H1	成组启用枚举及标志表改写	是
+features/pv-range/hooks.py	new	H1、H6	成组启用枚举及标志表改写，长段原指令从已核验模块读取	是
 features/pv-range/native/next_pv.h	new	H1	枚举时跳过千号以上未使用的曲号	是
 modkit/Sources/PJDModKit/CatalogMerge.swift	edit	H4	按曲号字段范围合并歌表，保留四位和五位号	是
 modkit/Sources/PJDModKit/OriginalNumbers.swift	new	H3	跨平台分配原号和另发号	是
