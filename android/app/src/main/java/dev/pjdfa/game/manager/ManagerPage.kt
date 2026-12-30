@@ -10,6 +10,7 @@ import dev.pjdfa.game.AutoPlaySetting
 import dev.pjdfa.game.BuildConfig
 import dev.pjdfa.game.Entry
 import dev.pjdfa.game.lastRefreshReason
+import dev.pjdfa.game.LowLatencySetting
 import dev.pjdfa.game.Manage
 import dev.pjdfa.game.R
 import dev.pjdfa.game.SaveArchive
@@ -77,6 +78,11 @@ internal class ManagerPage(
                 setTextColor(PAPER)
                 minimumHeight = dp(52)
             }, top = 6)
+            box.place(LowLatencySetting(this).view().apply {
+                setTextColor(PAPER)
+                minimumHeight = dp(52)
+            }, top = 6)
+            box.place(words(getString(R.string.manager_low_latency_cost), 13, SOFT))
             lastRefreshReason()?.let { box.place(words(it, 15, SOFT), top = 10) }
         }
         box.place(words(getString(if (playing) R.string.save_disabled else R.string.save_heading), 15, SOFT), top = 10)

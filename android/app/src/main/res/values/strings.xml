@@ -90,6 +90,8 @@
     <string name="manager_mb">%1$s MiB</string>
     <string name="manager_gb">%1$s GiB</string>
     <string name="manager_auto">自动演奏（不计成绩）</string>
+    <string name="manager_low_latency">低延迟模式</string>
+    <string name="manager_low_latency_cost">减少手机外放的声音延迟，代价是变成单声道、音质变差，非必要不要开启。</string>
     <string name="save_heading">存档和成绩</string>
     <string name="save_disabled">退出游戏后可管理存档和成绩。</string>
     <string name="save_export">导出存档</string>

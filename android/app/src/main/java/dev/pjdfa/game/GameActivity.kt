@@ -132,9 +132,7 @@ class GameActivity : NativeActivity(), InputManager.InputDeviceListener {
         ): Intent {
             val environment = Bundle()
             environment.putString("DM_PRESENT_HZ", context.startRefresh(probe, highRate).toString())
-            context.getSystemService(AudioManager::class.java)!!.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-                .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-                ?.let { environment.putString("EXT_SPEAKER_ID", it.id.toString()) }
+            LowLatencySetting(context).speaker()?.let { environment.putString("EXT_SPEAKER_ID", it.toString()) }
             game.environment(BuildConfig.DEBUG, withoutMods).forEach { (key, value) -> environment.putString(key, value) }
             if (mode == GameMode.TEST) environment.putString("EXT_APP_ENV_ONLY", "1")
             return Intent(context, GameActivity::class.java)

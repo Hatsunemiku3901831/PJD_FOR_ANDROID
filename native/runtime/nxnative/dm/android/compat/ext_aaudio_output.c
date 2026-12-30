@@ -1,5 +1,5 @@
 // 手机外放的低延迟输出。上游的输出单元原样包含在末尾，这里只接管它开流、启动、停止和关闭四步。
-// 有的系统不给应用低延迟输出，媒体声音还要多过一段很长的处理。这时把外放换到通话输出：单声道，自己控制预存多少。
+// 有的系统不给应用低延迟输出，媒体声音还要多过一段很长的处理。应用给出外放的设备号 EXT_SPEAKER_ID 时，把外放换到通话输出：单声道，自己控制预存多少。
 // 耳机、蓝牙和拿得到低延迟输出的手机不受影响。
 #include <aaudio/AAudio.h>
 #include <pthread.h>
@@ -35,16 +35,12 @@ static void fill_silence(AAudioStream *stream) {
     while (AAudioStream_write(stream, zero, BLOCK, 0) == BLOCK) {}
 }
 
-static void *voice_writer(void *arg) {
-    AAudioStream *stream = arg;
+static void write_voice(AAudioStream *stream) {
     int16_t stereo[BLOCK * 2], mono[BLOCK];
-    pthread_setname_np(pthread_self(), "voice output");
-    setpriority(PRIO_PROCESS, 0, -16);
-    ext_voice_volume(1);
     fill_silence(stream);   // 缓冲满了系统才开始放
     int keep = KEEP, sounding = 0, gaps = AAudioStream_getXRunCount(stream), most = AAudioStream_getBufferSizeInFrames(stream);
     while (atomic_load(&voice.running)) {
-        if (atomic_load(&voice.leave)) { voice.fail(stream, voice.user, AAUDIO_ERROR_DISCONNECTED); return NULL; }
+        if (atomic_load(&voice.leave)) { voice.fail(stream, voice.user, AAUDIO_ERROR_DISCONNECTED); return; }
         int now = AAudioStream_getXRunCount(stream);
         if (now != gaps) {
             gaps = now;
@@ -57,11 +53,20 @@ static void *voice_writer(void *arg) {
             sounding = 0;
             for (int i = 0; i < BLOCK; i++) sounding |= mono[i] = (int16_t)((stereo[2 * i] + stereo[2 * i + 1]) / 2);
             int written = AAudioStream_write(stream, mono, BLOCK, 20000000);
-            if (written < 0) { voice.fail(stream, voice.user, written); return NULL; }
-            if (next == AAUDIO_CALLBACK_RESULT_STOP) { AAudioStream_requestStop(stream); return NULL; }
+            if (written < 0) { voice.fail(stream, voice.user, written); return; }
+            if (next == AAUDIO_CALLBACK_RESULT_STOP) { AAudioStream_requestStop(stream); return; }
         }
         usleep(1000);
     }
+}
+
+// 开流和停流在运行层自建的栈上执行，不能从那里调用 Java，音量键只在这个线程切换。
+static void *voice_writer(void *stream) {
+    pthread_setname_np(pthread_self(), "voice output");
+    setpriority(PRIO_PROCESS, 0, -16);
+    ext_voice_volume(1);
+    write_voice(stream);
+    ext_voice_volume(0);
     return NULL;
 }
 
@@ -86,7 +91,7 @@ static int wants_voice(AAudioStream *stream) {
 static aaudio_result_t open_stream(AAudioStreamBuilder *builder, AAudioStream **out) {
     aaudio_result_t result = AAudioStreamBuilder_openStream(builder, out);
     if (result != AAUDIO_OK) return result;
-    if (!wants_voice(*out)) { ext_voice_volume(0); return result; }
+    if (!wants_voice(*out)) return result;
     AAudioStream *direct;
     AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_VOICE_COMMUNICATION);
     AAudioStreamBuilder_setContentType(builder, AAUDIO_CONTENT_TYPE_SPEECH);
