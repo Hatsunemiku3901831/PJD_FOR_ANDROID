@@ -210,15 +210,15 @@ struct AndroidResourceTests {
     }
 
     @Test func songOwned() throws {
-        let paths = ["light_param/pv701_l.txt", "stage_param/PV_701.txt", "light_param/pv7010_l.txt"]
-        let t = try ModuleFixture(paths: paths), dir = try t.f.pack("歌曲", charts: [1], first: 701)
+        let paths = ["light_param/pv002_l.txt", "stage_param/PV_002.txt", "light_param/pv0020_l.txt"]
+        let t = try ModuleFixture(paths: paths), dir = try t.f.pack("歌曲", charts: [1], first: 2)
         try t.f.addFiles(paths, to: dir)
-        // 歌曲层另写公共宽表。普通替换只能有 pv7010，宽表只新增换号后的封面和独立小图组。
+        // 歌曲层另写公共宽表。普通替换只能有 pv0020，宽表只新增换号后的封面和独立小图组。
         try check(t, dir, [paths[2]], generated: ["2d/spr_db.bin"])
         let groups = try SpriteDB(t.data("2d/spr_db.bin"), wide: true).groups
         let song = try t.library.list()["packs"].items[0]["songs"].items[0]
         let slot = try song["slot"].integer
-        #expect(slot != 701)
+        #expect(slot == 24575)
         let added = groups.filter { $0.name.hasPrefix("SPR_SEL_PV") && $0.name != "SPR_SEL_PVTMB" }
         #expect(added.map(\.name) == [String(format: "SPR_SEL_PV%03d", slot), "SPR_SEL_PVTMB_MOD"])
         #expect(try t.data(paths[2]) == Data(paths[2].utf8))

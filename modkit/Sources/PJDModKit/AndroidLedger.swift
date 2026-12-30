@@ -1,6 +1,6 @@
 import Foundation
 
-// 数组的顺序就是首次领到现号的先后。沿用原号不换行，回收后再发才追加一行。
+// 歌曲只登记另发的号。衣装和配饰按领号先后登记，回收后再发才追加一行。
 package struct AndroidLedger {
     var records = [AndroidNumbers:[AndroidRegistration]]()
 
@@ -108,11 +108,6 @@ struct AndroidRegistration {
         if pool == .song {
             if let original { try require((1...maxSourcePV).contains(original), "曲号 \(original) 用不了") }
             try require(AndroidNumbers.matchesSong(id, pack: pack, original: original), "\(id) 与登记的原曲号不符")
-            if let expected = AndroidNumbers.fixed[id] {
-                try require(expected == slot, "\(id) 固定为 \(expected) 号")
-            } else {
-                try require(!AndroidNumbers.unavailable.contains(slot), "\(id) 占用了保留号 \(slot)")
-            }
         }
         if pool == .item {
             guard let type = try AndroidItemKind(rawValue: row["kind"].text) else {

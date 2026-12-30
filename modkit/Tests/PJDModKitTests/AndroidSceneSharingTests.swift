@@ -47,7 +47,7 @@ extension SceneFixture {
         #expect(present)
         guard present else { return }
         let fields = try looseProperties(bytes("dlc_patch_pv_db.txt"))
-        #expect(fields["pv_983.motion.01"] == expected)
+        #expect(fields["pv_701.motion.01"] == expected)
         let path = "rob/dlc_patch_mot_db.farc"
         guard let mark else {
             #expect(!map.contains("/" + path + "\t"))
@@ -145,7 +145,7 @@ struct AndroidSceneSharingTests {
             #expect(Set(rows.map(\.name)).count == count)
             #expect(Set(models.sets.map(\.id)).count == count)
             #expect(Set(models.sets.map(\.name)).count == count)
-            for (id, slot, mark) in [(main, 983, 33), (a, 984, 11)] where !disabled[step].contains(id) {
+            for (id, slot, mark) in [(main, 701, 33), (a, 702, 11)] where !disabled[step].contains(id) {
                 let name = try #require(fields["pv_\(slot).field.01.stage"])
                 let row = try #require(rows.first { $0.name == name })
                 let set = try #require(models.sets.first { $0.id == row.raw[2] })
@@ -240,7 +240,7 @@ extension AndroidSceneSharingTests {
             #expect(present)
             guard present else { continue }
             let fields = try looseProperties(pack.bytes("dlc_patch_pv_db.txt"))
-            let prefix = "pv_983.", old = mixed ? "STGPVQ00" : "STGPV101"
+            let prefix = "pv_701.", old = mixed ? "STGPVQ00" : "STGPV101"
             #expect(fields[prefix + "field.01.stage"] == (mixed ? old : "STG_OFFICIAL"))
             #expect(fields[prefix + "pv_item.0"] == (step == 2 ? nil : old + "_STAR"))
             #expect(fields[prefix + "hand_item.0"] == (step == 2 ? nil : "HAND_STAR"))

@@ -23,7 +23,7 @@ package struct DeviceBase {
     }
 
     package static func write(_ root: URL, sources: [(String, Data)], occupied: Set<Int>, romfs: [String],
-                              ledger: [JSON] = [], kit: String, images: String, mount: JSON = [:]) throws {
+                              ledger: [JSON] = [], kit: String, images: String, mount: JSON = [:], songMax: Int) throws {
         let files = root.appendingPathComponent("files")
         var records = [(String, JSON)]()
         for (name, bytes) in sources {
@@ -33,7 +33,7 @@ package struct DeviceBase {
         let doc: JSON = try [
             "format": .string("pjdios-device-base/1"), "base": .string(baseHash), "preset": .string("jp"),
             "files": .object(records), "occupied": .array(occupied.sorted().map(JSON.int)),
-            "artSpace": .int(wideCapacity - jpSets), "images": .string(images), "mount": mount,
+            "songMax": .int(songMax), "artSpace": .int(wideCapacity - jpSets), "images": .string(images), "mount": mount,
             "romfs": .strings(romfs.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }),
             "ledger": ledgerRows(ledger), "kit": .string(kit),
         ]
@@ -46,8 +46,8 @@ package struct DeviceBase {
             try AndroidNumber(song: song["id"].text, pack: song.get("pack")?.text, original: song["original"].integer)
         }
         let occupied = Set(try doc["occupied"].items.map { try $0.integer })
-        let result = try book.numberSongs(candidates, installed: Set(candidates.map(\.pack)),
-                                          occupied: occupied, artSpace: doc["artSpace"].integer)
+        let result = try book.numberSongs(candidates, occupied: occupied, songMax: doc["songMax"].integer,
+                                          artSpace: doc["artSpace"].integer)
         let rows = try songs.compactMap { song -> JSON? in
             guard let slot = result.assigned[try song["id"].text] else { return nil }
             return try song.merging(["slot": .int(slot)])

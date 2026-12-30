@@ -98,14 +98,14 @@ struct PresetTests {
             #expect(try Set(row.pairs.map(\.0)) == ["slot","id","lock"])
             #expect(try row["lock"].text.wholeMatch(of: #/[a-f0-9]{64}/#) != nil)
         }
-        let plan = try songPlan([], previous: [], preset: "eden144", occupied: [], artSpace: 500).plan
+        let plan = try songPlan([], previous: [], preset: "eden144", occupied: [], artSpace: 500, songMax: 24575).plan
         #expect(try plan["parent"].text == edenManifest)
-        // E01 在普通曲包中认出固定身份时沿用固定号。
+        // E01 在普通曲包中认出固定身份时保留原曲号。
         let fixed = edenPacks[0], id = try fixed["id"].text
         let original = try #require(Int(id.split(separator: "-").last!))
         let input: JSON = ["label": .string("fixture"), "pv": .int(original), "song": [:]]
-        let songs = try songPlan([(id, input)], previous: [], preset: "eden144", occupied: [], artSpace: 500).plan["songs"].items
-        #expect(try songs.first?["slot"].integer == fixed["slot"].integer)
+        let songs = try songPlan([(id, input)], previous: [], preset: "eden144", occupied: [], artSpace: 500, songMax: 24575).plan["songs"].items
+        #expect(try songs.first?["slot"].integer == original)
     }
 
     @Test func unchosenSourcesIrrelevantAndUnselectedFilesRejected() throws {

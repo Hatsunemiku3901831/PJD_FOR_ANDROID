@@ -48,7 +48,7 @@ struct AndroidSceneCacheTests {
         let rows = try propertyGroup(looseProperties(a.bytes("dlc_patch_hand_item_data.txt")), "data")
         let fields = try looseProperties(a.bytes("dlc_patch_pv_field.txt"))
         #expect(Set(rows.values.compactMap { $0["uid"] }) == ["1000", "1001"])
-        for slot in [983, 984] {
+        for slot in [701, 702] {
             let stage = try #require(fields["pv_\(slot).field.01.stage"])
             let item = try #require(fields["pv_\(slot).hand_item.0"])
             let matches = rows.values.filter { $0["item_str"] == item }
@@ -142,11 +142,11 @@ extension AndroidSceneCacheTests {
         try b.f.library.setOrder([added, old])
         try b.verify(b.f.library, "3d+3d", index: 1)
         let fields = try looseProperties(b.bytes("dlc_patch_pv_field.txt"))
-        #expect(fields["pv_983.field.01.stage"] == "STG_A")
-        #expect(fields["pv_984.field.01.stage"] != "STG_A")
+        #expect(fields["pv_702.field.01.stage"] == "STG_A")
+        #expect(fields["pv_701.field.01.stage"] != "STG_A")
         let stages = try stageRows(b.bytes("dlc_patch_stage_data.bin"))
         let objects = try ObjectDB(b.bytes("objset/dlc_patch_obj_db.bin"))
-        for (slot, id, image) in [(983, 10000, 200000), (984, 10001, 200001)] {
+        for (slot, id, image) in [(702, 10000, 200000), (701, 10001, 200001)] {
             let name = try #require(fields["pv_\(slot).field.01.stage"])
             let entry = try #require(stages.first { $0.name == name })
             #expect(entry.raw[2] == id && entry.raw[9] == image)
@@ -154,7 +154,7 @@ extension AndroidSceneCacheTests {
             let data = try b.bytes("objset/" + model.archive)
             let body = try DeviceModel(DeviceArchive(data).member(model.object))
             #expect(body.textures == [image])
-            #expect(try hasSceneStamp(data) == (slot == 983))
+            #expect(try hasSceneStamp(data) == (slot == 702))
         }
     }
 
@@ -197,7 +197,7 @@ extension AndroidSceneCacheTests {
         try voiceIntake(old.f, other)
         try old.verify(old.f.library, "3d+3d", index: 1)
         let table = try looseProperties(old.bytes("dlc_patch_pv_db.txt"))
-        #expect(table["pv_984.field.01.stage"] == "STGPVQ00")
+        #expect(table["pv_702.field.01.stage"] == "STGPVQ00")
         #expect(try DeviceArchive(old.bytes(path)).member("MACHINE.a3da") == Data("title=STGPVQ00\n".utf8))
         #expect(try hasSceneStamp(old.bytes("objset/stg_a.farc")))
     }

@@ -2,16 +2,33 @@ import Foundation
 
 // T13–T16。只给这次有效的歌发号。包内的原号按数值排，先后次序不取决于包名字典或登记文件。
 extension AndroidLedger {
-    mutating func numberSongs(_ candidates: [AndroidNumber], installed: Set<String>,
-                              occupied: Set<Int>, artSpace: Int, recycle: Bool = true) throws -> AndroidNumberResult {
+    package mutating func numberSongs(_ candidates: [AndroidNumber], occupied: Set<Int>,
+                                      songMax: Int, artSpace: Int) throws -> AndroidNumberResult {
         var owners = Set<String>()
         let priority = candidates.compactMap { owners.insert($0.pack).inserted ? $0.pack : nil }
         let groups = Dictionary(grouping: candidates, by: \.pack)
         let sorted = priority.flatMap { groups[$0]!.sorted { $0.original < $1.original } }
-        let fixed = sorted.filter { AndroidNumbers.eden[$0.original]?.id == $0.id }.count
-        let order = AndroidNumbers.songOrder(occupied: occupied)
-        return try assign(.song, order: order, candidates: sorted, installed: installed,
-                          limit: max(0, artSpace - fixed), recycle: recycle)
+        var result = AndroidNumberResult(remaining: max(0, artSpace))
+        let selected = try AndroidNumbers.song.admit(sorted, result: &result)
+        let previous = records[.song, default: []].filter { row in
+            guard let original = row.original else { return true }
+            return original > songMax || occupied.contains(original)
+        }
+        let allocation = originalNumbers(selected.map { ($0.id, $0.original) }, reserved: occupied,
+                                         maximum: songMax, previous: Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0.slot) }))
+        result.assigned = allocation.assigned
+        var kept = previous.filter { allocation.ledger[$0.id] == $0.slot }
+        let retained = Set(kept.map(\.id))
+        for song in selected {
+            if let slot = allocation.ledger[song.id], !retained.contains(song.id) {
+                kept.append(AndroidRegistration(song, slot: slot))
+            } else if result.assigned[song.id] == nil {
+                result.deferred.append(song.id)
+                result.notices[song.id] = AndroidNumbers.song.full
+            }
+        }
+        records[.song] = kept
+        return result
     }
 }
 
@@ -41,8 +58,8 @@ struct AndroidSongPlan {
                 candidates.append(try AndroidNumber(id: row["id"].text, pack: owner, original: pv))
             }
         }
-        let result = try ledger.numberSongs(candidates, installed: installed, occupied: occupied,
-                                            artSpace: base.doc["artSpace"].integer, recycle: recycle)
+        let result = try ledger.numberSongs(candidates, occupied: occupied, songMax: base.doc["songMax"].integer,
+                                            artSpace: base.doc["artSpace"].integer)
         let selected = try ledger.numberCostumes(packs, library: library, installed: installed, recycle: recycle)
         self.ledger = ledger
         numbers = result

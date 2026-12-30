@@ -25,8 +25,8 @@ class SceneRetentionTests(unittest.TestCase):
         self.assertEqual(r.ORDER[3], ("BPCA", "CA"))
         self.assertEqual(r.ORDER[4], r.ORDER[0])
         self.assertEqual(r.ORDER[6], r.ORDER[7])
-        self.assertEqual([s["slot"] for s in r.songs(3)], [984, 985])
-        self.assertEqual([s["slot"] for s in r.songs(6)], [983, 984, 985, 986])
+        self.assertEqual([s["slot"] for s in r.songs(3)], [702, 703])
+        self.assertEqual([s["slot"] for s in r.songs(6)], [701, 702, 703, 704])
         self.assertEqual(r.motion_row("retainMixed", 702), (2001, "PVQ00", [(8001, "PVQ00_TURN")]))
         self.assertEqual(r.motion_row("retainSplit", 702), (2001, "PVM2001", [(8001, "ACTION_B")]))
         for name in ("retainWhole", "retainFull"):

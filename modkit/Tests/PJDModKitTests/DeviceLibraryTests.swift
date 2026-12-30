@@ -23,18 +23,17 @@ struct DeviceLibraryTests {
         for key in ["id", "name", "author", "version"] {
             #expect(try stored[key].matches(pack[key]))
         }
-        // T15 运行号只保存在单独登记里。其余歌曲字段须与导入报告全部一致。
+        // T15 原号歌不写登记，坏歌没有运行号。其余歌曲字段须与导入报告全部一致。
         let rows = try stored["songs"].items
         try #require(rows.count == songs.count)
         let ledger = try JSON.read(f.mods.appendingPathComponent("ledger.json").path)["songs"].items
-        #expect(ledger.count == 2)
+        #expect(ledger.isEmpty)
         for (row, report) in zip(rows, songs) {
             #expect(row.get("slot") == nil)
-            let registration = try ledger.first { try $0["id"].text == row["id"].text }
             if try row["status"].text == "ok" {
-                #expect(try registration?["slot"].integer == report["slot"].integer)
+                #expect(try report["slot"].integer == row["original"].integer)
             } else {
-                #expect(registration == nil)
+                #expect(try report["slot"].matches(.null))
             }
             #expect(try row.merging(["slot": report["slot"]]).matches(report))
         }

@@ -184,7 +184,7 @@ private struct DevicePackage {
                                      media: batch.work.appendingPathComponent("media"))
                 }
                 if let fixed = AndroidNumbers.eden[song.original], fixed.id == id, try entry["lock"].text != fixed.lock {
-                    notes.append(.string("\(id) 内容与固定表的 lock 不同，沿用固定曲号和成绩身份"))
+                    notes.append(.string("\(id) 内容与固定表的 lock 不同，沿用固定成绩身份"))
                 }
                 if let notice = scene?.song.coverNote { notes.append(.string("原号 \(song.original) 的" + notice)) }
                 rows.append(entry)

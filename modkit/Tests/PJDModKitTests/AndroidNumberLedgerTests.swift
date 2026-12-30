@@ -19,7 +19,6 @@ struct AndroidNumberLedgerTests {
             ["format": .string("future")],
             ["songs": .array([row, try row.merging(["slot": .int(984)])])],
             ["songs": .array([row, try row.merging(["id": .string("b-1"), "pack": .string("b")])])],
-            ["songs": .array([try row.merging(["id": .string("edenclubmixpack-1369"), "original": .int(1369)])])],
             ["items": .array([try row.merging(["kind": .string("unknown")])])],
             ["items": .array([row])],
             ["modules": .array([try row.merging(["slot": .int(0)])])],
@@ -28,7 +27,7 @@ struct AndroidNumberLedgerTests {
         ]
         var bad = try changes.map { try doc.merging($0) }
         bad += [missing, ["songs": .array([]), "modules": .array([]), "items": .array([])]]
-        for slot in [0, 67, 68, 207, 700, 701, 837, 861, 900, 982, 999, 1000] {
+        for slot in [0, 2147483648] {
             bad.append(try doc.merging(["songs": .array([row.merging(["slot": .int(slot)])])]))
         }
         for original in [-1, 0, 2147483648] {
@@ -60,18 +59,18 @@ struct AndroidNumberLedgerTests {
     @Test func legacyAndRollback() throws {
         let f = try DeviceFixture()
         let file = f.mods.appendingPathComponent("ledger.json")
-        let old = Data(#"{"format":"pjdios-device-ledger/1", "songs":[{"id":"a-1","slot":984}]}"#.utf8)
+        let old = Data(#"{"format":"pjdios-device-ledger/1", "songs":[{"id":"mods-demo-alice-8ce45ac7-1","slot":984}]}"#.utf8)
         try old.write(to: file)
         var book = try AndroidLedger.load(f.mods)
-        let pair = [AndroidNumber(id: "a-1", pack: "a", original: 1), AndroidNumber(id: "b-2", pack: "b", original: 2)]
+        let pair = [AndroidNumber(id: "mods-demo-alice-8ce45ac7-1", pack: "mods-demo-alice-8ce45ac7", original: 1), AndroidNumber(id: "b-2", pack: "b", original: 2)]
         let single: JSON = ["id": .string("single"), "slot": .int(985)]
         let legacy = try AndroidLedger(songs: [single])
         #expect(try legacy.songs[0]["original"].matches(.null))
         #expect(try legacy.songs[0]["pack"].text == "single")
-        let next = try book.assign(.song, order: [983, 984], candidates: pair, installed: ["a", "b"])
+        let next = try book.numberSongs(pair, occupied: [1, 2], songMax: 24575, artSpace: 2)
         #expect(try book.songs.map { try $0["original"].integer } == [1, 2])
-        #expect(try book.songs.map { try $0["pack"].text } == ["a", "b"])
-        #expect(next.assigned == ["a-1": 984, "b-2": 983])
+        #expect(try book.songs.map { try $0["pack"].text } == ["mods-demo-alice-8ce45ac7", "b"])
+        #expect(next.assigned == ["mods-demo-alice-8ce45ac7-1": 984, "b-2": 24575])
         // 同一次编辑内，登记换好后人为令后续步骤报错。旧文件要逐字节恢复。
         struct Stop: Error {}
         #expect(throws: Stop.self) {

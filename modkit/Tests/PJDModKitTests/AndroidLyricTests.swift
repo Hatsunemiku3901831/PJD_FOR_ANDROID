@@ -39,7 +39,7 @@ private struct LyricResult {
         for movie in [false, true] {
             let target = f.root.appendingPathComponent(movie ? "movie" : "cover")
             let output = try DeviceSong(item, files: input.files, movie: movie, out: target)
-            let job = try SongConversion(output.item, slot: .int(983), root: f.root, bindings: [:], relaxed: output.sources)
+            let job = try SongConversion(output.item, slot: .int(pv), root: f.root, bindings: [:], relaxed: output.sources)
             #expect(try SongIdentity.revision(of: job.charts) == row["revision"].text)
             var tracks = [[Int]]()
             for (chart, list) in zip(output.charts, ids) {
@@ -64,12 +64,12 @@ private struct LyricResult {
         if fixed {
             let report = try f.library.importSource(src, available: .max, media: f.media, imported: "fixture")
             let accepted = try report["packs"].items[0]["songs"].items[0]
-            #expect(try accepted["slot"].integer == 837)
+            #expect(try accepted["slot"].integer == 1027)
             #expect(try accepted["id"].text == "edencatchypoppack-1027")
             try f.library.apply(mounted: [])
             let roster = try appliedFolder(f.mods).appendingPathComponent("tables/roster.tsv")
             let text = try String(contentsOf: roster, encoding: .utf8)
-            #expect(try text.contains("837\tedencatchypoppack-1027/pv-1027\t\(row["revision"].text)\t0"))
+            #expect(try text.contains("1027\tedencatchypoppack-1027/pv-1027\t\(row["revision"].text)\t0"))
         }
     }
 }

@@ -5,7 +5,7 @@ import Foundation
 func androidWorkFixture(_ tables: DeviceBase) throws -> DeviceCatalog? {
     guard try tables.doc.get("kit")?.text == "fixture" else { return nil }
     let base = tables.files.deletingLastPathComponent().appendingPathComponent("base.json")
-    let expected = "6682622ed944ec759028f1c4c0552d803341531a1d8bf34036477b4c47389507"
+    let expected = "35ef63acc2d796cd858d772275bc3d0aa90ddeadf0a39dd7097e2c204fe49547"
     try require(digest(base.path) == expected && tables.doc["files"].matches(payloadFiles(tables.files.path)),
                 "自制测试底的内容不符")
     let font = try ChineseFont(farcUnpack(Data(contentsOf: tables.inputs.font)).1)

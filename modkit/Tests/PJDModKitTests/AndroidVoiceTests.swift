@@ -19,7 +19,7 @@ func voiceRow(_ library: DeviceLibrary, _ id: String) throws -> JSON {
     return try #require(doc["songs"].items.first)
 }
 
-private func table(_ f: DeviceFixture, slot: Int = 983) throws -> SongFields {
+private func table(_ f: DeviceFixture, slot: Int = 101) throws -> SongFields {
     let file = try appliedFile(f.mods, databasePath)
     return try #require(parsePV(Data(contentsOf: file), "歌表").songs[slot])
 }
@@ -49,8 +49,8 @@ private func alternate(_ name: String, file: String = "take.ogg") -> [String] {
 }
 
 private let mainFile = "rom/sound/song/pv_101.ogg"
-private let runtimeFile = "rom_switch/rom/sound/song/pv_983.ogg"
-private let runtimeAlt = "rom_switch/rom/sound/song/pv_983_alt.ogg"
+private let runtimeFile = "rom_switch/rom/sound/song/pv_101.ogg"
+private let runtimeAlt = "rom_switch/rom/sound/song/pv_101_alt.ogg"
 
 struct AndroidVoiceTests {
     @Test func independentTrack() throws {
@@ -117,7 +117,7 @@ struct AndroidVoiceTests {
                 #expect(try appliedFile(f.mods, game) == f.mods.appendingPathComponent(path + stored))
             }
             if title == "甲" {
-                #expect(try appliedFile(f.mods, "rom_switch/rom/movie/pv_983.mp4") == f.mods.appendingPathComponent(path + movie))
+                #expect(try appliedFile(f.mods, "rom_switch/rom/movie/pv_101.mp4") == f.mods.appendingPathComponent(path + movie))
             }
             let song = try base["id"].text, cache = try AndroidPreview(f.library).key
             let output = f.mods.appendingPathComponent("cache/\(cache)/ready/songs/\(song)/art/cover.farc")
@@ -188,9 +188,9 @@ struct AndroidVoiceTests {
         for (order, title) in [([a, b, c], "甲"), ([b, a, c], "乙")] {
             try f.library.setOrder(order)
             try f.library.apply(mounted: [])
-            #expect(try table(f)["song_name"] == title)
+            #expect(try table(f, slot: 24575)["song_name"] == title)
             #expect(try table(f, slot: 1)["song_name"] == "乙")
-            #expect(try String(decoding: voiceRoster(f), as: UTF8.self).hasPrefix("983\t\(b)-1/pv-1\t"))
+            #expect(try String(decoding: voiceRoster(f), as: UTF8.self).hasPrefix("24575\t\(b)-1/pv-1\t"))
         }
     }
 
@@ -226,7 +226,7 @@ extension AndroidVoiceTests {
         let aid = try first["id"].text, bid = try second["id"].text
         let base = try voiceIntake(f, local), id = try base["id"].text
         #expect(try first["songs"].items.isEmpty && second["songs"].items.isEmpty)
-        let roster = Data("983\t\(id)-101/pv-101\te9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818\t0\n".utf8)
+        let roster = Data("101\t\(id)-101/pv-101\te9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818\t0\n".utf8)
         func check(_ provider: JSON?) throws {
             let library = DeviceLibrary(root: f.mods, base: f.library.base, catalog: f.library.catalog)
             try library.apply(mounted: [])
@@ -444,10 +444,10 @@ extension AndroidVoiceTests {
             #expect(try row["status"].text == "ok")
             #expect(try row["title"].text == title)
             #expect(try row["revision"].text == expected)
-            #expect(try table(f)["song_name"] == title)
-            #expect(try voiceRoster(f) == Data("983\t\(id)-820/pv-820\t\(expected)\t0\n".utf8))
+            #expect(try table(f, slot: 820)["song_name"] == title)
+            #expect(try voiceRoster(f) == Data("820\t\(id)-820/pv-820\t\(expected)\t0\n".utf8))
             let source = try on ? "files/\(provider["input"].text)/data/" + gift : "files/\(original["input"].text)/data/b/" + stock
-            #expect(try appliedFile(f.mods, runtimeFile) == f.mods.appendingPathComponent(source))
+            #expect(try appliedFile(f.mods, "rom_switch/rom/sound/song/pv_820.ogg") == f.mods.appendingPathComponent(source))
             #expect(try voiceRow(reopened, id)["revision"].text == expected)
         }
     }
@@ -497,7 +497,7 @@ extension AndroidVoiceTests {
             }
             #expect(try voiceRoster(f) == roster)
             #expect(try table(f)["lyric.002"] == (missing ? nil : "乙"))
-            let file = try appliedFile(f.mods, "rom_switch/rom/script/pv_983_easy.dsc")
+            let file = try appliedFile(f.mods, "rom_switch/rom/script/pv_101_easy.dsc")
             let ids = try chartCommands(Data(contentsOf: file)).filter { $0.op == 24 }.map { try $0.words.word(4) }
             #expect(ids == (missing ? [1, 0, 3] : [1, 2, 3]))
         }

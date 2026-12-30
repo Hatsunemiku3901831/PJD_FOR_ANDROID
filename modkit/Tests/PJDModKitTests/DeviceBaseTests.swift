@@ -9,11 +9,12 @@ struct DeviceBaseTests {
         let sources = [("game.tsv", Data("fixture".utf8)), ("rom/" + databasePath, Data("pv_001.song_name=甲\n".utf8))]
         let images = String(repeating: "c", count: 64)
         let kit = String(repeating: "a", count: 64)
-        try DeviceBase.write(root, sources: sources, occupied: [], romfs: ["b", "a"], kit: kit, images: images)
+        try DeviceBase.write(root, sources: sources, occupied: [], romfs: ["b", "a"], kit: kit, images: images, songMax: 24575)
         let base = try DeviceBase(root)
         let files = root.appendingPathComponent("files")
         #expect(try inventory(files.path) == sources.map(\.0))
         #expect(try base.doc["files"].matches(payloadFiles(files.path)))
+        #expect(try base.doc["songMax"].integer == 24575)
         #expect(try base.doc["kit"].text == kit)
         #expect(try base.doc["images"].text == images)
         #expect(try base.doc["romfs"].strings == ["a", "b"])
@@ -64,22 +65,16 @@ struct DeviceBaseTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let old: JSON = ["id": .string("old"), "slot": .int(986)]
         let absent: JSON = ["id": .string("absent"), "slot": .int(984)]
-        let occupied = Set(1...999).subtracting(983...986)
-        try DeviceBase.write(root, sources: [], occupied: occupied, romfs: [], ledger: [old, absent], kit: "fixture", images: "fixture")
+        try DeviceBase.write(root, sources: [], occupied: [1, 2], romfs: [], ledger: [old, absent],
+                             kit: "fixture", images: "fixture", songMax: 24575)
         let base = try DeviceBase(root), ledger = try base.doc["ledger"].items
         let songs: [JSON] = [["id": .string("old"), "original": .int(1)], ["id": .string("b"), "original": .int(2)],
-                             ["id": .string("a"), "original": .int(3)]]
+                             ["id": .string("a"), "original": .int(984)]]
         let result = try base.allocate(ledger: ledger, songs: songs)
-        // T13 先按原曲号分配，T15 保留旧号。输出列表仍按运行号排。
-        let a: JSON = ["id": .string("a"), "slot": .int(985)]
-        let b: JSON = ["id": .string("b"), "slot": .int(983)]
-        #expect(try result["songs"].matches(.array([b.merging(songs[1]), a.merging(songs[2]), old.merging(songs[0])])))
-        #expect(try result["ledger"].matches(.array([absent, old, b, a])))
-        // T14、T15 第四首可收回已离库的号，超额的第五首留在库里。
-        let extra: [JSON] = [["id": .string("c"), "original": .int(4)], ["id": .string("d"), "original": .int(5)]]
-        let more = try base.allocate(ledger: ledger, songs: songs + extra)
-        #expect(try more["songs"].items.map { try $0["id"].text } == ["b", "c", "a", "old"])
-        #expect(try more["deferred"].strings == ["d"])
-        #expect(try more["shortage"].integer == 1)
+        // 原号 984 优先于旧登记。1 继续沿用 986，2 从上限另发，歌单按运行号排序。
+        let a: JSON = ["id": .string("a"), "slot": .int(984)]
+        let b: JSON = ["id": .string("b"), "slot": .int(24575)]
+        #expect(try result["songs"].matches(.array([a.merging(songs[2]), old.merging(songs[0]), b.merging(songs[1])])))
+        #expect(try result["ledger"].matches(.array([old, b])))
     }
 }

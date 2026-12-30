@@ -162,7 +162,7 @@ def _check_tables(folder, packs):
     for where, fields in _lines(roster):
         require(len(fields) == 4, f"{where} 歌单应有四列")
         slot, key, revision, mask = fields
-        number = _decimal(slot, where, 999, 1)
+        number = _decimal(slot, where, pool["max"], pool["min"])
         require(number not in seen, f"{where} 重复号、官方号或保留号")
         require(key not in keys and re.fullmatch("[a-z0-9_-]+/pv-[0-9]+", key), f"{where} 成绩键重复或不合法")
         require(re.fullmatch("[0-9a-f]{64}", revision) and mask in ("0", "1", "2", "3"), f"{where} 修订或掩码错误")
@@ -590,7 +590,7 @@ def fixtures(directory: Path):
                                   "/rom/merged": ("out/rom/merged", bytes([1, 2]))})
     verify_bytes("result", ["乙", "甲"], {"/rom/a": ("../../files/a", bytes([3])),
                                         "/rom/b": ("out/rom/b", bytes([5, 6]))})
-    demo = (b"983\tmods-demo-alice-8ce45ac7-1369/pv-1369\t"
+    demo = (b"1369\tmods-demo-alice-8ce45ac7-1369/pv-1369\t"
             b"e9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818\t0\n")
     require((folder("result") / TABLES[0]).read_bytes() == demo and
             (folder("result") / TABLES[1]).read_bytes() == "1\t769\t春风\n".encode() and

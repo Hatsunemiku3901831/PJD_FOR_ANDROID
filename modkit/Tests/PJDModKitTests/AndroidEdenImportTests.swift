@@ -5,10 +5,10 @@ import Testing
 struct AndroidEdenImportTests {
     // E01。分别命中旧预制包的 X 谱、衣装、模式、谱头、时间、封面和长歌词校验。
     private let fixed = [
-        (803, "edenxpack-803", 843), (1027, "edencatchypoppack-1027", 837),
-        (1159, "edenbeginnerpack-1159", 891), (1172, "edenrockpack-1172", 894),
-        (1219, "edenbeginnerpack-1219", 838), (1231, "edenbeginnerpack-1231", 881),
-        (1277, "edencatchypoppack-1277", 886),
+        (803, "edenxpack-803"), (1027, "edencatchypoppack-1027"),
+        (1159, "edenbeginnerpack-1159"), (1172, "edenrockpack-1172"),
+        (1219, "edenbeginnerpack-1219"), (1231, "edenbeginnerpack-1231"),
+        (1277, "edencatchypoppack-1277"),
     ]
 
     @Test func fixedIDsReachRoster() throws {
@@ -19,25 +19,25 @@ struct AndroidEdenImportTests {
         let rows = try pack["songs"].items
         let revision = "e9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818"
         var roster = [String]()
-        for (number, id, slot) in fixed {
+        for (number, id) in fixed {
             let row = try #require(rows.first { try $0["original"].integer == number })
             #expect(try row["id"].text == id)
             let status = try row["status"].text
             #expect(status == "ok", "\(id)：\(row.get("reason")?.pythonString ?? status)")
             guard status == "ok" else { continue }
-            #expect(try row["slot"].integer == slot)
+            #expect(try row["slot"].integer == number)
             #expect(try row["revision"].text == revision)
-            roster.append("\(slot)\t\(id)/pv-\(number)\t\(revision)\t0")
+            roster.append("\(number)\t\(id)/pv-\(number)\t\(revision)\t0")
         }
         try #require(roster.count == fixed.count)
         try f.library.apply(mounted: [])
         // R08。转换移至应用阶段，内容锁提示也在应用后按原包装入列表。
         let listed = try f.library.list()["packs"].items
         let applied = try #require(listed.first { try $0["id"].text == pack["id"].text })
-        for (_, id, _) in fixed {
+        for (_, id) in fixed {
             #expect(try applied["notes"].strings.contains { $0.contains(id) && $0.contains("lock") })
         }
-        // U11。改读整次应用发布的歌单，逐首核固定号、成绩键、修订和难度掩码。
+        // U11。改读整次应用发布的歌单，逐首核原号、成绩键、修订和难度掩码。
         let file = try appliedFolder(f.mods).appendingPathComponent("tables/roster.tsv")
         let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
         #expect(lines.sorted() == roster.sorted())

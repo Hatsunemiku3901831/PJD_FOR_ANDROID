@@ -63,13 +63,13 @@ struct AndroidIdentityTests {
 
     // 两组完整输入从 DML 原文走到成绩键，另将 Eden 改为 Other，只改作者。
     private let ordinary = ("mods-demo-alice-8ce45ac7", "mods-demo-alice-8ce45ac7-1369",
-                            "mods-demo-alice-8ce45ac7-1369/pv-1369", 983,
+                            "mods-demo-alice-8ce45ac7-1369/pv-1369", 1369,
                             "e9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818", 0)
     private let eden = ("mods-eden-eden-project-team-6eca0274", "edenclubmixpack-1369",
-                        "edenclubmixpack-1369/pv-1369", 900,
+                        "edenclubmixpack-1369/pv-1369", 1369,
                         "3dc6378925e12081874198e423285527c99be0adc98a35c3dd7b65a572d12ced", 2)
     private let other = ("mods-eden-other-6584c25f", "mods-eden-other-6584c25f-1369",
-                         "mods-eden-other-6584c25f-1369/pv-1369", 983,
+                         "mods-eden-other-6584c25f-1369/pv-1369", 1369,
                          "3dc6378925e12081874198e423285527c99be0adc98a35c3dd7b65a572d12ced", 2)
 
     @Test func endToEnd() throws {
@@ -91,7 +91,7 @@ struct AndroidIdentityTests {
             let expectedRow = "\(slot)\t\(key)\t\(revision)\t\(mask)\n"
             let actual = try roster(f.library)
             #expect(actual == expectedRow)
-            if slot == 900 {
+            if id == eden.1 {
                 // R08。内容锁在应用时核对，自制谱仍获固定身份，提示归到原包。
                 let packs = try f.library.list()["packs"].items
                 let applied = try #require(packs.first { try $0["id"].text == packID })
@@ -126,9 +126,9 @@ struct AndroidIdentityTests {
             #expect(try row["status"].text == "rejected")
             #expect(try row["reason"].text == "曲号 \(pv) 用不了")
         }
-        // 同谱三首都收。自制底里有 1 号官方曲，701 不可发。按原号数值排序，成绩键不补零。
+        // 同谱三首都收。自制底只有 1、2 号官方曲。按运行号数值排序，成绩键不补零。
         let table = try roster(f.library)
-        let expected = [(983, 1), (984, 701), (985, 2147483647)].map { slot, pv in
+        let expected = [(701, 701), (24574, 2147483647), (24575, 1)].map { slot, pv in
             "\(slot)\tmods-demo-alice-8ce45ac7-\(pv)/pv-\(pv)\t\(ordinary.4)\t0\n"
         }.joined()
         #expect(table == expected)
@@ -136,16 +136,16 @@ struct AndroidIdentityTests {
         let file = try appliedFile(f.mods, databasePath)
         let merged = try parsePV(Data(contentsOf: file), "pv_db").songs
         #expect(merged[1]?["song_name"] == "乙")
-        #expect(merged[983]?["song_name"] == "甲")
+        #expect(merged[24575]?["song_name"] == "甲")
     }
 
     @Test func ledgerAlone() throws {
         let f = try DeviceFixture()
         let a = try source(f, name: "Demo", author: "Alice", originals: [1369])
-        let b = try source(f, name: "Eden", author: "Other", originals: [701])
+        let b = try source(f, name: "Eden", author: "Other", originals: [1])
         for folder in [a, b] { _ = try receive(f, folder) }
-        let expected = "983\tmods-demo-alice-8ce45ac7-1369/pv-1369\t\(ordinary.4)\t0\n"
-            + "984\tmods-eden-other-6584c25f-701/pv-701\t\(ordinary.4)\t0\n"
+        let expected = "1369\tmods-demo-alice-8ce45ac7-1369/pv-1369\t\(ordinary.4)\t0\n"
+            + "24575\tmods-eden-other-6584c25f-1/pv-1\t\(ordinary.4)\t0\n"
         #expect(try roster(f.library) == expected)
         // 只在本用例的临时库操作，原输入和自制底都在库外。
         let fm = FileManager.default
@@ -165,45 +165,39 @@ struct AndroidIdentityTests {
             ["id": .string("\(pack)-\(pv)"), "pack": .string(pack), "original": .int(pv)]
         }
         let allocation = try base.allocate(ledger: [], songs: songs)
-        #expect(try allocation["songs"].items.map { try $0["id"].text } == ["z-2", "z-10"])
+        #expect(try allocation["songs"].items.map { try $0["id"].text } == ["z-10", "z-2"])
         #expect(try allocation["deferred"].strings == ["a-1"])
         #expect(try allocation["invalid"]["z-0"].text == "曲号 0 用不了")
         let pending: [(String, JSON)] = rows.map { pack, pv in
             ("\(pack)-\(pv)", ["label": .string(pack), "pack": .string(pack), "pv": .int(pv), "song": [:]])
         }
-        let plan = try songPlan(pending, previous: [], preset: "jp", occupied: Set(1...999).subtracting([983, 984]),
-                                artSpace: 20)
-        #expect(try plan.plan["songs"].items.map { try $0["id"].text } == ["z-2", "z-10"])
+        let plan = try songPlan(pending, previous: [], preset: "jp", occupied: [1, 2, 83, 701],
+                                artSpace: 2, songMax: 24575)
+        #expect(try plan.plan["songs"].items.map { try $0["id"].text } == ["z-10", "z-2"])
         #expect(try plan.plan["deferred"].strings == ["a-1"])
         #expect(plan.notices.contains { $0.contains("曲号 0 用不了") })
     }
 
     @Test func reassignedScore() throws {
-        let f = try DeviceFixture(), library = try smallLibrary(f)
-        let a = try source(f, name: "Demo", author: "Alice", originals: [1369])
-        let b = try source(f, name: "Eden", author: "Other", originals: [701])
-        let c = try source(f, name: "Song", author: "", originals: [33])
-        let key = "mods-demo-alice-8ce45ac7-1369/pv-1369\t\(ordinary.4)\t0\n"
-        _ = try receive(f, a, in: library)
-        #expect(try roster(library) == "983\t" + key)
-        _ = try receive(f, b, in: library)
-        try library.setEnabled("mods-demo-alice-8ce45ac7", enabled: false)
-        #expect(try roster(library) == "984\tmods-eden-other-6584c25f-701/pv-701\t\(ordinary.4)\t0\n")
-        _ = try receive(f, c, in: library)
-        let third = "983\tmods-song-5176eb41-33/pv-33\t\(ordinary.4)\t0\n"
-        #expect(try roster(library).hasPrefix(third))
-        // 983 已回收。乙停用时再开甲，甲领 984，成绩键、修订与极限难度掩码逐字不变。
-        try library.setEnabled("mods-eden-other-6584c25f", enabled: false)
-        try library.setEnabled("mods-demo-alice-8ce45ac7", enabled: true)
+        let f = try DeviceFixture(), library = f.library
+        let a = try source(f, name: "Demo", author: "Alice", originals: [1])
+        let b = try source(f, name: "Eden", author: "Other", originals: [24575])
+        let key = "mods-demo-alice-8ce45ac7-1/pv-1\t\(ordinary.4)\t0\n"
+        _ = try receive(f, a)
+        #expect(try roster(library) == "24575\t" + key)
+        try library.setEnabled(ordinary.0, enabled: false)
+        _ = try receive(f, b)
+        let direct = "24575\t\(other.0)-24575/pv-24575\t\(ordinary.4)\t0\n"
+        #expect(try roster(library) == direct)
+        // 原号 24575 优先，甲再次启用时另发 24574，成绩键、修订与掩码不变。
+        try library.setEnabled(ordinary.0, enabled: true)
         let ledger = f.mods.appendingPathComponent("ledger.json")
         let before = try Data(contentsOf: ledger)
         let preview = try library.list()["packs"].items.flatMap { try $0["songs"].items }
-        let returned = try #require(preview.first { try $0["id"].text == ordinary.1 })
-        #expect(try returned["slot"].integer == 984)
-        #expect(try returned["notice"].text == "这个曲号已重新分配，请检查播放列表")
+        let returned = try #require(preview.first { try $0["id"].text == "\(ordinary.0)-1" })
+        #expect(try returned["slot"].integer == 24574)
         #expect(try Data(contentsOf: ledger) == before)
-        let table = try roster(library)
-        #expect(table == third + "984\t" + key)
+        #expect(try roster(library) == "24574\t" + key + direct)
     }
 
     @Test func overflowWaits() throws {
@@ -220,16 +214,16 @@ struct AndroidIdentityTests {
         try #require(rows.count == 3)
         let pending = try #require(rows.first { try $0["id"].text == blocked })
         #expect(try pending["status"].text == "deferred")
-        #expect(try pending["reason"].text == "曲号用完了，停用别的包就能放进来")
+        #expect(try pending["reason"].text == "封面图集满了，停用别的包就能放进来")
         let first = try roster(library)
-        #expect(first == "983\tmods-demo-alice-8ce45ac7-2/pv-2\t\(ordinary.4)\t0\n"
-                + "984\tmods-demo-alice-8ce45ac7-10/pv-10\t\(ordinary.4)\t0\n")
+        #expect(first == "10\tmods-demo-alice-8ce45ac7-10/pv-10\t\(ordinary.4)\t0\n"
+                + "24575\tmods-demo-alice-8ce45ac7-2/pv-2\t\(ordinary.4)\t0\n")
         try library.setEnabled("mods-demo-alice-8ce45ac7", enabled: false)
         let after = try library.list()
         #expect(try after["shortage"].integer == 0)
         #expect(try after["deferred"].strings.isEmpty)
         let second = try roster(library)
-        #expect(second == "983\t\(blocked)/pv-701\t\(ordinary.4)\t0\n")
+        #expect(second == "24574\t\(blocked)/pv-701\t\(ordinary.4)\t0\n")
     }
 
     @Test func batchFinalSlots() throws {
@@ -238,43 +232,53 @@ struct AndroidIdentityTests {
         let a = try source(empty, name: "Eden", author: "Other", originals: [701])
         let b = try source(empty, name: "Demo", author: "Alice", originals: [2, 10])
         try checkBatch(empty, fresh, [a, b], [
-            ("mods-eden-other-6584c25f", 701, 983, false),
-            ("mods-demo-alice-8ce45ac7", 2, 984, false),
-            ("mods-demo-alice-8ce45ac7", 10, nil, false),
+            ("mods-eden-other-6584c25f", 701, 24575),
+            ("mods-demo-alice-8ce45ac7", 2, 24574),
+            ("mods-demo-alice-8ce45ac7", 10, nil),
         ])
 
         // U02、T14、T16。先装过的 Demo 在 02 更新，保持早于 01 的次序。
-        // 01 的 701 已领 983，02 的 2 先得未发过的 984，10 再收回 983。
         let f = try DeviceFixture(), library = try smallLibrary(f)
         try installDemoResource(f, library)
         let first = try source(f, name: "Eden", author: "Other", originals: [701])
         let second = try source(f, name: "Demo", author: "Alice", originals: [2, 10])
         try checkBatch(f, library, [first, second], [
-            ("mods-eden-other-6584c25f", 701, nil, false),
-            ("mods-demo-alice-8ce45ac7", 2, 984, false),
-            ("mods-demo-alice-8ce45ac7", 10, 983, true),
+            ("mods-eden-other-6584c25f", 701, nil),
+            ("mods-demo-alice-8ce45ac7", 2, 24574),
+            ("mods-demo-alice-8ce45ac7", 10, 10),
         ], results: ["imported", "updated"])
     }
 
     @Test func batchRetainsNotice() throws {
-        // T15、T16 旧包停用后，先后两个新包各收回一号。02 入库不能抹掉 01 的回收提示。
-        let f = try DeviceFixture(), library = try smallLibrary(f)
-        let old = try source(f, name: "Song", author: "", originals: [31, 32])
-        _ = try receive(f, old, in: library)
-        try library.setEnabled("mods-song-5176eb41", enabled: false)
-        let oldRows = try JSON.read(f.mods.appendingPathComponent("ledger.json").path)["songs"].items
-        try #require(oldRows.map { try $0["id"].text } == ["mods-song-5176eb41-31", "mods-song-5176eb41-32"])
-        try #require(oldRows.map { try $0["slot"].integer } == [983, 984])
-        let first = try source(f, name: "Demo", author: "Alice", originals: [2])
-        let second = try source(f, name: "Eden", author: "Other", originals: [701])
-        try checkBatch(f, library, [first, second], [
-            ("mods-demo-alice-8ce45ac7", 2, 983, true),
-            ("mods-eden-other-6584c25f", 701, 984, true),
-        ])
+        // 两个包五首歌，覆盖的歌不给号。排序与开关只改变 1000 的胜者。
+        let f = try DeviceFixture(), library = try smallLibrary(f, artSpace: 5)
+        let a = try source(f, name: "Demo", author: "Alice", originals: [83, 1000, 15061, 24576])
+        let b = try source(f, name: "Eden", author: "Other", originals: [1000])
+        for folder in [a, b] { _ = try receive(f, folder, in: library) }
+        let first = ordinary.0, second = other.0
+        func check(_ winner: String) throws {
+            let rows = try library.list()["packs"].items.flatMap { try $0["songs"].items }
+            let active = try rows.compactMap { row -> (String, Int)? in
+                guard case .int(let slot) = try row["slot"] else { return nil }
+                return try (row["id"].text, slot)
+            }
+            #expect(Dictionary(uniqueKeysWithValues: active) == [
+                "\(first)-83": 24575, "\(winner)-1000": 1000, "\(first)-15061": 15061, "\(first)-24576": 24574,
+            ])
+        }
+        try check(first)
+        try library.setOrder([second, first])
+        try check(second)
+        try library.setEnabled(second, enabled: false)
+        try check(first)
+        try library.setEnabled(second, enabled: true)
+        try check(second)
+        let records = try AndroidLedger.load(f.mods).songs
+        #expect(try Set(records.map { try $0["original"].integer }) == [83, 24576])
     }
 
     private func checkBatch(_ f: DeviceFixture, _ library: DeviceLibrary, _ folders: [URL],
-                            _ expected: [(pack: String, pv: Int, slot: Int?, reused: Bool)],
+                            _ expected: [(pack: String, pv: Int, slot: Int?)],
                             results: [String] = ["imported", "imported"]) throws {
         let folder = f.root.appendingPathComponent("batch"), fm = FileManager.default
         try fm.createDirectory(at: folder, withIntermediateDirectories: false)
@@ -286,7 +290,7 @@ struct AndroidIdentityTests {
         #expect(try packs.map { try $0["result"].text } == results)
         let rows = try packs.flatMap { try $0["songs"].items }
         let slots = try rows.filter { try $0["status"].text == "ok" }.map { try $0["slot"].integer }
-        #expect(slots.sorted() == [983, 984])
+        #expect(slots.sorted() == expected.compactMap(\.slot).sorted())
         let list = try library.list()
         let active = try list["packs"].items.filter { try $0["enabled"].boolean }
         let listed = try active.flatMap { try $0["songs"].items }
@@ -295,8 +299,9 @@ struct AndroidIdentityTests {
         #expect(try list["shortage"].integer == deferred.count)
         #expect(rows.count == expected.count)
         #expect(listed.count == expected.count)
+        // 701 在首包到达时已另发。末包更新后即使延后，仍保留该登记。
         var issued = [JSON]()
-        for (pack, pv, slot, reused) in expected {
+        for (pack, pv, slot) in expected {
             let id = "\(pack)-\(pv)"
             let reply = try #require(rows.first { try $0["id"].text == id })
             let item = try #require(listed.first { try $0["id"].text == id })
@@ -304,12 +309,11 @@ struct AndroidIdentityTests {
                 let status = try row["status"].text, actual = try row["slot"]
                 #expect(status == (slot == nil ? "deferred" : "ok"), "\(id)")
                 #expect(try actual.matches(slot.map(JSON.int) ?? .null), "\(id) 得到 \(actual.pythonString)")
-                if slot == nil { #expect(try row.get("reason")?.text == "曲号用完了，停用别的包就能放进来") }
+                if slot == nil { #expect(try row.get("reason")?.text == "封面图集满了，停用别的包就能放进来") }
             }
-            let notice = try reply.get("notice")?.text
-            #expect(notice == (reused ? "这个曲号已重新分配，请检查播放列表" : nil), "\(id)")
-            if let slot {
-                issued.append(["id": .string(id), "pack": .string(pack), "original": .int(pv), "slot": .int(slot)])
+            if pv == 701 || pv == 2 {
+                let registered = pv == 701 ? 24575 : 24574
+                issued.append(["id": .string(id), "pack": .string(pack), "original": .int(pv), "slot": .int(registered)])
             }
         }
         let ledger = try JSON.read(f.mods.appendingPathComponent("ledger.json").path)["songs"]
@@ -330,13 +334,13 @@ struct AndroidIdentityTests {
         let prior = try receive(f, later, in: library)
         let id = try prior["songs"].items[0]["id"].text
         #expect(id == "mods-song-5176eb41-33")
-        #expect(try roster(library) == "983\t\(id)/pv-33\t\(sceneRevision)\t0\n")
+        #expect(try roster(library) == "33\t\(id)/pv-33\t\(sceneRevision)\t0\n")
         try #require(library.list()["pv"][id]["shown"].text == "3d")
         // U11。改查真实挂载的舞台字段表，退号后同一路径也须从本次应用结果消失。
         let path = "rom_switch_dlc/dlc_patch/rom/dlc_patch_pv_field.txt"
         let field = try String(contentsOf: appliedFile(f.mods, path), encoding: .utf8)
-        #expect(field.contains("pv_983.field.0.stage=STG_DEMO"))
-        // U01、U02。先到的资源包更新后排在 Song 之前，原有 3D 歌让出 983。
+        #expect(field.contains("pv_033.field.0.stage=STG_DEMO"))
+        // U01、U02。先到的资源包更新后排在 Song 之前，原有 3D 歌让出封面名额。
         let first = try source(f, name: "Demo", author: "Alice", originals: [10, 2])
         let report = try library.importSource(first, available: .max, media: f.media, imported: "fixture")
         #expect(try report["packs"].items.first?["result"].text == "updated")
@@ -359,13 +363,15 @@ struct AndroidIdentityTests {
         try #require(prior["resources"].items.count == 1)
     }
 
-    private func smallLibrary(_ f: DeviceFixture) throws -> DeviceLibrary {
-        // 另写一个两槽的自制底，复用测试用的原表、字体和精灵，版本配置保持原样。
+    private func smallLibrary(_ f: DeviceFixture, artSpace: Int = 2) throws -> DeviceLibrary {
+        // 仅缩小自制底的封面空间，复用测试用的原表、字体和精灵，版本配置保持原样。
         let folder = f.root.appendingPathComponent("two")
         let files = f.library.base.files
         let sources = try inventory(files.path).map { ($0, try Data(contentsOf: files.appendingPathComponent($0))) }
-        try DeviceBase.write(folder, sources: sources, occupied: Set(1...999).subtracting([983, 984]),
-                             romfs: f.library.base.doc["romfs"].strings, kit: "fixture", images: "fixture")
+        try DeviceBase.write(folder, sources: sources, occupied: [1, 2, 83, 701],
+                             romfs: f.library.base.doc["romfs"].strings, kit: "fixture", images: "fixture", songMax: 24575)
+        let file = folder.appendingPathComponent("base.json")
+        try JSON.read(file.path).merging(["artSpace": .int(artSpace)]).save(file.path)
         let base = try DeviceBase(folder)
         let catalog = try DeviceCatalog(base, font: f.library.catalog.font, sprites: f.library.catalog.sprites)
         return DeviceLibrary(root: f.mods, base: base, catalog: catalog)

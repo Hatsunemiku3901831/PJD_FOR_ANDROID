@@ -1,6 +1,5 @@
 """K11。从独立期望逐包核对应用后的列表，再逐字节核对成绩歌单。"""
 
-import csv
 import json
 from itertools import zip_longest
 
@@ -13,7 +12,9 @@ COUNTS = {"all": (144, 67), "no-core": (144, 67), "swap": (137, 74), "off": (0, 
 def verify(expected, listing, roster, mode):
     try:
         order = plan(expected, listing, mode)
-        ordinary = ordinary_slots()
+        available = available_slots()
+        originals = {pv for name in order for pv, song in expected[name]["songs"].items() if not song["reason"]}
+        replacements = iter(sorted(available - originals, reverse=True))
         winners, covered, active, lines, reports = {}, {}, set(), {}, {}
         fixed = 0
         for name, pack in zip(order, listing["packs"]):
@@ -39,7 +40,8 @@ def verify(expected, listing, roster, mode):
                 background = want["with_core" if mode == "all" else "background"]
                 if shown != background:
                     raise ValueError(f"{label} 背景应为 {background}，实际 {shown}")
-                add_line(label, row["slot"], want, ordinary, lines)
+                target = pv if pv in available else next(replacements)
+                add_line(label, row["slot"], want, target, lines)
         check_result(mode, active, listing["pv"], fixed, covered, lines, roster)
         return dict(songs=len(active), fixed=fixed, ordinary=len(active) - fixed, covered=covered,
                     lock_notes=sum(r["lock_notes"] for r in reports.values()), packs=reports)
@@ -69,14 +71,11 @@ def plan(expected, listing, mode):
     return names
 
 
-def ordinary_slots():
+def available_slots():
     pool = json.loads((config.PROFILE / "modkit.json").read_bytes())["pools"]["SONG"]
     slots = set(range(pool["min"], pool["max"] + 1)) - set(pool["reserved"])
     for low, high in pool["occupied"]:
         slots.difference_update(range(low, high + 1))
-    table = config.ROOT / "profiles" / config.PROFILE.name / "eden144.tsv"
-    with table.open(encoding="utf-8-sig") as stream:
-        slots.difference_update(int(row["slot"]) for row in csv.DictReader(stream, delimiter="\t"))
     return slots
 
 
@@ -136,10 +135,9 @@ def check_song(label, want, row, winner):
             raise ValueError(f"{label} {difficulty} 缺少 {code} 的弃谱说明")
 
 
-def add_line(label, slot, want, ordinary, lines):
-    valid = slot in ordinary if want["slot"] is None else slot == want["slot"]
-    if slot in lines or not valid:
-        raise ValueError(f"{label} 运行号 {slot} 重复、占用保留号或与固定号不符")
+def add_line(label, slot, want, target, lines):
+    if slot in lines or slot != target:
+        raise ValueError(f"{label} 运行号 {slot} 重复或与预期 {target} 不符")
     mask = int("extreme.0" in want["charts"]) + 2 * ("extreme.1" in want["charts"])
     lines[slot] = f"{slot}\t{want['key']}\t{want['revision']}\t{mask}\n".encode()
 
@@ -149,7 +147,7 @@ def check_result(mode, active, pv, fixed, covered, lines, roster):
         raise ValueError(f"{mode} 生效歌曲身份重复或背景列表差异 {active ^ pv.keys()}")
     if mode != "single":
         if (fixed, len(lines) - fixed) != COUNTS[mode]:
-            raise ValueError(f"{mode} 固定号 {fixed}、普通号 {len(lines) - fixed}，应为 {COUNTS[mode]}")
+            raise ValueError(f"{mode} 固定身份 {fixed}、普通身份 {len(lines) - fixed}，应为 {COUNTS[mode]}")
         if set(covered) != (set() if mode == "off" else CONFLICTS):
             raise ValueError(f"{mode} 同号覆盖不符，实际 {sorted(covered)}")
     expected = [lines[number] for number in sorted(lines)]

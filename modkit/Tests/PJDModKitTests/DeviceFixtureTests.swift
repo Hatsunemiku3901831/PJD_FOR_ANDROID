@@ -35,7 +35,7 @@ final class DeviceFixture {
         try assets.save(source.appendingPathComponent("assets.json").path)
         let files = try inventory(source.path).map { ($0, try Data(contentsOf: source.appendingPathComponent($0))) }
         let folder = root.appendingPathComponent("DeviceBase")
-        try DeviceBase.write(folder, sources: files, occupied: Set(Self.slots), romfs: romfs, kit: "fixture", images: images)
+        try DeviceBase.write(folder, sources: files, occupied: Set(Self.slots), romfs: romfs, kit: "fixture", images: images, songMax: 24575)
         let base = try DeviceBase(folder)
         let catalog = try DeviceCatalog(base, font: font, sprites: sprites)
         library = DeviceLibrary(root: mods, base: base, catalog: catalog)

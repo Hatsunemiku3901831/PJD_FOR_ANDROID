@@ -66,7 +66,7 @@ def make(cfg, folder, case):
         return path
     path = folder / (case + ".zip")
     audio = fixture(cfg, "MediaTests.swift", "sine")
-    numbers = {"overflow": range(20585, 19999, -1), "missing": (20000, 20001), "space": (20002,)}
+    numbers = {"overflow": range(24266, 19999, -1), "missing": (20000, 20001), "space": (20002,)}
     rows = "".join(song(n, case == "missing" and n == 20000) for n in numbers.get(case, (20000,)))
     packs = {"duplicate": ["01/", "02/"], "nested": ["Outer/Full/"]}
     with ZipFile(path, "w") as archive:
@@ -130,7 +130,7 @@ def exercise(cfg, executable, base, logs, folder, row):
         require(before and before == after, "空间不足时改写了原库")
     else:
         require("ok" in response, f"{case} 调用失败，{response.get('error')}")
-        check(cfg, row, response["ok"], before == after)
+        check(row, response["ok"], before == after)
     if case == "overflow":
         listing = call("list", "device-list")["ok"]
         songs = response["ok"]["packs"][0]["songs"]
@@ -140,7 +140,7 @@ def exercise(cfg, executable, base, logs, folder, row):
                 files=len(after), bytes=sum((mods / name).stat().st_size for name in after))
 
 
-def check(cfg, row, result, unchanged):
+def check(row, result, unchanged):
     case, detail = row["case"], row["detail"]
     packs = result["packs"]
     require(len(packs) == int(row["packs"]) and all(p["result"] == "imported" for p in packs),
@@ -151,7 +151,7 @@ def check(cfg, row, result, unchanged):
         require(unchanged and detail in (result["rejected"] or ""), f"{case} 未按原因拒收或改动原库")
         return
     songs = [song for pack in packs for song in pack["songs"]]
-    numbers = {"missing": [20000, 20001], "duplicate": [20000, 20000], "overflow": list(range(20000, 20586))}
+    numbers = {"missing": [20000, 20001], "duplicate": [20000, 20000], "overflow": list(range(20000, 24267))}
     require([s["original"] for s in songs] == numbers.get(case, [20000]), f"{case} 原号不符")
     notes = result["notes"] + [note for p in packs for note in p["notes"]]
     messages = notes + [s["reason"] for s in songs if s.get("reason")]
@@ -172,11 +172,6 @@ def check(cfg, row, result, unchanged):
         require(songs[0]["status"] == "rejected" and detail in songs[0]["reason"]
                 and "absent.ogg" in songs[0]["reason"], "缺主音轨未点名歌曲和文件")
     elif case == "overflow":
-        pool = json.loads((cfg.profile / "modkit.json").read_bytes())["pools"]["SONG"]
-        used = {n for low, high in pool["occupied"] for n in range(low, high + 1)}
-        with (cfg.root / "profiles" / cfg.profile.name / "eden144.tsv").open(encoding="utf-8-sig") as file:
-            fixed = {int(r["slot"]) for r in csv.DictReader(file, delimiter="\t")}
-        slots = set(range(pool["min"], pool["max"] + 1)) - used - set(pool["reserved"]) - fixed
-        assigned = {s["slot"] for s in songs if s["status"] == "ok"}
-        require(slots == assigned and songs[-1]["status"] == "deferred" and detail in songs[-1]["reason"],
-                "普通号池或最后一首待用歌不符")
+        require(all(s["slot"] == s["original"] for s in songs[:-1])
+                and songs[-1]["status"] == "deferred" and detail in songs[-1]["reason"],
+                "保留原号或封面图集满后的最后一首待用歌不符")

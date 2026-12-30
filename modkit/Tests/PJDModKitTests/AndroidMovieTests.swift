@@ -6,7 +6,7 @@ import Testing
 struct AndroidMovieTests {
     let media = DeviceMovieTests()
     let sourcePath = "rom/movie/pv_101.usm"
-    private let destination = "rom_switch/rom/movie/pv_983.mp4"
+    private let destination = "rom_switch/rom/movie/pv_101.mp4"
 
     @Test func mp4Tracks() throws {
         let f = try DeviceFixture()
@@ -152,7 +152,7 @@ struct AndroidMovieTests {
             let pv = try f.library.list()["pv"][row["id"].text]
             #expect(try pv["shown"].text == "cover")
             #expect(try pv["notes"].strings == ["影片放不了：" + message])
-            #expect(try fields(f, slot: 983)[stillKey] != nil)
+            #expect(try fields(f, slot: 101)[stillKey] != nil)
             let current = try voiceRoster(f)
             if roster == nil { roster = current }
             #expect(current == roster && !current.isEmpty)
@@ -217,7 +217,7 @@ struct AndroidMovieTests {
         let f = try DeviceFixture(), folder = try package(f, "无声明", first: 101, declared: "")
         try voiceIntake(f, folder)
         try f.library.apply(mounted: [])
-        #expect(try fields(f, slot: 983)[stillKey] != nil)
+        #expect(try fields(f, slot: 101)[stillKey] != nil)
         try media.mp4().writeFile(folder.appendingPathComponent("rom/movie/pv_101.mp4"))
         try voiceIntake(f, folder)
         try f.library.apply(mounted: [])
@@ -231,7 +231,7 @@ struct AndroidMovieTests {
         try f.library.apply(mounted: [])
         let song = try pack["songs"].items[0]["id"].text
         #expect(try f.library.list()["pv"][song]["shown"].text == "movie")
-        #expect(try fields(f, slot: 983)["movie_file_name"] == "rom/movie/Stock.mp4")
+        #expect(try fields(f, slot: 101)["movie_file_name"] == "rom/movie/Stock.mp4")
         let map = try String(contentsOf: appliedFolder(f.mods).appendingPathComponent("files.map"), encoding: .utf8)
         #expect(!map.contains("/movie/"))
     }
@@ -287,7 +287,7 @@ struct AndroidMovieTests {
                 if let message { #expect(try background["notes"].strings == ["影片放不了：" + message]) }
                 if applied { #expect(try !doc["pending"].boolean) }
             }
-            let table = try fields(f, slot: 983)
+            let table = try fields(f, slot: 101)
             #expect((table["movie_file_name"] != nil) == (message == nil))
             #expect((table[stillKey] != nil) == (message != nil))
             #expect(try Data(contentsOf: original) == before)

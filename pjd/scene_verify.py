@@ -386,7 +386,8 @@ def check_slot_stage(name, i, directory, report, layer, notes):
     """多根切换、翻唱和场景补表的手算期望。分别从生效歌单和场景增量取值。"""
     [song] = report["songs"]
     roots = name in ("audioRootScene", "rootSlots")
-    check((song["original"], song["slot"]) == (820 if roots else 101, 983), f"{name} 原曲或运行号不符")
+    pv = 820 if roots else 101
+    check(song["original"] == song["slot"] == pv, f"{name} 原曲或运行号不符")
     expected = S_REVISION
     if name == "audioRootScene":
         expected = (S_REVISION, B_REVISION, S_REVISION)[i]
@@ -401,7 +402,7 @@ def check_slot_stage(name, i, directory, report, layer, notes):
     if name == "fieldRewrite":
         title = ("乙", "甲", "甲")[i]
     path = directory / report["files"][SONGS + "pv_db.txt"]
-    base = m.songs(m.properties(path.read_bytes(), sorted_keys=False))[983]
+    base = m.songs(m.properties(path.read_bytes(), sorted_keys=False))[pv]
     check(base["song_name"] == title, f"{name} 第 {i+1} 步生效歌名不对")
     if name == "brokenLimit":
         check("影片" in notes and ("仍播放 3D" in notes) == (i == 1) and ("超过 0 个" in notes) == (i == 0),
@@ -410,9 +411,9 @@ def check_slot_stage(name, i, directory, report, layer, notes):
         check("舞台" in notes and "STG_SHARED" in notes, "停用公共包没有说明缺少哪个舞台")
     if DB not in layer:
         return
-    db = m.songs(m.properties(layer[DB].read_bytes()))[983]
+    db = m.songs(m.properties(layer[DB].read_bytes()))[pv]
     check(db["song_name"] == title, f"{name} 场景歌名与基础歌表不符")
-    extra = m.songs(m.properties(layer[FIELD].read_bytes())).get(983, {}) if FIELD in layer else {}
+    extra = m.songs(m.properties(layer[FIELD].read_bytes())).get(pv, {}) if FIELD in layer else {}
     all_fields = db | extra
     first, level = "field.01.stage", "difficulty.easy.0.field.01.stage"
     stages = {first: "STG_OFFICIAL"}
@@ -446,18 +447,18 @@ def check_slot_stage(name, i, directory, report, layer, notes):
 def check_fixed_scene(name, folder, report, layer):
     """两档手算编号与全量四语种键值，不调用发号器。"""
     [song] = report["songs"]
-    check((song["original"], song["slot"]) == (101, 983), f"{name} 曲号不同")
+    check((song["original"], song["slot"]) == (101, 101), f"{name} 曲号不同")
     revision = S_REVISION
     if name == "sceneLyrics":
         revision = "f9d965a867b80cf75c994e2dc020fcc4197da0b2de41be7279c2d98ab2bd5efc"
     check(song["revision"] == revision, f"{name} 原谱修订不同")
     if name == "rewriteScene":
         path = folder / report["files"][SONGS + "pv_db.txt"]
-        fields = m.songs(m.properties(path.read_bytes(), sorted_keys=False))[983]
+        fields = m.songs(m.properties(path.read_bytes(), sorted_keys=False))[101]
         check(fields["song_name"] == "乙" and "movie_file_name" not in fields and not m.primary(fields)["stages"],
               "翻唱歌表未生效，或仍在用原歌的舞台")
         return
-    db = m.songs(m.properties(layer[DB].read_bytes()))[983]
+    db = m.songs(m.properties(layer[DB].read_bytes()))[101]
     expected = {}
     charts = [("easy", [])]
     if name == "sceneLyrics":
@@ -471,7 +472,7 @@ def check_fixed_scene(name, folder, report, layer):
         for j, n in enumerate(numbers):
             words.extend([1, 100 * (j + 1) + 50 * k, 24, n, 0xff123400 + 0x100 * k + j])
         words.extend([1, 100000, 32, 0])
-        game = f"script/pv_983_{level}_3d.dsc"
+        game = f"script/pv_101_{level}_3d.dsc"
         check(db[f"difficulty.{level}.0.script_file_name"] == "rom/" + game, f"{name} {level} 引用了别的谱")
         check(layer[game].read_bytes() == struct.pack(f"<{len(words)}I", *words), f"{name} {level} 场景整谱不同")
 
@@ -485,11 +486,11 @@ def specific(name, layer, heads, i):
         check(list(db.values()).count("HAND_STAR") == 2 and "HAND_HOLE" not in db.values(), "歌表手持物残留或误删")
     if name in ("plain", "precedence"):
         one = "STG_SECOND" if name == "precedence" else "STG_OFFICIAL"
-        check(fields == {"pv_983.field.01.stage": one, "pv_983.field.02.stage": "STG_OFFICIAL"}, f"{name} 多根归属")
+        check(fields == {"pv_101.field.01.stage": one, "pv_101.field.02.stage": "STG_OFFICIAL"}, f"{name} 多根归属")
     if name == "machine":
-        check(fields.get("pv_983.field.01.auth_3d_list.0") == "LIGHT_ONE" and
-              fields.get("pv_983.field.01.auth_3d_frame_list.0") == "9" and
-              fields.get("pv_983.field.01.auth_3d_list.length") == fields.get("pv_983.field.01.auth_3d_frame_list.length") == "1",
+        check(fields.get("pv_101.field.01.auth_3d_list.0") == "LIGHT_ONE" and
+              fields.get("pv_101.field.01.auth_3d_frame_list.0") == "9" and
+              fields.get("pv_101.field.01.auth_3d_list.length") == fields.get("pv_101.field.01.auth_3d_frame_list.length") == "1",
               "机关列表与帧未一起压紧")
     if name in ("emptyReflect", "missingReflect", "validReflect"):
         for stage, (row, _, _) in m.stages(layer[STAGE].read_bytes()).items():
@@ -505,28 +506,28 @@ def specific(name, layer, heads, i):
               "移除不可用机关时错误删除了其他机关")
         names = ["KEEP_A", "KEEP_B"]
         for stem, expected in [("auth_3d_list", names), ("auth_3d_frame_list", ["3", "8"])]:
-            root = f"pv_983.field.01.{stem}."
+            root = f"pv_101.field.01.{stem}."
             check([fields.get(root + i) for i in ("0", "1", "length")] == expected + ["2"], "机关帧压紧后错位")
         members = m.farc(layer["auth_3d/CATPVQ00.farc"].read_bytes(), plain=True)
         check(members["INVALID.a3da"] == b"uid_name=STGPV101_STAR\n", "未登记的归档成员被修改")
-        check(db["pv_983.motion.01"] == "PVQ00_TURN", "未保留动作")
+        check(db["pv_101.motion.01"] == "PVQ00_TURN", "未保留动作")
     if name == "brokenLayer":
-        check(not any(k.startswith("pv_983.disp2d.") for k in db) and AET not in layer, "无效的二维层残留")
+        check(not any(k.startswith("pv_101.disp2d.") for k in db) and AET not in layer, "无效的二维层残留")
     if name == "complete":
         check(TABLES <= layer.keys(), "完整场景没写齐增量表")
     if name == "official":
         check(not (TABLES - {DB, FIELD}).intersection(layer), "日版实物重复登记")
     if name == "levels":
-        check(db.get("pv_983.difficulty.easy.0.field.01.stage") == "STG_OFFICIAL" and
-              db.get("pv_983.difficulty.hard.0.field.01.stage") == "STG_SECOND", "两个难度没有保留各自的场景段")
+        check(db.get("pv_101.difficulty.easy.0.field.01.stage") == "STG_OFFICIAL" and
+              db.get("pv_101.difficulty.hard.0.field.01.stage") == "STG_SECOND", "两个难度没有保留各自的场景段")
     if name == "both" or name == "stages" and i:
-        check(db.get("pv_983.movie_file_name") == "rom/movie/pv_983.mp4", "三维舞台影片未保留")
+        check(db.get("pv_101.movie_file_name") == "rom/movie/pv_101.mp4", "三维舞台影片未保留")
     if name == "fourDigits":
-        check(fields.get("pv_983.field.01.stage") == "STGPVQ00" and fields.get("pv_983.field.02.stage") == "STGPV1010",
+        check(fields.get("pv_1101.field.01.stage") == "STGPVQ00" and fields.get("pv_1101.field.02.stage") == "STGPV1010",
               "三位代号或四位边界")
-        check(db.get("pv_983.chrcam.0.name") == "CAMPV983_VIEW" and
-              {"auth_3d/CAMPV983.farc", "objset/itmpv983.farc", "add_param/pv_983.adp",
-               "pv_param/pv983/dof.txt"} <= layer.keys(), "四位曲号的镜头、手持物或参数未换号")
+        check(db.get("pv_1101.chrcam.0.name") == "CAMPV1101_VIEW" and
+              {"auth_3d/CAMPV1101.farc", "objset/itmpv1101.farc", "add_param/pv_1101.adp",
+               "pv_param/pv1101/dof.txt"} <= layer.keys(), "镜头、手持物或参数未保留四位原号")
     if name in {"shortHead", "shortWhole", "shortBody", "shortWholeBody", "shortOne"}:
         check(heads == {"A": 100}, f"{name} 尾部裁剪有误 {heads}")
     if name in {"holes", "rebase", "rebaseSingle", "moreHeads"}:

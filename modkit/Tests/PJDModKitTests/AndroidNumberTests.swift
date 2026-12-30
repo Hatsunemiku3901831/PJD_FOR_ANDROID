@@ -4,94 +4,61 @@ import PJDKit
 @testable import PJDModKit
 
 struct AndroidNumberTests {
-    private let full = "曲号用完了，停用别的包就能放进来"
-    private let reused = "这个曲号已重新分配，请检查播放列表"
+    private let full = "封面图集满了，停用别的包就能放进来"
 
     @Test func reclaimPriority() throws {
-        // T15 先用未发过的。再按“已离库、仍在库”分组，各组按最早领号者在先。
-        // 甲和乙各两首，丙始终有效，停用甲、删除乙。
-        let order = [983, 984, 985, 986, 987, 988]
-        let a = tracks("a", [1, 2]), b = tracks("b", [1, 2]), c = tracks("c", [3])
-        let d = tracks("d", [4, 5, 6, 7, 8]), e = tracks("e", [9])
+        // 原号优先，其余按旧登记和上限倒序发号。旧号被本批原号占用才重发。
         var book = AndroidLedger()
-        let first = try book.assign(.song, order: order, candidates: a + b + c, installed: ["a", "b", "c"])
-        #expect(first.assigned == ["a-1": 983, "a-2": 984, "b-1": 985, "b-2": 986, "c-3": 987])
+        let a = tracks("a", [1, 2])
+        let first = try book.numberSongs(a, occupied: [1, 2], songMax: 24575, artSpace: 5)
+        #expect(first.assigned == ["a-1": 24575, "a-2": 24574])
         var restored = try AndroidLedger(book.doc)
-        let next = try restored.assign(.song, order: order, candidates: d + c + e,
-                                       installed: ["a", "c", "d", "e"])
-        #expect(next.assigned == ["d-4": 988, "d-5": 985, "d-6": 986, "d-7": 983, "d-8": 984, "c-3": 987])
-        #expect(next.deferred == ["e-9"])
-        #expect(next.notices["e-9"] == full)
-        #expect(next.notices["d-5"] == reused)
-        #expect(next.notices["d-4"] == nil)
+        let b = tracks("b", [24575, 24576])
+        let next = try restored.numberSongs(b + a, occupied: [1, 2], songMax: 24575, artSpace: 5)
+        #expect(next.assigned == ["b-24575": 24575, "b-24576": 24573, "a-1": 24572, "a-2": 24574])
+        #expect(try Set(restored.songs.map { try $0["id"].text }) == ["b-24576", "a-1", "a-2"])
     }
 
     @Test func invalidOriginals() throws {
         var book = AndroidLedger()
-        let tracks = tracks("a", [-1, 0, 1, 701, 2147483647, 2147483648])
-        let result = try book.assign(.song, order: [983, 984, 985], candidates: tracks, installed: ["a"])
-        #expect(result.assigned == ["a-1": 983, "a-701": 984, "a-2147483647": 985])
+        let songs = tracks("a", [-1, 0, 1, 701, 2147483647, 2147483648])
+        let result = try book.numberSongs(songs, occupied: [701], songMax: 24575, artSpace: 3)
+        #expect(result.assigned == ["a-1": 1, "a-701": 24575, "a-2147483647": 24574])
         #expect(result.invalid == ["a--1": "曲号 -1 用不了", "a-0": "曲号 0 用不了",
                                    "a-2147483648": "曲号 2147483648 用不了"])
         #expect(result.deferred.isEmpty)
     }
 
     @Test func reservedAndOverflow() throws {
-        // T13 自制底的 1...266 与版本保留号的并集恰有 270 个。861 属版本保留，899 是普通号。
-        let order = AndroidNumbers.songOrder(occupied: Set(1...266))
-        let expected = Array(983...998) + [899] + Array((702...836).reversed()) + Array((267...699).reversed())
-        #expect(order == expected)
-        #expect(order.count == 585)
-        let all = Set(AndroidNumbers.songOrder(occupied: []))
-        #expect(all.isDisjoint(with: [67, 68, 207, 700, 701, 861, 999]))
-        #expect(all.intersection(837...982) == [899])
-        let fixed = AndroidNumber(id: "edenclubmixpack-1369", pack: "e", original: 1369)
-        var restricted = AndroidLedger()
-        let fake = AndroidNumber(id: fixed.id, pack: "e", original: 32)
-        let direct = try restricted.assign(.song, order: [700, 701, 900, 983], candidates: [fake] + tracks("a", [1, 2]),
-                                           installed: ["a", "e"])
-        #expect(direct.invalid[fake.id] != nil)
-        #expect(direct.assigned == ["a-1": 983])
-        #expect(direct.deferred == ["a-2"])
-        let a = tracks("a", [1, 2]), d = tracks("d", Array(3...585)), z = tracks("z", [586, 587])
-        let songs = a + d + z
+        let eden = AndroidNumber(id: "edenclubmixpack-1369", pack: "e", original: 1369)
+        let fake = AndroidNumber(id: eden.id, pack: "e", original: 32)
         var book = AndroidLedger()
-        // 固定歌排在最后也不消耗普通名额。普通歌多两首，逐项核对没进的是哪两首。
-        let result = try book.assign(.song, order: order, candidates: songs + [fixed],
-                                     installed: ["a", "d", "e", "z"])
-        #expect(result.assigned.count == 586)
-        #expect(result.assigned[fixed.id] == 900)
-        #expect(result.deferred == ["z-586", "z-587"])
-        #expect(result.shortage == 2 && result.remaining == 0)
-        #expect(result.notices["z-586"] == full)
-        #expect(result.notices["z-587"] == full)
-        #expect(songs.prefix(585).compactMap { result.assigned[$0.id] } == expected)
-        // 将末包调到最上，首包降到最后。后两首先占回收号，仍入选的中间包不动。
-        let after = try book.assign(.song, order: order, candidates: z + d + a, installed: ["a", "d", "z"])
-        #expect(after.assigned["z-586"] == 983)
-        #expect(after.assigned["z-587"] == 984)
-        #expect(d.compactMap { after.assigned[$0.id] } == Array(expected.dropFirst(2)))
-        #expect(!after.assigned.values.contains(900))
-        #expect(after.deferred == ["a-1", "a-2"])
+        let a = tracks("a", [861, 900])
+        let direct = try book.numberSongs([fake] + a, occupied: [861, 24575], songMax: 24575, artSpace: 2)
+        #expect(direct.invalid[fake.id] != nil)
+        #expect(direct.assigned == ["a-861": 24574, "a-900": 900])
+        // 原 Eden 槽已释放，固定身份与普通歌消耗相同的封面名额。
+        let result = try book.numberSongs(a + [eden], occupied: [861, 24575], songMax: 24575, artSpace: 2)
+        #expect(result.deferred == [eden.id])
+        #expect(result.notices[eden.id] == full)
+        #expect(result.shortage == 1 && result.remaining == 0)
+        let after = try book.numberSongs([eden] + a, occupied: [861, 24575], songMax: 24575, artSpace: 2)
+        #expect(after.assigned == [eden.id: 1369, "a-861": 24574])
+        #expect(after.deferred == ["a-900"])
     }
 
     @Test func ageAfterReassignment() throws {
-        // 发号时间和号值故意反过来。停用再启用不算重新领号，回收后给新主人的才是最新登记。
-        let order = [985, 983, 984]
-        let a = tracks("a", [1, 2, 3]), b = tracks("b", [4, 5])
-        var book = AndroidLedger()
-        _ = try book.assign(.song, order: order, candidates: a, installed: ["a"])
-        _ = try book.assign(.song, order: order, candidates: [], installed: ["a"])
-        let same = try book.assign(.song, order: order, candidates: a, installed: ["a"])
-        #expect(same.assigned == ["a-1": 985, "a-2": 983, "a-3": 984])
-        let one = try book.assign(.song, order: order, candidates: [b[0]], installed: ["a", "b"])
-        #expect(one.assigned == ["b-4": 985])
+        // 旧登记中能用原号的行消失，碰撞号停用再启用仍沿用原登记。
+        let rows: [JSON] = [["id": .string("a-1"), "slot": .int(984)], ["id": .string("a-3"), "slot": .int(985)]]
+        var book = try AndroidLedger(songs: rows)
+        let a = tracks("a", [1, 3])
+        let first = try book.numberSongs(a, occupied: [1], songMax: 24575, artSpace: 3)
+        #expect(first.assigned == ["a-1": 984, "a-3": 3])
+        #expect(book.songRows.count == 1)
+        _ = try book.numberSongs([], occupied: [1], songMax: 24575, artSpace: 3)
         var restored = try AndroidLedger(book.doc)
-        let two = try restored.assign(.song, order: order, candidates: [b[1]], installed: ["a", "b"])
-        #expect(two.assigned == ["b-5": 983])
-        let back = try restored.assign(.song, order: order, candidates: [a[0], b[0], b[1]], installed: ["a", "b"])
-        #expect(back.assigned == ["a-1": 984, "b-4": 985, "b-5": 983])
-        #expect(back.notices["a-1"] == reused)
+        let back = try restored.numberSongs(a, occupied: [1], songMax: 24575, artSpace: 3)
+        #expect(back.assigned == first.assigned)
     }
 
     @Test func costumePools() throws {
@@ -102,7 +69,7 @@ struct AndroidNumberTests {
         let pin = AndroidNumber(id: "p", pack: "b", original: 1, kind: .accessory)
         let hat = AndroidNumber(id: "t", pack: "c", original: 2, kind: .accessory)
         var book = AndroidLedger()
-        let songs = try book.assign(.song, order: [1], candidates: tracks("x", [7]), installed: ["x"])
+        let songs = try book.numberSongs(tracks("x", [7]), occupied: [], songMax: 1, artSpace: 1)
         #expect(songs.assigned == ["x-7": 1])
         let suits = try book.assign(.module, order: [1, 1023], candidates: clothes, installed: ["a", "x"])
         #expect(suits.assigned == ["a-1": 1, "a-2": 1023])
@@ -119,7 +86,7 @@ struct AndroidNumberTests {
         #expect(both.assigned == ["h": 0, "t": 1535])
         let next = try restored.assign(.module, order: [1, 1023], candidates: [clothes[2], clothes[0]], installed: ["a"])
         #expect(next.assigned == ["a-1": 1, "a-3": 1023])
-        let song = try restored.assign(.song, order: [1], candidates: tracks("x", [7]), installed: ["x"])
+        let song = try restored.numberSongs(tracks("x", [7]), occupied: [], songMax: 1, artSpace: 1)
         #expect(song.assigned == ["x-7": 1])
     }
 
@@ -130,8 +97,8 @@ struct AndroidNumberTests {
             let answers = try routes([("\(first)-10", 10, nil), ("\(second)-1", 1, nil), ("\(first)-2", 2, pack)])
             for result in [answers.device, answers.plan] {
                 let songs = try result["songs"].items
-                #expect(try songs.map { try $0["id"].text } == ["\(first)-2", "\(first)-10"])
-                #expect(try songs.map { try $0["slot"].integer } == [983, 984])
+                #expect(try songs.map { try $0["id"].text } == ["\(first)-10", "\(first)-2"])
+                #expect(try songs.map { try $0["slot"].integer } == [24574, 24575])
                 #expect(try result["deferred"].strings == ["\(second)-1"])
             }
             #expect(try answers.device["ledger"].items.map { try $0["id"].text } == ["\(first)-2", "\(first)-10"])
@@ -143,7 +110,7 @@ struct AndroidNumberTests {
         let answers = try routes([("\(pack)-10", 2, nil), ("\(pack)-11", 3, "\(pack)-11"),
                                   ("\(pack)-2147483647", 2147483647, nil), ("\(pack)-2", 2, nil)])
         for result in [answers.device, answers.plan] {
-            #expect(try result["songs"].items.map { try $0["original"].integer } == [2, 2147483647])
+            #expect(try result["songs"].items.map { try $0["original"].integer } == [2147483647, 2])
             #expect(try result["deferred"].strings.isEmpty)
         }
         for id in ["\(pack)-10", "\(pack)-11"] {
@@ -162,8 +129,8 @@ struct AndroidNumberTests {
         let first = try routes(rows, previous: [old])
         let again = try routes(rows, previous: first.plan["songs"].items)
         for result in [first.device, first.plan, again.device, again.plan] {
-            #expect(try result["songs"].items.map { try $0["id"].text } == ["single", "sample-2024"])
-            #expect(try result["songs"].items.map { try $0["slot"].integer } == [983, 984])
+            #expect(try result["songs"].items.map { try $0["id"].text } == ["sample-2024", "single"])
+            #expect(try result["songs"].items.map { try $0["slot"].integer } == [7, 19])
         }
     }
 
@@ -171,8 +138,10 @@ struct AndroidNumberTests {
         -> (device: JSON, plan: JSON, notices: [String]) {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: base) }
-        let occupied = Set(1...999).subtracting([983, 984])
-        try DeviceBase.write(base, sources: [], occupied: occupied, romfs: [], kit: "test", images: "test")
+        let occupied: Set<Int> = [2, 10]
+        try DeviceBase.write(base, sources: [], occupied: occupied, romfs: [], kit: "test", images: "test", songMax: 24575)
+        let file = base.appendingPathComponent("base.json")
+        try JSON.read(file.path).merging(["artSpace": .int(2)]).save(file.path)
         var songs = [JSON](), pending = [(String, JSON)]()
         for (id, pv, pack) in rows {
             let owner: JSON = pack.map { ["pack": .string($0)] } ?? [:]
@@ -181,7 +150,7 @@ struct AndroidNumberTests {
         }
         let request: JSON = ["base": .string(base.path), "ledger": .array(previous), "songs": .array(songs)]
         let device = try JSON.parse(androidResponse("device-allocate", request.canonical()), name: "device-allocate")
-        let plan = try songPlan(pending, previous: previous, preset: "jp", occupied: occupied, artSpace: 20)
+        let plan = try songPlan(pending, previous: previous, preset: "jp", occupied: occupied, artSpace: 2, songMax: 24575)
         return try (device["ok"], plan.plan, plan.notices)
     }
 

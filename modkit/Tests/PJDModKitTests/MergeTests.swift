@@ -86,7 +86,7 @@ struct MergeTests {
         }
         for (preset, last, previews) in [("jp",166,4), ("eden144",22,0)] {
             for (count, bits) in [(last,12), (last + 1,13)] {
-                let plan = try songPlan(Array(pending.prefix(count)), previous: [], preset: preset, occupied: [], artSpace: 500).plan
+                let plan = try songPlan(Array(pending.prefix(count)), previous: [], preset: preset, occupied: [], artSpace: 500, songMax: 24575).plan
                 #expect(try plan["moduleBindings"].pairs.count == count)
                 #expect(try plan["spriteSetBits"].integer == bits)
                 #expect(wideSprites(count + previews, fromJP: preset == "jp") == (bits == 13))
@@ -96,13 +96,13 @@ struct MergeTests {
 
     @Test func jpPlanUsesOnlyExplicitSongs() throws {
         let pending: [(String,JSON)] = [("custom", ["label": .string("fixture"), "pv": .int(1234), "song": [:]])]
-        let plan = try songPlan(pending, previous: [], preset: "jp", occupied: [983,984], artSpace: 20).plan
+        let plan = try songPlan(pending, previous: [], preset: "jp", occupied: [983,984], artSpace: 20, songMax: 24575).plan
         #expect(try plan["parent"].text == baseHash)
         let prior = try plan["songs"]
-        #expect(try prior.matches(.array([["id": .string("custom"), "source": .string("fixture"), "original": .int(1234), "slot": .int(985)]])))
-        let again = try songPlan(pending, previous: prior.items, preset: "jp", occupied: [983,984], artSpace: 20).plan
+        #expect(try prior.matches(.array([["id": .string("custom"), "source": .string("fixture"), "original": .int(1234), "slot": .int(1234)]])))
+        let again = try songPlan(pending, previous: prior.items, preset: "jp", occupied: [983,984], artSpace: 20, songMax: 24575).plan
         #expect(try again.matches(plan))
-        let empty = try songPlan([], previous: prior.items, preset: "jp", occupied: [983,984], artSpace: 20).plan
+        let empty = try songPlan([], previous: prior.items, preset: "jp", occupied: [983,984], artSpace: 20, songMax: 24575).plan
         #expect(try empty["customSongs"].integer == 0)
         #expect(try empty["previousSongs"].matches(prior))
     }

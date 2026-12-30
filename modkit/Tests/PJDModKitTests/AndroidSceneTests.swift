@@ -111,7 +111,7 @@ struct AndroidSceneTests {
             try pack.check(name == "only" ? "movie" : "3d", note: name == "brokenMovie" ? "影片" : nil)
             if name != "only" {
                 let row = try looseProperties(pack.bytes("dlc_patch_pv_db.txt"))
-                #expect((row["pv_983.movie_file_name"] != nil) == (name == "both"))
+                #expect((row["pv_101.movie_file_name"] != nil) == (name == "both"))
             }
         }
     }

@@ -31,7 +31,7 @@ def main():
         actual = kernel(cfg, Path(temporary))
     (logs / "eden-actual.json").write_text(json.dumps(actual, indent=2), encoding="utf-8")
     compare(expected, actual)
-    print("14 个 Eden 曲包共 182 首，固定身份与号 144 行、普通号 38 行逐行一致")
+    print("14 个 Eden 曲包共 182 首，固定身份和锁 144 行、普通身份 38 行，成绩键与运行号逐行一致")
     print("Doatz 的 7 首共 12 张谱，7 张保留双 PV_END、2 张修尾，逐谱摘要与整曲修订一致")
 
 
@@ -39,18 +39,18 @@ def expectation(cfg):
     table = cfg.root / "profiles" / cfg.profile.name
     with (table / "eden144.tsv").open(encoding="utf-8-sig") as file:
         selected = list(csv.DictReader(file, delimiter="\t"))
-    fixed = {int(r["id"].rsplit("-", 1)[1]): (r["id"], int(r["slot"])) for r in selected}
+    fixed = {int(r["id"].rsplit("-", 1)[1]): (r["id"], r["lock"]) for r in selected}
     if len(selected) != 144 or len(fixed) != 144:
         raise ValueError("eden144.tsv 应有 144 行，且原号不重复")
     pool = json.loads((cfg.profile / "modkit.json").read_bytes())["pools"]["SONG"]
     used = set(pool["reserved"])
     for low, high in pool["occupied"]:
         used.update(range(low, high + 1))
-    rows = songs(cfg.mods, fixed, used)
+    rows = songs(cfg.mods, fixed, used, pool["max"])
     with (table / "held-songs.tsv").open(encoding="utf-8-sig") as file:
         held = [(row["pack"], int(row["pv"])) for row in csv.DictReader(file, delimiter="\t")]
-    matched = {(r["id"], r["slot"]) for r in rows} & set(fixed.values())
-    ordinary = {(r["folder"], r["original"]) for r in rows if (r["id"], r["slot"]) not in matched}
+    matched = {(r["id"], r["lock"]) for r in rows} & set(fixed.values())
+    ordinary = {(r["folder"], r["original"]) for r in rows if (r["id"], r["lock"]) not in matched}
     if len(matched) != 144 or matched != set(fixed.values()):
         raise ValueError(f"Eden 固定表只命中 {len(matched)} 首，缺少 {sorted(set(fixed.values()) - matched)}")
     if len(held) != 38 or ordinary != set(held):
@@ -60,10 +60,8 @@ def expectation(cfg):
     return {"songs": rows, "doatz": doatz(cfg.mods / "Doatz Song Pack")}
 
 
-def songs(mods, fixed, used):
+def songs(mods, fixed, used, maximum):
     # 约定测试时包的次序为目录名的字节序，不能由固定表或 held 表给出名单。
-    unavailable = used | {slot for _, slot in fixed.values()}
-    numbers = (n for n in [*range(983, 1000), *range(982, 0, -1)] if n not in unavailable)
     rows = []
     for folder in sorted(mods.glob("Eden*Pack"), key=lambda p: p.name.encode()):
         data = tomllib.loads((folder / "config.toml").read_text("utf-8-sig"))
@@ -77,11 +75,21 @@ def songs(mods, fixed, used):
         table = (folder / "rom/mod_pv_db.txt").read_text("utf-8-sig")
         for number in sorted({int(n) for n in re.findall(r"^pv_(\d+)\.", table, re.M)}):
             if author == "Eden Project Team" and number in fixed:
-                name, slot = fixed[number]
+                name, lock = fixed[number]
             else:
-                name, slot = f"{pack}-{number}", next(numbers)
-            rows.append(dict(folder=folder.name, pack=pack, original=number, id=name, slot=slot,
+                name, lock = f"{pack}-{number}", None
+            rows.append(dict(folder=folder.name, pack=pack, original=number, id=name, lock=lock,
                              key=f"{name}/pv-{number}"))
+    unavailable = used | {r["original"] for r in rows}
+    free = (n for n in range(maximum, 0, -1) if n not in unavailable)
+    seen = set()
+    for row in rows:
+        pv = row["original"]
+        if pv in seen:
+            row["slot"] = None
+        else:
+            row["slot"] = next(free) if pv in used or pv > maximum else pv
+            seen.add(pv)
     return rows
 
 

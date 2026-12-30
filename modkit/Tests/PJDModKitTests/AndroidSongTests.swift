@@ -72,8 +72,8 @@ extension AndroidSongTests {
         try source.f.library.apply(mounted: [])
         let file = try appliedFile(source.f.mods, "rom_switch_dlc/dlc_patch/rom/dlc_patch_pv_field.txt")
         let rows = try looseProperties(Data(contentsOf: file))
-        #expect(rows["pv_983.motion.0"] == "PVQ00_TURN")
-        #expect(rows["pv_983.motion.1"] == "PVQ00_WAVE")
+        #expect(rows["pv_101.motion.0"] == "PVQ00_TURN")
+        #expect(rows["pv_101.motion.1"] == "PVQ00_WAVE")
     }
 
     @Test func motions() throws {
@@ -162,7 +162,7 @@ extension AndroidSongTests {
             #expect(try rejected["status"].text == "rejected")
             #expect(try rejected["reason"].text.contains("缺少必需字段 \(key)"))
             let other = try receiveSongs(f, f.pack("B", charts: [2]))["songs"].items[0]
-            #expect(try other["slot"].integer == 983)
+            #expect(try other["slot"].integer == 101)
             #expect(try other["revision"].text == easyB)
         }
     }
@@ -187,7 +187,7 @@ extension AndroidSongTests {
         #expect(try rows[1]["revision"].text == easyB)
         try f.library.apply(mounted: [])
         let file = try appliedFile(f.mods, databasePath)
-        let fields = try #require(parsePV(Data(contentsOf: file), file.path).songs[983])
+        let fields = try #require(parsePV(Data(contentsOf: file), file.path).songs[102])
         #expect(fields["difficulty.easy.0.script_format"] == "0x14050921")
         #expect(fields["difficulty.easy.1.script_format"] == nil)
     }
@@ -218,7 +218,7 @@ extension AndroidSongTests {
         #expect(try row["reason"].text == "没有可用谱面，简单第 1 槽：谱面里没有音符")
         let next = try receiveSongs(f, f.pack("B", charts: [2]))["songs"].items[0]
         #expect(try next["revision"].text == easyB)
-        #expect(try next["slot"].integer == 983)
+        #expect(try next["slot"].integer == 101)
     }
 
     @Test func absent() throws {
@@ -230,7 +230,7 @@ extension AndroidSongTests {
         #expect(try row["slot"].matches(.null))
         let other = try receiveSongs(f, f.pack("other", charts: [2]))["songs"].items[0]
         #expect(try other["revision"].text == easyB)
-        #expect(try other["slot"].integer == 983)
+        #expect(try other["slot"].integer == 101)
         #expect(try f.library.list()["packs"].items.count == 2)
     }
 
@@ -258,11 +258,11 @@ extension AndroidSongTests {
         let roster = try String(contentsOf: root.appendingPathComponent("tables/roster.tsv"), encoding: .utf8)
         #expect(roster.contains(revision))
         let file = try appliedFile(f.mods, databasePath)
-        let info = try #require(parsePV(Data(contentsOf: file), file.path).songs[983])
-        #expect(info["difficulty.normal.0.script_file_name"] == "rom/script/pv_983_normal.dsc")
+        let info = try #require(parsePV(Data(contentsOf: file), file.path).songs[101])
+        #expect(info["difficulty.normal.0.script_file_name"] == "rom/script/pv_101_normal.dsc")
         #expect(info["difficulty.normal.0.version"] == "1")
-        let easy = try Data(contentsOf: appliedFile(f.mods, switchRoot + "script/pv_983_easy.dsc"))
-        let normal = try Data(contentsOf: appliedFile(f.mods, switchRoot + "script/pv_983_normal.dsc"))
+        let easy = try Data(contentsOf: appliedFile(f.mods, switchRoot + "script/pv_101_easy.dsc"))
+        let normal = try Data(contentsOf: appliedFile(f.mods, switchRoot + "script/pv_101_normal.dsc"))
         #expect(easy == normal)
     }
 
@@ -346,7 +346,7 @@ extension AndroidSongTests {
         try f.library.apply(mounted: [])
         let table = try appliedFolder(f.mods).appendingPathComponent("tables/roster.tsv")
         let text = try String(contentsOf: table, encoding: .utf8)
-        #expect(try text == "983\t\(row["id"].text)/pv-101\t\(revision)\t3\n")
+        #expect(try text == "101\t\(row["id"].text)/pv-101\t\(revision)\t3\n")
     }
 
     @Test func limit() throws {
@@ -483,7 +483,7 @@ extension AndroidSongTests {
             let table = try appliedFolder(source.fixture.mods).appendingPathComponent("tables/roster.tsv")
             let roster = try String(contentsOf: table, encoding: .utf8)
             #expect(try roster.contains(row["revision"].text))
-            let file = try appliedFile(source.fixture.mods, switchRoot + "script/pv_983_hard.dsc")
+            let file = try appliedFile(source.fixture.mods, switchRoot + "script/pv_101_hard.dsc")
             let result = try chartCommands(Data(contentsOf: file))
             let times = commands[0] == 1 ? [0, 120, 80, 100, 120, 100000] : [0, 120, 80, 120, 100000]
             #expect(try result.filter { $0.op == 1 }.map { try $0.words.word(4) } == times)
@@ -505,7 +505,7 @@ extension AndroidSongTests {
         #expect(notes.contains { $0.contains("歌词编号或颜色") })
         _ = try receiveSongs(source.fixture, source.folder)
         try source.fixture.library.apply(mounted: [])
-        let file = try appliedFile(source.fixture.mods, switchRoot + "script/pv_983_hard.dsc")
+        let file = try appliedFile(source.fixture.mods, switchRoot + "script/pv_101_hard.dsc")
         let events = try chartCommands(Data(contentsOf: file))
         #expect(events.contains { $0.words == .words(other) })
         #expect(events.contains { $0.words == .words([24, 0xfffffffe, 1]) })
@@ -546,7 +546,7 @@ extension AndroidSongTests {
         let firstResult = try appliedFolder(f.mods)
         let roster = "tables/roster.tsv"
         #expect(try String(contentsOf: firstResult.appendingPathComponent(roster), encoding: .utf8).contains(easyB))
-        let url = try appliedFile(f.mods, switchRoot + "sound/song/pv_983.ogg")
+        let url = try appliedFile(f.mods, switchRoot + "sound/song/pv_101.ogg")
 
         try a.writeFile(patch.appendingPathComponent(borrowed))
         let next = try receiveSongs(f, patch)
@@ -560,7 +560,7 @@ extension AndroidSongTests {
         try f.library.apply(mounted: [])
         let last = try appliedFolder(f.mods)
         #expect(try String(contentsOf: last.appendingPathComponent(roster), encoding: .utf8).contains(easyA))
-        #expect(try appliedFile(f.mods, switchRoot + "sound/song/pv_983.ogg") == url)
+        #expect(try appliedFile(f.mods, switchRoot + "sound/song/pv_101.ogg") == url)
 
         // 反向核对。完整包前面的旧引用已经被末行改写，不能因此再走 U04 留住多余的谱。
         let full = try f.pack("full", charts: [2])

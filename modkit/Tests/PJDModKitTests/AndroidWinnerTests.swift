@@ -27,7 +27,7 @@ struct AndroidWinnerTests {
             if i == 1 { try covered(pack["songs"].items[0], by: 0) }
         }
         let ledger = try JSON.read(f.mods.appendingPathComponent("ledger.json").path)["songs"].items
-        #expect(try ledger.map { try $0["id"].text } == [ids[0] + "-820"])
+        #expect(ledger.isEmpty)
         for (mask, winner) in [(3, 0), (2, 1), (1, 0)] {
             let packs = try preview(f, mask: mask, order: [0, 1])
             let picked = try packs[winner]["songs"].items[0], other = try packs[1 - winner]["songs"].items[0]
@@ -36,7 +36,7 @@ struct AndroidWinnerTests {
             #expect(try picked["charts"].pairs.map { try $0.1["difficulty"].text } == [levels[winner]])
             if mask == 3 { try covered(other, by: winner) }
             #expect(try other["slot"].matches(.null))
-            let slot = 983 + winner
+            let slot = 820
             #expect(try picked["slot"].integer == slot)
             let row = "\(slot)\t\(ids[winner])-820/pv-820\t\(revisions[winner])\t\(1 - winner)"
             #expect(try apply(f) == [row])
@@ -55,8 +55,8 @@ struct AndroidWinnerTests {
         let rows = try b["songs"].items
         try #require(rows.count == 2)
         try covered(rows[0], by: 0)
-        #expect(try rows[1]["slot"].integer == 984)
-        #expect(try apply(f) == ["983\t\(ids[0])-820/pv-820\t\(easy)\t0", "984\t\(ids[1])-821/pv-821\t\(easy)\t0"])
+        #expect(try rows[1]["slot"].integer == 821)
+        #expect(try apply(f) == ["820\t\(ids[0])-820/pv-820\t\(easy)\t0", "821\t\(ids[1])-821/pv-821\t\(easy)\t0"])
     }
 
     @Test func rejectsLetThrough() throws {
@@ -69,11 +69,11 @@ struct AndroidWinnerTests {
         // S08、I13。全坏行让给下一个包。
         #expect(try rows[0]["reason"].text == "没有可用谱面，简单第 1 槽：谱面里没有音符")
         #expect(try rows[0]["slot"].matches(.null))
-        #expect(try apply(f) == ["983\t\(ids[0])-821/pv-821\t\(easy)\t0", "984\t\(ids[1])-820/pv-820\t\(easy)\t0"])
+        #expect(try apply(f) == ["820\t\(ids[1])-820/pv-820\t\(easy)\t0", "821\t\(ids[0])-821/pv-821\t\(easy)\t0"])
     }
 
     @Test func edenTie() throws {
-        // 同一固定身份和曲号，换序时整曲修订必须跟包走。第三包的作者不同，仍按原号参与。
+        // 同一固定身份和原号，换序时整曲修订必须跟包走。第三包的作者不同，仍按原号参与。
         let f = try DeviceFixture()
         for i in 0...2 {
             let folder = try source(f, i, charts: [i == 1 ? 2 : 1], first: 1369, eden: i != 2)
@@ -82,7 +82,7 @@ struct AndroidWinnerTests {
         for (order, mask, winner) in [([0,1,2], 7, 0), ([1,0,2], 7, 1), ([0,1,2], 6, 1), ([2,0,1], 7, 2)] {
             try f.library.setOrder(order.map { ids[$0] })
             let packs = try preview(f, mask: mask, order: order)
-            let slot = winner == 2 ? 983 : 900, revision = winner == 1 ? second : easy
+            let slot = 1369, revision = winner == 1 ? second : easy
             let key = winner == 2 ? ids[2] + "-1369" : "edenclubmixpack-1369"
             for (index, owner) in order.enumerated() {
                 let row = try packs[index]["songs"].items[0]
@@ -97,14 +97,14 @@ struct AndroidWinnerTests {
             }
             #expect(try apply(f) == ["\(slot)\t\(key)/pv-1369\t\(revision)\t0"])
         }
-        // U09。删去上面那份不丢登记，下一份无需再开关即可回来。
+        // U09。删去上面那份不改变登记，下一份无需再开关即可回来。
         let ledger = f.mods.appendingPathComponent("ledger.json"), before = try Data(contentsOf: ledger)
         try f.library.delete(ids[2])
         #expect(try Data(contentsOf: ledger) == before)
-        #expect(try apply(f) == ["900\tedenclubmixpack-1369/pv-1369\t\(easy)\t0"])
+        #expect(try apply(f) == ["1369\tedenclubmixpack-1369/pv-1369\t\(easy)\t0"])
     }
 
-    // 各排列独立建库，可并发。每个库连续切换八次，保留上次应用写入的编号登记。
+    // 各排列独立建库，可并发。每个库连续切换八次，原号歌始终不写登记。
     @Test func orderABC() throws { try checkOrder([0, 1, 2]) }
     @Test func orderACB() throws { try checkOrder([0, 2, 1]) }
     @Test func orderBAC() throws { try checkOrder([1, 0, 2]) }
@@ -119,30 +119,28 @@ struct AndroidWinnerTests {
         _ = try receive(f, source(f, 2, charts: [1,1,1], first: 821))
         try f.library.setOrder(order.map { ids[$0] })
         // S06-ALL 的独立模型。只看固定有效原号、开关和次序，不从实际清单倒推出谁有效。
-        // 导入顺序固定为甲乙丙，先得 983–986。乙单开时 820 首次领号，丙单开时 821、822 首次领号。
-        let valid = [[820: 983, 821: 984], [820: 987, 822: 985], [821: 988, 822: 989, 823: 986]]
-        var registered = [ids[0] + "-820", ids[0] + "-821", ids[1] + "-822", ids[2] + "-823"]
+        let valid = [[820, 821], [820, 822], [821, 822, 823]]
         for mask in 0..<8 {
             let packs = try preview(f, mask: mask, order: order)
             let songs = try packs.map { try $0["songs"].items }
             try #require(songs.map(\.count) == [3, 3, 3])
             var expected = [String]()
             for pv in 820...823 {
-                let winner = order.first { mask & (1 << $0) != 0 && valid[$0][pv] != nil }
+                let winner = order.first { mask & (1 << $0) != 0 && valid[$0].contains(pv) }
                 var found = false
                 for (index, owner) in order.enumerated() {
                     guard let row = try songs[index].first(where: { try $0["original"].integer == pv }) else { continue }
                     if owner == winner {
-                        let slot = try #require(valid[owner][pv]), id = "\(ids[owner])-\(pv)"
+                        let id = "\(ids[owner])-\(pv)"
                         #expect(try row["status"].text == "ok")
                         #expect(try row["id"].text == id)
                         #expect(try row["revision"].text == easy)
-                        #expect(try row["slot"].integer == slot)
-                        expected.append("\(slot)\t\(id)/pv-\(pv)\t\(easy)\t0")
+                        #expect(try row["slot"].integer == pv)
+                        expected.append("\(pv)\t\(id)/pv-\(pv)\t\(easy)\t0")
                         found = true
                     } else {
                         #expect(try row["slot"].matches(.null))
-                        if valid[owner][pv] == nil {
+                        if !valid[owner].contains(pv) {
                             #expect(try row["status"].text == "rejected")
                             #expect(try row["reason"].text.contains("没有音符"))
                         } else if mask & (1 << owner) != 0 {
@@ -154,11 +152,7 @@ struct AndroidWinnerTests {
             }
             let rows = try apply(f)
             #expect(rows.sorted() == expected.sorted(), "\(order) 开关 \(mask)")
-            if mask == 2 { registered.append(ids[1] + "-820") }
-            if mask == 4 { registered += [ids[2] + "-821", ids[2] + "-822"] }
-            let ledger = try JSON.read(f.mods.appendingPathComponent("ledger.json").path)["songs"].items
-            #expect(try ledger.map { try $0["id"].text } == registered)
-            #expect(try ledger.map { try $0["slot"].integer } == Array(983..<(983 + registered.count)))
+            #expect(try f.library.ledger().songs.isEmpty)
         }
     }
 

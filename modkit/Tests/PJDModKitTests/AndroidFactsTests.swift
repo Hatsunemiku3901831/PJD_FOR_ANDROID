@@ -20,6 +20,7 @@ final class AndroidFactsTests {
         let body = try AndroidFacts([main], rules: rules)
         let both = try AndroidFacts([main, more], rules: rules)
         for facts in [body, both] {
+            #expect(facts.songMax == 1234)
             #expect(facts.occupied == [1, 2, 6, 9])
             #expect(try facts.assets["modules"].items.map { try $0.integer } == [1, 2, 4])
             #expect(try facts.assets["customs"].items.map { try $0.integer } == [0, 5, 7])
@@ -67,7 +68,7 @@ final class AndroidFactsTests {
 
     private var rules: JSON {
         ["pools": [
-            "SONG": ["occupied": .array([.array([.int(1), .int(2)]), .array([.int(6), .int(6)])]),
+            "SONG": ["max": .int(1234), "occupied": .array([.array([.int(1), .int(2)]), .array([.int(6), .int(6)])]),
                      "reserved": .array([.int(2), .int(9)])],
             "MODULE": ["occupied": .array([.array([.int(4), .int(4)])]), "reserved": .array([])],
             "ITEM": ["occupied": .array([.array([.int(7), .int(7)])]), "reserved": .array([])],

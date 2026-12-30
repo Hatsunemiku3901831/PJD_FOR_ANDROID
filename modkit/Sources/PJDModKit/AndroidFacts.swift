@@ -3,6 +3,7 @@ import Foundation
 package struct AndroidFacts {
     package let assets: JSON, scenes: JSON
     package let occupied: Set<Int>
+    package let songMax: Int
     package let paths: [String]
 
     package init(_ images: [(name: String, image: AndroidRomImage)], rules: JSON) throws {
@@ -13,6 +14,7 @@ package struct AndroidFacts {
         let pools = try rules["pools"]
         let sources = AndroidFactSources(base.image, ordered.map { AndroidFactRoot($0.image) })
         occupied = try officialIDs(pools["SONG"])
+        songMax = try pools["SONG"]["max"].integer
         assets = try sources.deviceAssets(modules: officialIDs(pools["MODULE"]), customs: officialIDs(pools["ITEM"]))
         scenes = try sources.deviceScenes()
         // 同名文件也分别计入实装路径。资源查找的优先级与这里的清单无关。

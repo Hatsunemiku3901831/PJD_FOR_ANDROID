@@ -25,7 +25,7 @@ struct AndroidRegistrationTests {
             let pack = try #require(report["packs"].items.first)
             try #require(pack["result"].text == result)
             #expect(try pack["id"].text == owner)
-            #expect(try pack["songs"].items[0]["slot"].integer == 983)
+            #expect(try pack["songs"].items[0]["slot"].integer == 101)
         }
 
         func check(_ action: String, pending: Bool) throws -> Data {

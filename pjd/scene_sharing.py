@@ -67,8 +67,8 @@ def songs(name, i, packages):
         entries.append((711, "A", m.A_REVISION))
     if name == "collision":
         entries.append((702, "A", m.S_REVISION))
-    return [dict(original=pv, id=f"{packages[owner]}-{pv}", slot=slot, revision=revision)
-            for slot, (pv, owner, revision) in enumerate(entries, 983) if owner not in disabled]
+    return [dict(original=pv, id=f"{packages[owner]}-{pv}", slot=pv, revision=revision)
+            for pv, owner, revision in entries if owner not in disabled]
 
 
 def check_order(directory, name, i, ids, sequence=None):
@@ -80,7 +80,7 @@ def check_order(directory, name, i, ids, sequence=None):
 
 def check_slots(base, paths, slots, visible):
     # 停用一个有歌的供给包后，除了名单外还要核实际基础歌表和两层谱面文件。
-    check({pv for pv in base if pv >= 983} == slots, "应用后的基础歌表缺歌或残留停用的歌")
+    check(base.keys() == {1, 2} | slots, "应用后的基础歌表缺歌或残留停用的歌")
     expected = {m.SONGS + f"script/pv_{slot}_easy.dsc" for slot in slots}
     expected.update(m.LAYER + f"script/pv_{slot}_easy_3d.dsc" for slot in visible)
     check({key for key in paths if key.endswith(".dsc")} == expected, "应用后的谱面映射缺失或有停用残留")
@@ -182,7 +182,7 @@ def borrowed_items(layer, fields, name, i):
         check(any(row[1] == cover for row in sheets), "所借背景图停用后本歌的封面没有登记")
     check({k: fields[k] for k in supplied if k in fields} == active, f"{name} 第 {i+1} 步舞台或道具引用不符")
     if i == 2:
-        check(layer.keys() <= {m.DB, "script/pv_983_easy_3d.dsc", "2d/spr_db.bin"}, "停用来源后仍写入所借素材")
+        check(layer.keys() <= {m.DB, "script/pv_701_easy_3d.dsc", "2d/spr_db.bin"}, "停用来源后仍写入所借素材")
         return
     light, star = active["field.01.auth_3d"], active["pv_item.0"]
     category = "CATPVQ00" if name == "mixSource" else "CATPV101"

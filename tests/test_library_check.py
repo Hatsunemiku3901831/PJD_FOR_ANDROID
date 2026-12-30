@@ -10,7 +10,7 @@ from pjd import library_check as check
 
 TABLES = ["tables/roster.tsv", "tables/names.tsv", "tables/font.tsv"]
 PACKS = ["乙", "mods-demo-alice-8ce45ac7"]
-DEMO = (b"983\tmods-demo-alice-8ce45ac7-1369/pv-1369\t"
+DEMO = (b"1369\tmods-demo-alice-8ce45ac7-1369/pv-1369\t"
         b"e9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818\t0\n")
 MAP = b"/a-b\t../../files/abc\t3\n/a.b\tout/dot\t0\n/a/key\tout/key\t5\n"
 
@@ -173,9 +173,10 @@ class Published(unittest.TestCase):
                 self.verify()
 
     def test_roster(self):
-        for bad in (DEMO + DEMO, DEMO + DEMO.replace(b"983\t", b"985\t"),
-                    DEMO + DEMO.replace(b"demo-", b"other-"), DEMO.replace(b"983", b"700"), DEMO.replace(b"983", b"1"),
-                    DEMO.replace(b"983", b"1000"), DEMO.replace(b"983", b"0983"), DEMO.replace(b"mods-", b"Mods-"),
+        payload = DEMO[DEMO.index(b"\t"):]
+        for bad in (DEMO + DEMO, DEMO + b"1370" + payload, DEMO + DEMO.replace(b"demo-", b"other-"),
+                    b"700" + payload, b"1" + payload, b"24576" + payload, b"01369" + payload,
+                    DEMO.replace(b"mods-", b"Mods-"),
                     DEMO.replace(b"e9f", b"E9F"), DEMO.replace(b"\t0\n", b"\t4\n"), DEMO[:-1], b"\n"):
             self.write(TABLES[0], bad)
             with self.subTest(bad=bad[:32]), self.assertRaisesRegex(ValueError, r"roster\.tsv"):

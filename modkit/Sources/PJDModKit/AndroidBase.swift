@@ -78,7 +78,7 @@ private func writeBase(_ folder: URL, _ mounts: AndroidImages, _ rules: JSON, _ 
     let mount = folder.appendingPathComponent("mount")
     try writeMount(mount, rules, mounts.images.map(\.name), bytes: corrected.wideSerialized())
     try DeviceBase.write(folder, sources: files, occupied: facts.occupied, romfs: facts.paths,
-                         kit: kit, images: mounts.digest, mount: payloadFiles(mount.path))
+                         kit: kit, images: mounts.digest, mount: payloadFiles(mount.path), songMax: facts.songMax)
 }
 
 func correctedSprites(_ data: Data, changes: [JSON]) throws -> SpriteDB {

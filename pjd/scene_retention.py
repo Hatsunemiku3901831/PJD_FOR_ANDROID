@@ -28,7 +28,7 @@ MARKS = {701: 33, 702: 44, 703: 11, 704: 22}
 
 def songs(i):
     order, off = ORDER[i]
-    return [dict(original=pv, id=f"{IDS[owner]}-{pv}", slot=983 + (pv - 701), revision=m.S_REVISION)
+    return [dict(original=pv, id=f"{IDS[owner]}-{pv}", slot=pv, revision=m.S_REVISION)
             for pv, owner in enumerate("ABBD", 701) if owner in order and owner not in off]
 
 
@@ -134,7 +134,6 @@ def full_scene(layer, projection, paths):
           "关停后的舞台、模型、贴图、机关或手持道具登记数不符")
     for pv in sorted(active):
         first = pv == 701
-        slot = 983 if first else 984
         stage = "STG_A" if first else "STGPVQ00"
         category = "ENGINE_A" if first else "CATPVQ00"
         effect = "MACHINE_A" if first else "STGPVQ00_LIGHT"
@@ -144,7 +143,7 @@ def full_scene(layer, projection, paths):
                     "hand_item.0": item, "motion.01": motion_row("retainFull", pv)[2][0][1]}
         if not first:
             expected["field.01.spr_set_back"] = "SPR_EDIT_DAY"
-        fields = db[slot] if first else extra[slot]
+        fields = db[pv] if first else extra[pv]
         check(expected.items() <= fields.items() and expected.items() <= projection[pv][0].items(),
               f"{pv} 场景表的名字或所属表不符")
         uid = 11500 if first else 11501

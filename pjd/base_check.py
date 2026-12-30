@@ -41,7 +41,10 @@ def check_counts(root, rules, selected):
     scenes = json.loads((files / "scenes.json").read_text("utf-8"))
     if doc["preset"] != "jp" or doc["artSpace"] != 8192 - SPRITES[0]:
         raise ValueError(f"{root} 父表或剩余图集数错误")
-    for name, actual, spec in (("SONG", doc["occupied"], (267, 270, 729)),
+    maximum = rules["pools"]["SONG"]["max"]
+    if doc["songMax"] != maximum:
+        raise ValueError(f"原版底曲号上限应为 {maximum}")
+    for name, actual, spec in (("SONG", doc["occupied"], (267, 270, maximum - 270)),
                                ("MODULE", assets["modules"], (630, 630, 393)),
                                ("ITEM", assets["customs"], (846, 846, 690))):
         pool = rules["pools"][name]

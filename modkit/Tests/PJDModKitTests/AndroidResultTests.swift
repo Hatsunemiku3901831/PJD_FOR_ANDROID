@@ -47,7 +47,7 @@ struct AndroidResultTests {
         }
     }
 
-    private let demo = "983\tmods-demo-alice-8ce45ac7-1369/pv-1369\te9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818\t0\n"
+    private let demo = "1369\tmods-demo-alice-8ce45ac7-1369/pv-1369\te9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818\t0\n"
 
     // U11-ONE。直接在结果层验证不按包拆根；整库导入另测。
     @Test func first65() throws {

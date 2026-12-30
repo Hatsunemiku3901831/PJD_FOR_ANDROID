@@ -96,7 +96,7 @@ struct AndroidPlanTests {
         let pack = try f.pack("a", charts: [1], first: 820)
         let key = "\(a)-820/pv-820"
         let revision = "e9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818"
-        let roster = "983\t\(key)\t\(revision)\t0\n"
+        let roster = "820\t\(key)\t\(revision)\t0\n"
         let score = Data("\(key)\t\(revision)\tfixture\teasy\t999\n".utf8)
         let records = f.root.appendingPathComponent("records.sqlite3")
         let ledger = f.mods.appendingPathComponent("ledger.json")
@@ -109,6 +109,7 @@ struct AndroidPlanTests {
         #expect(try applyRoster() == roster)
         try score.write(to: records)
         let registered = try Data(contentsOf: ledger)
+        #expect(try lib.ledger().songs.isEmpty)
         try lib.editPlans { try $0.copy("二") }
         try lib.setEnabled(a, enabled: false)
         try lib.delete(a)

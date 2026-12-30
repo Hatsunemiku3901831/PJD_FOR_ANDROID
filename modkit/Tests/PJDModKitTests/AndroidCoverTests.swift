@@ -174,7 +174,7 @@ struct AndroidCoverTests {
         let pack = try #require(report["packs"].items.first)
         let id = try pack["id"].text
         let slots = try pack["songs"].items.map { try $0["slot"].integer }.sorted()
-        #expect(slots.count == 2 && slots.allSatisfy { (1...999).contains($0) })
+        #expect(slots == [1200, 1201])
         try f.library.apply(mounted: [])
         let current = try appliedFolder(f.mods)
         let archive = try appliedFile(f.mods, "rom_switch/rom/2d/spr_sel_pvtmb_mod.farc")

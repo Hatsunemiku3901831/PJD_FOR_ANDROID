@@ -24,9 +24,9 @@ class EdenTests(unittest.TestCase):
                 (path / "config.toml").write_text(text, encoding="utf-8-sig")
                 rows = "".join(f"pv_{n:03d}.song_name=Test\npv_{n:03d}.bpm=120\n" for n in numbers)
                 (path / "rom/mod_pv_db.txt").write_text(rows, encoding="utf-8-sig")
-            rows = eden.songs(mods, {1369: ("edenclubmixpack-1369", 900)}, {984})
+            rows = eden.songs(mods, {1369: ("edenclubmixpack-1369", "a"*64)}, {42}, 24575)
             self.assertEqual([row["original"] for row in rows], [42, 1369, 1450, 1369])
-            self.assertEqual([row["slot"] for row in rows], [983, 900, 985, 986])
+            self.assertEqual([row["slot"] for row in rows], [24575, 1369, 1450, None])
             self.assertEqual(rows[1]["pack"], "mods-eden-eden-project-team-6eca0274")
             self.assertEqual(rows[1]["key"], "edenclubmixpack-1369/pv-1369")
             self.assertEqual(rows[-1]["key"], "mods-demo-alice-8ce45ac7-1369/pv-1369")
@@ -51,7 +51,7 @@ class EdenTests(unittest.TestCase):
         self.assertEqual(actual, "5254504345ef55a4750d9dfa4b3f63bfb2f102221895a8bf8532db7819b01543")
 
     def test_same_counts_but_wrong_content(self):
-        song = dict(folder="Test", original=1001, id="sample", slot=983)
+        song = dict(folder="Test", original=1001, id="sample", slot=1001)
         expected = {"songs": [song], "doatz": {"1": {"revision": "whole", "charts": {"hard.0": "sample"}}}}
         for field in ("slot", "id"):
             with self.assertRaisesRegex(ValueError, "原号 1001"):

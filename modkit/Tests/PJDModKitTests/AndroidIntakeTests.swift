@@ -202,7 +202,7 @@ struct AndroidIntakeTests {
     }
 
     @Test func twoVersionsInOneSource() throws {
-        // U02-BATCH、T15。按 ZIP 内的 01、02 分别记录两个版本，只有 02 的号在用。
+        // U02-BATCH、T15。01 的原号 2 撞底需登记，02 保留原号 10。最终只用 02。
         let f = try DeviceFixture()
         let root = f.root.appendingPathComponent("both")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -224,15 +224,15 @@ struct AndroidIntakeTests {
         #expect(try packs.map { try $0["songs"].items[0]["original"].integer } == [2, 10])
         #expect(try packs[0]["songs"].items[0]["slot"].matches(.null))
         #expect(try packs[0]["songs"].items[0]["status"].text == "replaced")
-        #expect(try packs[1]["songs"].items[0]["slot"].integer == 984)
+        #expect(try packs[1]["songs"].items[0]["slot"].integer == 10)
         let list = try f.library.list()["packs"].items
         try #require(list.count == 1)
         #expect(try list[0]["version"].text == "2")
         #expect(try list[0]["songs"].items.map { try $0["original"].integer } == [10])
-        #expect(try list[0]["songs"].items.first?["slot"].integer == 984)
+        #expect(try list[0]["songs"].items.first?["slot"].integer == 10)
         let ledger = try JSON.read(f.mods.appendingPathComponent("ledger.json").path)["songs"].items
-        #expect(try ledger.map { try $0["original"].integer } == [2, 10])
-        #expect(try ledger.map { try $0["slot"].integer } == [983, 984])
+        #expect(try ledger.map { try $0["original"].integer } == [2])
+        #expect(try ledger.map { try $0["slot"].integer } == [24575])
     }
 
     @Test func nestedReports() throws {

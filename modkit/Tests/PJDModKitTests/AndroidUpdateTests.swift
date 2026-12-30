@@ -65,11 +65,11 @@ struct AndroidUpdateTests {
         let only = try source(f, "only", first: 12)
         _ = try send(f, only)
         try f.library.setEnabled(id, enabled: true)
-        _ = try send(f, only)
+        #expect(try send(f, only)["songs"].items[0]["slot"].integer == 12)
         let renumbered = try send(f, source(f, "renumbered", first: 13))
         #expect(try renumbered["notes"].strings.contains("更新后少了 12，旧成绩仍保留"))
-        let rows = try JSON.read(f.mods.appendingPathComponent("ledger.json").path)["songs"].items
-        #expect(try rows.map { try $0["original"].integer }.suffix(2) == [12, 13])
+        #expect(try renumbered["songs"].items[0]["slot"].integer == 13)
+        #expect(try f.library.ledger().songs.isEmpty)
     }
 
     @Test func otherAndPlain() throws {
@@ -98,7 +98,7 @@ struct AndroidUpdateTests {
         try f.library.apply(mounted: [])
         let before = try payloadFiles(f.mods.appendingPathComponent("applied").path)
         let pointer = try Data(contentsOf: f.mods.appendingPathComponent("current"))
-        let audioURL = try appliedFile(f.mods, "rom_switch/rom/sound/song/pv_983.ogg")
+        let audioURL = try appliedFile(f.mods, "rom_switch/rom/sound/song/pv_040.ogg")
         for name in [chart, audio] { try FileManager.default.removeItem(at: patch.appendingPathComponent(name)) }
         let merged = try send(f, patch, time: "1")
         #expect(try merged["updateRule"].text == "U04")
@@ -114,7 +114,7 @@ struct AndroidUpdateTests {
         #expect(view.files[chart]?.from == firstKey)
         #expect(try view.files[db]?.from == merged["input"].text)
         try f.library.apply(mounted: [])
-        #expect(try appliedFile(f.mods, "rom_switch/rom/sound/song/pv_983.ogg") == audioURL)
+        #expect(try appliedFile(f.mods, "rom_switch/rom/sound/song/pv_040.ogg") == audioURL)
         let next = try source(f, "next", charts: [2])
         let script = try f.folder("script")
         try config(script)
@@ -126,7 +126,7 @@ struct AndroidUpdateTests {
         #expect(try update["songs"].items[0]["revision"].text != merged["songs"].items[0]["revision"].text)
         try repeatImport(f, script)
         try f.library.apply(mounted: [])
-        #expect(try appliedFile(f.mods, "rom_switch/rom/sound/song/pv_983.ogg") == audioURL)
+        #expect(try appliedFile(f.mods, "rom_switch/rom/sound/song/pv_040.ogg") == audioURL)
         #expect(try !f.library.list()["pending"].boolean)
     }
 
@@ -171,7 +171,7 @@ struct AndroidUpdateTests {
         #expect(try kept.row["originalSha256"].text == sha256(movie1))
         #expect(try digest(kept.url.path) != sha256(movie1))
         try f.library.apply(mounted: [])
-        let path = "rom_switch/rom/movie/pv_983.mp4"
+        let path = "rom_switch/rom/movie/pv_040.mp4"
         #expect(try appliedFile(f.mods, path).path == kept.url.path)
         let patch = try f.folder("patch")
         try config(patch)
@@ -209,7 +209,7 @@ struct AndroidUpdateTests {
             #expect(try contents.files[movie]?.row["originalSha256"].text == sha256(oldBytes))
         }
         try f.library.apply(mounted: [])
-        let actual = try appliedFile(f.mods, "rom_switch/rom/movie/pv_983.mp4")
+        let actual = try appliedFile(f.mods, "rom_switch/rom/movie/pv_040.mp4")
         #expect(actual.path == contents.files[complete ? mp4 : movie]?.url.path)
     }
 
@@ -470,13 +470,13 @@ extension AndroidUpdateTests {
         let f = try DeviceFixture(), root = try hidden(f, table: table)
         let original = "e9f272ab37845220ee974babaa9e85006b429b8e1af51acafc7136782e2fa818"
         let variant = "c49d107cdd9e3f3974d338f04eee68bdaa9551c29682a9076625ec2e3e19b82c"
-        try stableBatch(f, root) { pack in
+        try stableBatch(f, root) { pack throws in
             #expect(try numbers(pack) == [40, 41, 42])
             #expect(try pack["songs"].items.first?["revision"].text == original)
             let active = try f.library.list()["packs"].items[0]
             #expect(try numbers(active) == [40, 41, 42])
             #expect(try active["songs"].items.first?["revision"].text == original)
-            let actual = try appliedFile(f.mods, "rom_switch/rom/script/pv_983_easy.dsc")
+            let actual = try appliedFile(f.mods, "rom_switch/rom/script/pv_040_easy.dsc")
             #expect(try digest(actual.path) == "216bcf7ef0fb50e3314df14666428a85238f6709d7de49caa058516d6541d19f")
         }
         let first = f.root.appendingPathComponent("standalone")
@@ -494,12 +494,11 @@ extension AndroidUpdateTests {
         let second = try source(f, "bundle/02", first: 41, charts: [2])
         try FileManager.default.moveItem(at: first.appendingPathComponent(audio), to: second.appendingPathComponent(audio))
         if patch { try FileManager.default.removeItem(at: second.appendingPathComponent("rom/script/pv_041_easy.dsc")) }
-        try stableBatch(f, root) { pack in
+        try stableBatch(f, root) { pack throws in
             #expect(try numbers(pack) == [41])
             #expect(pack.get("updateRule")?.pythonString == (patch ? "U04" : nil))
-            let rows = try f.library.ledger().songs
-            #expect(try rows.map { try $0["original"].integer } == [41])
-            #expect(try rows.map { try $0["slot"].integer } == [983])
+            #expect(try pack["songs"].items[0]["slot"].integer == 41)
+            #expect(try f.library.ledger().songs.isEmpty)
         }
     }
 
@@ -611,13 +610,15 @@ extension AndroidUpdateTests {
         #expect(try numbers(batch(f, root, "A")[1]) == [41])
         try FileManager.default.moveItem(at: first, to: root.appendingPathComponent("03"))
         #expect(try numbers(batch(f, root, "B")[1]) == [40])
-        _ = try send(f, source(f, "third", first: 42))
+        let third = try send(f, source(f, "third", first: 42))
+        #expect(try third["songs"].items[0]["slot"].integer == 42)
         #expect(try numbers(batch(f, root, "C")[1]) == [40])
-        #expect(try f.library.ledger().songs.map { try $0["original"].integer } == [40, 41, 42])
+        #expect(try f.library.list()["packs"].items[0]["songs"].items[0]["slot"].integer == 40)
+        #expect(try f.library.ledger().songs.isEmpty)
     }
 
     @Test(arguments: ["启用", "停用", "换包", "整批"]) func replayEnabled(_ mode: String) throws {
-        // GROUP-ENABLE。开关只改变预览，入库成功后才补登记。整批只看最终入选的歌。
+        // GROUP-ENABLE。开关只改变预览，原号歌重导不写登记。整批只看最终入选的歌。
         let f = try DeviceFixture(), seed = try source(f, "seed", first: 42)
         try put(seed, "config.toml", "name='甲'\nauthor='A'\ninclude=['.']\nenabled=false\n")
         let id = try send(f, seed)["id"].text
@@ -642,19 +643,19 @@ extension AndroidUpdateTests {
         let file = f.mods.appendingPathComponent("ledger.json"), initial = try Data(contentsOf: file)
         try f.library.setEnabled(id, enabled: true)
         let slot = try f.library.list()["packs"].items[0]["songs"].items[0]["slot"].integer
+        #expect(slot == expected)
         #expect(try Data(contentsOf: file) == initial)
         if mode == "换包" {
-            _ = try send(f, source(f, "new", first: 13))
-            #expect(try f.library.ledger().songs.map { try $0["original"].integer } == [13])
+            let changed = try send(f, source(f, "new", first: 13))
+            #expect(try changed["songs"].items[0]["slot"].integer == 13)
+            #expect(try f.library.ledger().songs.isEmpty)
             return
         }
         let before = try payloadFiles(f.mods.path)
-        _ = try batch(f, root, "B")
-        let after = try payloadFiles(f.mods.path), rows = try f.library.ledger().songs
-        #expect(try Data(contentsOf: file) != initial)
-        #expect(try before.merging(["ledger.json": after["ledger.json"]]).matches(after))
-        #expect(try rows.map { try $0["original"].integer } == [expected])
-        #expect(try rows.map { try $0["slot"].integer } == [slot])
+        let replay = try #require(batch(f, root, "B").last)
+        #expect(try replay["songs"].items.map { try $0["slot"].integer } == [slot])
+        #expect(try before.matches(payloadFiles(f.mods.path)))
+        #expect(try f.library.ledger().songs.isEmpty)
         if mode == "启用" {
             try repeatImport(f, root)
             try f.library.apply(mounted: [])
@@ -735,7 +736,7 @@ extension AndroidUpdateTests {
                 try #require(packs.count == (nested ? 2 : 1))
                 #expect(try packs[0]["inputs"]["accepted"].integer == (songTable ? 2 : 1))
                 #expect(try numbers(packs[0]) == [40])
-                #expect(try packs[0]["songs"].items[0]["slot"].integer == 983)
+                #expect(try packs[0]["songs"].items[0]["slot"].integer == 40)
                 if nested { #expect(try numbers(packs[1]) == [80]) }
                 if applied { #expect(try !listing["pending"].boolean) }
                 let files = try snapshot(f)

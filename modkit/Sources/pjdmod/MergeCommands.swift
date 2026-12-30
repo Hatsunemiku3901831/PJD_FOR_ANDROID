@@ -26,7 +26,7 @@ let mergeCommands: [String: Operation] = [
     "edan-mods-plan": { request in
         let occupied = try Set(request["occupied"].items.map { try $0.integer } + request["reserved"].items.map { try $0.integer })
         let result = try songPlan(request["pending"].entryPairs, previous: request["previous"].items, preset: request["preset"].text,
-                                  occupied: occupied, artSpace: request["art_space"].integer)
+                                  occupied: occupied, artSpace: request["art_space"].integer, songMax: request["song_max"].integer)
         return ["plan": result.plan, "notices": .strings(result.notices)]
     },
     "edan-mods-prepare": { request in

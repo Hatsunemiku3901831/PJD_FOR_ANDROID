@@ -27,14 +27,14 @@ struct AndroidSceneLyricTests {
         try pack.put("script/pv_101_hard.dsc", sceneWords(1, [200, 14, 9, 5, 0, -1]))
         let revision = "f9d965a867b80cf75c994e2dc020fcc4197da0b2de41be7279c2d98ab2bd5efc"
         try pack.check("3d", revision: revision)
-        #expect(try pack.bytes("script/pv_983_easy_3d.dsc") == sceneWords(0, [1, 0, 0, 2, 2, 3]))
-        #expect(try pack.bytes("script/pv_983_hard_3d.dsc") == sceneWords(1, [2, 3, 2, 0, 1, 0]))
+        #expect(try pack.bytes("script/pv_101_easy_3d.dsc") == sceneWords(0, [1, 0, 0, 2, 2, 3]))
+        #expect(try pack.bytes("script/pv_101_hard_3d.dsc") == sceneWords(1, [2, 3, 2, 0, 1, 0]))
         let fields = try looseProperties(pack.bytes("dlc_patch_pv_db.txt"))
-        let used = fields.filter { $0.key.hasPrefix("pv_983.lyric") }
+        let used = fields.filter { $0.key.hasPrefix("pv_101.lyric") }
         var expected = SongFields()
         for (key, values) in [("lyric", ["甲", "乙", "甲乙"]), ("lyric_en", ["A", "B", "AB"]),
                               ("lyric_cn", ["甲", "乙", "甲乙"]), ("lyric_ro", ["a", "b", "ab"])] {
-            for (i, value) in values.enumerated() { expected["pv_983.\(key).00\(i + 1)"] = value }
+            for (i, value) in values.enumerated() { expected["pv_101.\(key).00\(i + 1)"] = value }
         }
         #expect(used == expected)
         #expect(try String(decoding: voiceRoster(pack.f), as: UTF8.self).contains("\t" + revision + "\t"))
@@ -98,13 +98,13 @@ extension AndroidSceneLyricTests {
             let row = try voiceRow(lib, id)
             let revision = on || slots ? sceneRevision : "c49d107cdd9e3f3974d338f04eee68bdaa9551c29682a9076625ec2e3e19b82c"
             #expect(try row["title"].text == (on ? "甲" : "乙"))
-            #expect(try row["revision"].text == revision && row["slot"].integer == 983)
+            #expect(try row["revision"].text == revision && row["slot"].integer == 820)
             try pack.verify(lib, on || slots ? "3d" : "cover", index: i)
             if slots {
                 let extra = try looseProperties(pack.bytes("dlc_patch_pv_field.txt"))
-                #expect(extra == ["pv_983.difficulty.easy.0.field.01.stage": on ? "STG_OFFICIAL" : "STG_SECOND"])
+                #expect(extra == ["pv_820.difficulty.easy.0.field.01.stage": on ? "STG_OFFICIAL" : "STG_SECOND"])
             }
-            #expect(try voiceRoster(f) == Data("983\t\(id)-820/pv-820\t\(revision)\t0\n".utf8))
+            #expect(try voiceRoster(f) == Data("820\t\(id)-820/pv-820\t\(revision)\t0\n".utf8))
         }
     }
 
@@ -232,7 +232,7 @@ extension AndroidSceneLyricTests {
             #expect(try voiceRow(f.library, original)["title"].text == (i == 0 ? "乙" : "甲"))
             try pack.verify(f.library, "3d", index: i)
             let extra = try looseProperties(pack.bytes("dlc_patch_pv_field.txt"))
-            #expect(extra == ["pv_983.field.01.stage": "STG_OFFICIAL", "pv_983.field.02.stage": "STG_SECOND"])
+            #expect(extra == ["pv_101.field.01.stage": "STG_OFFICIAL", "pv_101.field.02.stage": "STG_SECOND"])
         }
     }
 
@@ -257,7 +257,7 @@ extension AndroidSceneLyricTests {
         try pack.put("wind_demo.txt", data)
         try pack.check("3d", revision: sceneRevision)
         let fields = try looseProperties(pack.bytes("dlc_patch_pv_db.txt"))
-        #expect(fields["pv_983.field.01.stage"] == nil && fields["pv_983.use_osage_play_data"] == "false")
+        #expect(fields["pv_101.field.01.stage"] == nil && fields["pv_101.use_osage_play_data"] == "false")
         #expect(try pack.bytes("stage_param/bits.col") == data)
         #expect(try pack.bytes("wind_demo.txt") == data)
     }
@@ -273,8 +273,8 @@ extension AndroidSceneLyricTests {
         try pack.verify(f.library, "3d")
         let db = try looseProperties(pack.bytes("dlc_patch_pv_db.txt"))
         let extra = try looseProperties(pack.bytes("dlc_patch_pv_field.txt"))
-        #expect(db["pv_983.difficulty.easy.0.field.01.stage"] == "STG_SECOND")
-        #expect(db["pv_983.field.01.stage"] == nil && extra["pv_983.field.01.stage"] == "STG_OFFICIAL")
+        #expect(db["pv_101.difficulty.easy.0.field.01.stage"] == "STG_SECOND")
+        #expect(db["pv_101.field.01.stage"] == nil && extra["pv_101.field.01.stage"] == "STG_OFFICIAL")
     }
 
     @Test func droppedMissing() throws {
@@ -296,7 +296,7 @@ extension AndroidSceneLyricTests {
         #expect(Set(db.keys).isDisjoint(with: extra.keys))
         let all = db.merging(extra) { _, second in second }
         for (name, a, b) in [(list, "LIGHT_ONE", "LIGHT_TWO"), (frames, "3", "8")] {
-            let key = "pv_983." + name
+            let key = "pv_101." + name
             #expect(all[key + "length"] == "2" && all[key + "0"] == a && all[key + "1"] == b)
             #expect(all[key + "2"] == nil)
         }
@@ -314,7 +314,7 @@ extension AndroidSceneLyricTests {
             try f.library.setOrder(order)
             try pack.verify(f.library, "3d", index: index)
             let db = try looseProperties(pack.bytes("dlc_patch_pv_db.txt"))
-            #expect(db["pv_983.field.01.stage"] == "STG_SHARED")
+            #expect(db["pv_101.field.01.stage"] == "STG_SHARED")
             let stages = try stageRows(pack.bytes("dlc_patch_stage_data.bin"))
             #expect(stages.map(\.name) == ["STG_SHARED"])
         }

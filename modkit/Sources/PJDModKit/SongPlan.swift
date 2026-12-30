@@ -72,7 +72,8 @@ package func convertReady(_ folder: URL, pid: String, root: URL, slot: Int, lock
     return ["id": .string(pid), "slot": .int(slot), "lock": .string(lock)]
 }
 
-package func songPlan(_ pending: [(String,JSON)], previous: [JSON], preset: String, occupied: Set<Int>, artSpace: Int)
+package func songPlan(_ pending: [(String,JSON)], previous: [JSON], preset: String, occupied: Set<Int>,
+                      artSpace: Int, songMax: Int)
     throws -> (plan: JSON, notices: [String]) {
     let fromJP = preset == "jp"
     let space = fromJP ? artSpace : wideCapacity - edenSets
@@ -88,8 +89,7 @@ package func songPlan(_ pending: [(String,JSON)], previous: [JSON], preset: Stri
     }
     let previews = fromJP && !bindings.isEmpty ? previewGroups.count : 0
     var book = try AndroidLedger(songs: previous)
-    let result = try book.numberSongs(candidates, installed: Set(candidates.map(\.pack)),
-                                      occupied: occupied, artSpace: space - previews)
+    let result = try book.numberSongs(candidates, occupied: occupied, songMax: songMax, artSpace: space - previews)
     let rows = try result.assigned.sorted { $0.value < $1.value }.map {
         try songs[$0.key]!.merging(["slot": .int($0.value)])
     }

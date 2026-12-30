@@ -126,16 +126,16 @@ struct AndroidRootTests {
         try f.library.apply(mounted: [])
         let db = try appliedFile(f.mods, databasePath)
         let songs = try parsePV(Data(contentsOf: db), db.path).songs
-        #expect(songs[983]?["song_name"] == "乙")
-        #expect(songs[983]?["difficulty.hard.0.script_file_name"] != nil)
-        #expect(songs[983]?["difficulty.easy.0.script_file_name"] == nil)
-        #expect(songs[984]?["song_name"] == "甲")
-        #expect(songs[984]?["difficulty.easy.0.script_file_name"] != nil)
-        #expect(songs[984]?["difficulty.hard.0.script_file_name"] == nil)
+        #expect(songs[820]?["song_name"] == "乙")
+        #expect(songs[820]?["difficulty.hard.0.script_file_name"] != nil)
+        #expect(songs[820]?["difficulty.easy.0.script_file_name"] == nil)
+        #expect(songs[821]?["song_name"] == "甲")
+        #expect(songs[821]?["difficulty.easy.0.script_file_name"] != nil)
+        #expect(songs[821]?["difficulty.hard.0.script_file_name"] == nil)
         let table = try appliedFolder(f.mods).appendingPathComponent("tables/roster.tsv")
         let actual = try String(contentsOf: table, encoding: .utf8)
-        #expect(actual == "983\tmods-a-559aead0-820/pv-820\t\(hard)\t0\n"
-                + "984\tmods-a-559aead0-821/pv-821\t\(easy)\t0\n")
+        #expect(actual == "820\tmods-a-559aead0-820/pv-820\t\(hard)\t0\n"
+                + "821\tmods-a-559aead0-821/pv-821\t\(easy)\t0\n")
         // R04。独立命令行列歌也按相同规则查配置、选登记，不依赖导入后的库。
         try FileManager.default.moveItem(at: folder.appendingPathComponent("config.toml"),
                                         to: folder.appendingPathComponent("CONFIG.TOML"))

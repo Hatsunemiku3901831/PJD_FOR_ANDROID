@@ -14,13 +14,13 @@ class PackVerifyTest(unittest.TestCase):
                          background="movie", with_core="movie")
         self.expected = {"自制": dict(id="demo", kind="歌曲", bytes=3, total=1, accepted=1,
                                   costumes=0, hair=0, items=0, resources=0, songs={700: self.song})}
-        self.row = dict(id=self.id, original=700, slot=983, status="ok", revision="a" * 64,
+        self.row = dict(id=self.id, original=700, slot=24575, status="ok", revision="a" * 64,
                         charts={"a.dsc": dict(difficulty="extreme", edition=1, revision="b" * 64)},
                         pv={"charts": []})
         self.pack = dict(id="demo", enabled=True, songs=[self.row], costumes=[], items=[], resources=[], notes=[])
         self.listing = dict(packs=[self.pack], pv={self.id: {"shown": "movie"}}, pending=False,
                             shortage=0, deferred=[], bootError=None)
-        self.roster = f"983\t{self.key}\t{'a' * 64}\t2\n".encode()
+        self.roster = f"24575\t{self.key}\t{'a' * 64}\t2\n".encode()
 
     def result(self):
         return verify(self.expected, self.listing, self.roster, "single")
@@ -29,7 +29,7 @@ class PackVerifyTest(unittest.TestCase):
         result = self.result()
         self.assertEqual((result["songs"], result["fixed"], result["ordinary"]), (1, 0, 1))
         self.row["slot"] = 700
-        self.roster = self.roster.replace(b"983", b"700")
+        self.roster = self.roster.replace(b"24575", b"700")
         with self.assertRaisesRegex(ValueError, "700"):
             self.result()
 
@@ -68,17 +68,13 @@ class PackVerifyTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "700"):
             self.result()
 
-    def test_slot_is_reserved_even_when_fixed_pack_is_absent(self):
-        self.row["slot"] = 837
-        self.roster = self.roster.replace(b"983", b"837")
-        with self.assertRaisesRegex(ValueError, "837"):
-            self.result()
+    def test_fixed_identity_does_not_force_an_old_slot(self):
         self.song.update(slot=837, lock="c" * 64)
-        self.pack["notes"].append(f"{self.id} 内容与固定表的 lock 不同，沿用固定曲号和成绩身份")
+        self.pack["notes"].append(f"{self.id} 内容与固定表的 lock 不同，沿用固定成绩身份")
         result = self.result()
         self.assertEqual((result["fixed"], result["ordinary"], result["lock_notes"]), (1, 0, 1))
-        self.row["slot"] = 983
-        with self.assertRaisesRegex(ValueError, "固定号"):
+        self.row["slot"] = 837
+        with self.assertRaisesRegex(ValueError, "837"):
             self.result()
 
     def test_discarded_chart_requires_the_right_difficulty_and_reason(self):

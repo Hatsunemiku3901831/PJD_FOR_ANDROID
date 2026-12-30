@@ -16,7 +16,8 @@ struct AndroidEdenTests {
         let locations = try JSON.read(folder.appendingPathComponent("locations.json").path)
         let mods = try URL(fileURLWithPath: locations["mods"].text)
         let rules = try JSON.read(locations["rules"].text)
-        let rows = try assignments(mods, occupied: officialIDs(rules["pools"]["SONG"]))
+        let pool = try rules["pools"]["SONG"]
+        let rows = try assignments(mods, occupied: officialIDs(pool), songMax: pool["max"].integer)
         let chosen: Set<Int> = [3319, 3328, 3332, 3336, 3337, 3347, 3358]
         let tracks = try discoverSongs(mods.appendingPathComponent("Doatz Song Pack"), device: true)
         let songs = try tracks.filter { chosen.contains($0.pv) }.map {
@@ -26,7 +27,7 @@ struct AndroidEdenTests {
         try output.save(folder.appendingPathComponent("result.json").path)
     }
 
-    private func assignments(_ mods: URL, occupied: Set<Int>) throws -> [JSON] {
+    private func assignments(_ mods: URL, occupied: Set<Int>, songMax: Int) throws -> [JSON] {
         let folders = try FileManager.default.contentsOfDirectory(atPath: mods.path)
             .filter { $0.hasPrefix("Eden") && $0.hasSuffix("Pack") }
             .sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
@@ -52,14 +53,15 @@ struct AndroidEdenTests {
         }
         var ledger = AndroidLedger()
         let candidates = entries.map(\.song)
-        let result = try ledger.assign(.song, order: AndroidNumbers.songOrder(occupied: occupied),
-                                       candidates: candidates, installed: Set(candidates.map(\.pack)))
+        let result = try ledger.numberSongs(candidates, occupied: occupied, songMax: songMax, artSpace: candidates.count)
         return try entries.map { folder, song in
             let slot = try #require(result.assigned[song.id])
             let identity = try SongIdentity(["slot": .int(slot), "charts": [:],
                                              "key": .string("\(song.id)/pv-\(song.original)")])
+            let eden = AndroidNumbers.eden[song.original]
+            let lock: JSON = eden.flatMap { $0.id == song.id ? JSON.string($0.lock) : nil } ?? .null
             return ["folder": .string(folder), "pack": .string(song.pack), "original": .int(song.original),
-                    "id": .string(song.id), "slot": .int(identity.slot), "key": .string(identity.key)]
+                    "id": .string(song.id), "slot": .int(identity.slot), "key": .string(identity.key), "lock": lock]
         }
     }
 

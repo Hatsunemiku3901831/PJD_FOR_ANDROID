@@ -256,30 +256,31 @@ class SceneSharingTests(unittest.TestCase):
         ids = sharing.package_ids("shared")
         entries = sharing.songs("shared", 2, ids)
         self.assertEqual([(row["original"], row["slot"], row["revision"]) for row in entries],
-                         [(701, 983, verify.S_REVISION), (712, 985, verify.A_REVISION)])
-        # 停用 A 时 B 留在 985，不能删除 B 或把成绩挪到 A 的 984。
+                         [(701, 701, verify.S_REVISION), (712, 712, verify.A_REVISION)])
+        # 停用 A 时 B 留在 712，不能删除 B 或把成绩挪到 A 的 711。
         with tempfile.TemporaryDirectory() as tmp:
             step = Path(tmp) / "shared/2"
             (step / "tables").mkdir(parents=True)
             plan = {"order": [ids["M"], ids["B"], ids["A"]], "disabled": [ids["A"]]}
             (step / "order.json").write_text(json.dumps(plan), encoding="utf-8")
             report = {"songs": entries, "after": {entry["id"]: {} for entry in entries}}
-            line = f"983\tmods-shared-a4d26868-701/pv-701\t{verify.S_REVISION}\t0\n"
-            for bad in ("", f"984\tmods-source-b-3fed1345-712/pv-712\t{verify.A_REVISION}\t0\n",
-                        f"985\tmods-source-b-3fed1345-712/pv-712\t{verify.S_REVISION}\t0\n"):
+            line = f"701\tmods-shared-a4d26868-701/pv-701\t{verify.S_REVISION}\t0\n"
+            for bad in ("", f"711\tmods-source-b-3fed1345-712/pv-712\t{verify.A_REVISION}\t0\n",
+                        f"712\tmods-source-b-3fed1345-712/pv-712\t{verify.S_REVISION}\t0\n"):
                 (step / "tables/roster.tsv").write_bytes((line + bad).encode())
                 with self.assertRaisesRegex(ValueError, "成绩歌单"):
                     sharing.verify_step(step, {}, report, {}, {})
 
     def test_disabled_files(self):
-        slots = {983, 985}
-        paths = {model.SONGS + "script/pv_983_easy.dsc", model.SONGS + "script/pv_985_easy.dsc",
-                 model.LAYER + "script/pv_983_easy_3d.dsc"}
-        sharing.check_slots({1, 2, *slots}, paths, slots, {983})
+        slots = {701, 712}
+        paths = {model.SONGS + "script/pv_701_easy.dsc", model.SONGS + "script/pv_712_easy.dsc",
+                 model.LAYER + "script/pv_701_easy_3d.dsc"}
+        base = dict.fromkeys({1, 2, *slots})
+        sharing.check_slots(base, paths, slots, {701})
         with self.assertRaisesRegex(ValueError, "基础歌表"):
-            sharing.check_slots(slots | {984}, paths, slots, {983})
+            sharing.check_slots(base | {711: None}, paths, slots, {701})
         with self.assertRaisesRegex(ValueError, "谱面映射"):
-            sharing.check_slots(slots, paths | {model.SONGS + "script/pv_984_easy.dsc"}, slots, {983})
+            sharing.check_slots(base, paths | {model.SONGS + "script/pv_711_easy.dsc"}, slots, {701})
 
     def test_collision_model(self):
         # 两包的源网格都是 4，第二包的模型归档、贴图表或材质一旦串给第一包就要失败。

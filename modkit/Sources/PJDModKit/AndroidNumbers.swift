@@ -33,26 +33,24 @@ package struct AndroidNumberResult {
 package enum AndroidNumbers: String, CaseIterable {
     case song = "songs", module = "modules", item = "items"
 
-    // 与上游使用同一份版本表。没有安装 Eden 时也保留所有固定位置。
-    package static let eden: [Int:(id: String, slot: Int, lock: String)] = Dictionary(
+    // Eden 继续沿用版本表里的歌曲身份和声明锁。
+    package static let eden: [Int:(id: String, lock: String)] = Dictionary(
         uniqueKeysWithValues: try! edenPacks.map { row in
             let id = try row["id"].text
             let original = Int(id.split(separator: "-").last!)!
-            return try (original, (id, row["slot"].integer, row["lock"].text))
+            return try (original, (id, row["lock"].text))
         })
-    package static let fixed = Dictionary(uniqueKeysWithValues: eden.values.map { ($0.id, $0.slot) })
-    private static let reserved = Set(try! featureConfig["reservedSlots"].items.map { try $0.integer })
-    static let unavailable = reserved.union(fixed.values)
+    private static let edenIDs = Set(eden.values.map(\.id))
 
     // 请求和旧两列登记都可能省略包身份。预制单曲包允许用数字结尾，不能只看末段。
     static func songParts(_ id: String) -> (pack: String, original: Int?) {
         let dml = id.wholeMatch(of: #/mods-[a-z0-9][a-z0-9-]{0,31}-[0-9a-f]{8}-[0-9]+/#) != nil
-        guard dml || fixed[id] != nil, let separator = id.lastIndex(of: "-") else { return (id, nil) }
+        guard dml || edenIDs.contains(id), let separator = id.lastIndex(of: "-") else { return (id, nil) }
         return (String(id[..<separator]), Int(id[id.index(after: separator)...]))
     }
 
     static func matchesSong(_ id: String, pack: String, original: Int?) -> Bool {
-        if fixed[id] != nil { return original.flatMap { eden[$0]?.id } == id }
+        if edenIDs.contains(id) { return original.flatMap { eden[$0]?.id } == id }
         let owner = id == pack ? songParts(id).pack : pack
         if id == owner { return true }
         guard let original else { return false }
@@ -61,7 +59,7 @@ package enum AndroidNumbers: String, CaseIterable {
 
     var range: ClosedRange<Int> {
         switch self {
-        case .song: 1...999
+        case .song: 1...maxSourcePV
         case .module: 1...1023
         case .item: 0...1535
         }
@@ -69,24 +67,17 @@ package enum AndroidNumbers: String, CaseIterable {
 
     var full: String {
         switch self {
-        case .song: "曲号用完了，停用别的包就能放进来"
+        case .song: "封面图集满了，停用别的包就能放进来"
         case .module: "衣装号用完了，停用其他衣装就能放进来"
         case .item: "发型和配饰号用完了，停用其他发型或配饰就能放进来"
         }
     }
 
-    package static func songOrder(occupied: Set<Int>) -> [Int] {
-        let order = Array(983...999) + (1...982).reversed()
-        return order.filter { !occupied.contains($0) && !unavailable.contains($0) }
-    }
-
     package func order(occupied: Set<Int>) -> [Int] {
-        if self == .song { return Self.songOrder(occupied: occupied) }
-        return range.filter { !occupied.contains($0) }
+        range.filter { !occupied.contains($0) }
     }
 
-    fileprivate func admit(_ candidates: [AndroidNumber], fixed: [String:Int],
-                           result: inout AndroidNumberResult) throws -> [AndroidNumber] {
+    func admit(_ candidates: [AndroidNumber], result: inout AndroidNumberResult) throws -> [AndroidNumber] {
         var seen = Set<String>(), selected = [AndroidNumber]()
         for candidate in candidates {
             let id = candidate.id
@@ -101,14 +92,12 @@ package enum AndroidNumbers: String, CaseIterable {
                 result.invalid[id] = "原曲号 \(candidate.original) 与歌曲身份 \(id) 不符"
                 continue
             }
-            if fixed[id] == nil {
-                if result.remaining == 0 {
-                    result.deferred.append(id)
-                    result.notices[id] = full
-                    continue
-                }
-                result.remaining -= 1
+            if result.remaining == 0 {
+                result.deferred.append(id)
+                result.notices[id] = full
+                continue
             }
+            result.remaining -= 1
             selected.append(candidate)
         }
         return selected
@@ -121,19 +110,18 @@ extension AndroidLedger {
     package mutating func assign(_ pool: AndroidNumbers, order: [Int], candidates: [AndroidNumber],
                                  installed: Set<String>, limit: Int = .max,
                                  recycle: Bool = true) throws -> AndroidNumberResult {
-        let fixed = pool == .song ? AndroidNumbers.fixed : [:]
-        let slots = pool == .song ? order.filter { !AndroidNumbers.unavailable.contains($0) } : order
+        let slots = order
         let available = Set(slots)
         try require(slots.count == available.count && slots.allSatisfy(pool.range.contains) && limit >= 0,
                     "\(pool.rawValue) 号池有重复或无效编号")
         let previous = records[pool, default: []]
-        for row in previous where fixed[row.id] == nil {
+        for row in previous {
             try require(available.contains(row.slot), "ledger.json：\(row.id) 的 \(row.slot) 号不在可用范围内")
         }
 
         var result = AndroidNumberResult(remaining: min(slots.count, limit))
-        let selected = try pool.admit(candidates, fixed: fixed, result: &result)
-        let protected = Set(selected.map(\.id)).union(fixed.keys)
+        let selected = try pool.admit(candidates, result: &result)
+        let protected = Set(selected.map(\.id))
         let prior = Dictionary(uniqueKeysWithValues: previous.indices.map { (previous[$0].id, $0) })
         let taken = Set(previous.map(\.slot))
         var fresh = slots.filter { !taken.contains($0) }.makeIterator()
@@ -145,7 +133,7 @@ extension AndroidLedger {
         for candidate in selected {
             let id = candidate.id
             let slot: Int
-            if let known = prior[id].map({ previous[$0].slot }) ?? fixed[id] ?? fresh.next() {
+            if let known = prior[id].map({ previous[$0].slot }) ?? fresh.next() {
                 slot = known
             } else if !recycle {
                 // 损坏恢复不能拿走旧登记。空号用尽时沿用 T14 的待用提示。
@@ -156,7 +144,6 @@ extension AndroidLedger {
                 guard let old = recycled.next() else { throw ModKitError("ledger.json：\(id) 找不到可回收的号") }
                 removed.insert(old.id)
                 slot = old.slot
-                if pool == .song { result.notices[id] = "这个曲号已重新分配，请检查播放列表" }
             }
             result.assigned[id] = slot
             let entry = AndroidRegistration(candidate, slot: slot)

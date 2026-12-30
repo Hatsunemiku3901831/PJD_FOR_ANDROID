@@ -37,8 +37,8 @@ struct AndroidSceneRootTests {
         #expect(db.groups.flatMap { $0.motions.map(\.name) } == ["PVQ00_TURN", "PVQ00_JUMP", "PVQ00_WAVE"])
         let text = try Data(contentsOf: appliedFile(f.mods, prefix + "dlc_patch_pv_field.txt"))
         let fields = try looseProperties(text)
-        #expect(fields["pv_983.motion.0"] == "PVQ00_TURN")
-        #expect(fields["pv_983.motion.1"] == "PVQ00_WAVE")
+        #expect(fields["pv_101.motion.0"] == "PVQ00_TURN")
+        #expect(fields["pv_101.motion.1"] == "PVQ00_WAVE")
     }
 
     private func converted(_ f: DeviceFixture, _ folder: URL) throws -> JSON {

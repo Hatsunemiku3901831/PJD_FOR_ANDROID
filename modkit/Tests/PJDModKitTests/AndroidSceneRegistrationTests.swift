@@ -82,8 +82,8 @@ struct AndroidSceneRegistrationTests {
         #expect(try pv["shown"].text == "3d")
         let table = try looseProperties(file("auth_3d/dlc_patch_auth_3d_db.bin"))
         #expect(table["category.length"] == "1" && table["uid.length"] == "1")
-        #expect(table["uid.0.category"] == "ITMPV983" && table["uid.0.value"] == "A LIVE")
-        #expect(try DeviceArchive(file("auth_3d/ITMPV983.farc")).member("LIVE.a3da") == Data([7]))
+        #expect(table["uid.0.category"] == "ITMPV101" && table["uid.0.value"] == "A LIVE")
+        #expect(try DeviceArchive(file("auth_3d/ITMPV101.farc")).member("LIVE.a3da") == Data([7]))
     }
 
     private func motions(_ root: URL, _ groups: [MotionGroup]) throws {
