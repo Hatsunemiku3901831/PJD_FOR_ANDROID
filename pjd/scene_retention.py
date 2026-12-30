@@ -121,7 +121,7 @@ def full_scene(layer, projection, paths):
     """701 的场景在原歌表，702 取补表。两首歌各有一组模型、机关和手持物。"""
     db = m.songs(m.properties(layer[m.DB].read_bytes()))
     extra = m.songs(m.properties(layer[m.FIELD].read_bytes()))
-    check(extra.keys() == {984}, "完整场景补表不只含 702")
+    check(extra.keys() == {702}, "完整场景补表不只含 702")
     stages = m.stages(layer[m.STAGE].read_bytes())
     groups, meshes = m.object_table(layer[m.OBJ].read_bytes())
     auth = m.auth_table(layer[m.AUTH].read_bytes())
