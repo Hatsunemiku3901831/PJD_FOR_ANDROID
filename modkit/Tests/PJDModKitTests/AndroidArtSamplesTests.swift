@@ -19,6 +19,11 @@ struct AndroidArtSamplesTests {
         for (name, number) in try request.get("tiles")?.pairs ?? [] {
             let pv = try number.integer, code = String(pv)
             let files = try inspectedPack(mods.appendingPathComponent(name)).files
+            if pv == 9981 {
+                let fixed = try androidArt(files, pv: 9998)
+                #expect(fixed.note?.contains("已用小图补了封面") == true)
+                #expect(try Jacket(fixed.cover).width == 448)
+            }
             let art = try androidArt(files, pv: pv)
             #expect(art.note == nil)
             let tile = try Artwork(art.thumbs).decode(code).2

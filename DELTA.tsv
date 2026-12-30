@@ -6,7 +6,7 @@ modkit/Sources/CDigest/Digest.c	new	S1、K1、K10	复用 liblzma 流式摘要，
 modkit/Sources/CDigest/include/CDigest.h	new	S1	隔离 liblzma 内部状态和 Swift 调用	否
 modkit/Sources/PJDModKit/AndroidPlatform.swift	new	S1、K1、F1	接上摘要、匿名映射和无 Objective-C 的闭包，移除影片占位，支持从缓冲区更新 SHA-256	否
 modkit/Sources/PJDModKit/Archive.swift	edit	S1、S2、K1、K2、K5	按解开字节预估空间，统一处理跳过目录、分卷、取消和写入失败	是
-modkit/Sources/PJDModKit/DeviceCovers.swift	edit	S1、K1、K12、K14、K7、K10、H5	保留内置小图，非苹果系统使用自绘斜切小图，从有效索引取跨根封面和小图，统一转换时沿用按摘要核过的 Doatz 矩形校正，只校正满足整幅条件的 LOGO，供补图共用读图入口，小图从重排后的未压缩图集取像素，复用按登记表取图的入口，按片追加纹理，封面保留 BG、JK、LOGO 时略过附加的 IMAGE	是
+modkit/Sources/PJDModKit/DeviceCovers.swift	edit	S1、K1、K12、K14、K7、K10、H5、H6	保留内置小图，非苹果系统使用自绘斜切小图，从有效索引取跨根封面和小图，统一转换时沿用按摘要核过的 Doatz 矩形校正，只校正满足整幅条件的 LOGO，供补图共用读图入口，小图从重排后的未压缩图集取像素，复用按登记表取图的入口，按片追加纹理，封面保留 BG、JK、LOGO 时略过附加的 IMAGE，空曲名图布局拒用全透明封面	是
 modkit/Sources/PJDModKit/DeviceFormats.swift	edit	S1	仅在有 CryptoKit 时导入	是
 modkit/Sources/PJDModKit/DeviceInbox.swift	edit	S1	保留清单数据，隔开苹果文件协调和克隆	是
 modkit/Sources/PJDModKit/DeviceLibrary.swift	edit	S1、S2、K3、K2、K4、K5、K13、K6、K9、K8、K7、K10、M2	管理整库方案，开库验证清单与登记，暂存改动和结果一次发布，换底只重查启用包并共用当前底的资源表，预览和应用合计每首歌的可见提示，按待应用的包预览场景并接收可调整的限额，接收本次影片上限，汇总应用和转换期间的提示，图集上限改变时只重查涉及图集的包，复用同一份启用包换底重查，传可用空间时生成管理器列表	是
@@ -240,7 +240,7 @@ modkit/Tests/PJDModKitTests/AndroidSceneRetentionTests.swift	new	K9	按实物标
 modkit/Sources/PJDModKit/AndroidSceneHistory.swift	new	K9	按上次实物登记保号，逐件核对来源和改名后复用缓存	否
 modkit/Sources/PJDModKit/AndroidCovers.swift	new	K7、G5、H5	封面与小图互补，裁取小图中心放大为方形封面，生成占位图并修正整幅 LOGO，分开取封面与小图，格式 11 越界 LOGO 按透明度边界修正，用整张曲名纹理补空矩形	否
 modkit/Tests/PJDModKitTests/AndroidCoverTests.swift	new	K7、C4、G5、H3	核对方形补图尺寸及方向、读盘、矩形、分集和双级 BC5，另查独立组、容量、停用和回收，按原号优先和仅另发登记核对结果	否
-modkit/Tests/PJDModKitTests/AndroidArtSamplesTests.swift	new	K7、H5	回读真实与自制图集，核对矩形、纹理和提示，核对格式 11 纹理、矩形和解码像素，导出指定的真包小图	否
+modkit/Tests/PJDModKitTests/AndroidArtSamplesTests.swift	new	K7、H5、H6	回读真实与自制图集，核对矩形、纹理和提示，核对格式 11 纹理、矩形和解码像素，导出指定的真包小图，核对 9998 透明 JK 由小图补成封面	否
 modkit/Sources/PJDModKit/AndroidFont.swift	new	K7	取最终生效的歌与衣装名	否
 modkit/Tests/PJDModKitTests/AndroidFontTests.swift	new	K7	验证满格取舍、字表、额外字形和缺字，独立导出并对照额外字形名单	否
 modkit/Sources/CDigest/X86SHA256.h	new	K10	Linux x86_64 支持 SHA 扩展时用处理器指令计算整块	否

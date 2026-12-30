@@ -42,6 +42,9 @@ func normalCover(_ file: URL, _ code: String) throws -> Data {
     for part in art.parts { data.append(part) }
     let cover = try farcPack("spr_sel_pv\(code).bin", data)
     _ = try Artwork(cover).coverNames()
+    // 空 LOGO 的包也可能整张 JK 透明，先排除它，让有小图的歌照常补封面。
+    let logo = try SpriteBounds(set.rows[picked[2]])
+    if logo.width == 0 && logo.height == 0 { _ = try Jacket(cover) }
     return cover
 }
 
