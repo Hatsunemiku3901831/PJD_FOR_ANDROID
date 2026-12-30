@@ -1,0 +1,19 @@
+{
+  "id": "pv-range",
+  "name": "PVRange",
+  "kind": "function",
+  "version": "1.0",
+  "target": {
+    "title": "0100F3100DA46000",
+    "versions": ["1.0.9"]
+  },
+  "provides": {"PVRange": "1.0"},
+  "replaces": [],
+  "requires": [],
+  "conflicts": [],
+  "params": {},
+  "sources": {"native/next_pv.h": "dm/host/next_pv.h"},
+  "gates": [282, 538],
+  "env": {},
+  "options": {}
+}

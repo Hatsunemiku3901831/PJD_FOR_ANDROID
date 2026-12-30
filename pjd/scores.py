@@ -35,6 +35,7 @@ def occupied(profile):
 
 def header(profile):
     charts = official(profile)
+    maximum = json.loads((profile / "modkit.json").read_bytes())["pools"]["SONG"]["max"]
     build = json.loads((profile / "content-lock.json").read_bytes())["build"]
     address, = (row.offset for row in hooks.rows(profile / "hooks.tsv")
                 if row.kind == "data" and row.feature == "song-limit")
@@ -42,8 +43,9 @@ def header(profile):
     masks = ",".join(f"[{pv}]={a + 2*b}" for pv, (a, b) in charts.items())
     ids = ",".join(f"[{pv}]=1" for pv in charts)
     return (f'#pragma once\n#define PJD_SCORE_BUILD "{build[:32]}"\n#define PJD_SCORE_OFFSET {address:#x}\n'
-            f'static const unsigned char pjd_official[1000] = {{{ids}}};\n'
-            f'static const unsigned char pjd_editions[1000] = {{{masks}}};\n')
+            f'#define PJD_PV_MAX {maximum}\n'
+            f'static const unsigned char pjd_official[PJD_PV_MAX + 1] = {{{ids}}};\n'
+            f'static const unsigned char pjd_editions[PJD_PV_MAX + 1] = {{{masks}}};\n')
 
 
 def extract(cfg):

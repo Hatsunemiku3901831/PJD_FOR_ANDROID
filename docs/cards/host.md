@@ -22,7 +22,7 @@
 
 **功能插件**
 
-【静】[安卓名单](../../profiles/v589824/0100F3100DA46000/features.json)里的 `enabled` 只管模块生成，独立于苹果和内核的同名文件。设备条件按真处理，内容类插件也须明确列名。原有 `play-events` 保留三个观察点，`autoplay` 的开关仍由测试会话控制。下表列出 PJDIOS 的 14 个插件及安卓侧的 `dlc-patch` 和 `thumb-sets`。
+【静】[安卓名单](../../profiles/v589824/0100F3100DA46000/features.json)里的 `enabled` 只管模块生成，独立于苹果和内核的同名文件。设备条件按真处理，内容类插件也须明确列名。原有 `play-events` 保留三个观察点，`autoplay` 的开关仍由测试会话控制。下表列出 PJDIOS 的 14 个插件及安卓侧的 `dlc-patch`、`pv-range` 和 `thumb-sets`。
 
 | 名字 | 安卓安排 | 理由 |
 | --- | --- | --- |
@@ -32,6 +32,7 @@
 | `high-frame-rate`、`motion-step` | C3 一起启用 | 【静】两档共用一份按 120 生成的改写。切换屏幕节拍不重新生成模块 |
 | `wide-sprites` | C7 已启用 | 改 13 处，读取底或应用层的[宽表](../formats/spr_db.md) |
 | `dlc-patch` | C7 已启用 | 改一处，未装 DLC 11 和 15 时也搜索补丁目录 |
+| `pv-range` | 【实】日版 1.0.9 | 普通模式枚举到曲号池上限。26 号门从 1000 起按生效歌单跳过空号，高号不访问活动和演示标志表 |
 | `thumb-sets` | C4 仅电脑 | 25 号门配合两处调用改写，按[独立小图组](../formats/spr_db.md#独立小图组)批量请求、等待及复位 |
 | `zh-hans` | C8 仅电脑 | 没有模块改写，安卓走[贴图扩展](../../native/ext/texture.h)和[补字](lyrics.md)，不编译苹果宿主 |
 | `song-id`、`module-id` | 不启用 | 数据由内核使用 |

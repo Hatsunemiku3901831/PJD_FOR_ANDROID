@@ -6,6 +6,7 @@
     "motion-step",
     "play-events",
     "song-limit",
+    "pv-range",
     "long-lyrics",
     "chart-unlock",
     "device-names",
@@ -19,6 +20,9 @@
   },
   "copies": [
     {"feature": "high-frame-rate", "cut": "0x2010a4", "start": 8, "source": "0x2010ac", "size": 4},
-    {"feature": "high-frame-rate", "cut": "0x2010a4", "start": 16, "source": "0x2010b0", "size": 20}
+    {"feature": "high-frame-rate", "cut": "0x2010a4", "start": 16, "source": "0x2010b0", "size": 20},
+    {"feature": "pv-range", "cut": "0x5d29cc", "start": 0, "source": "0x5d29cc", "size": 4},
+    {"feature": "pv-range", "cut": "0x5d1bc8", "start": 0, "source": "0x5d1bc8", "size": 4},
+    {"feature": "pv-range", "cut": "0x5d1bc8", "start": 16, "source": "0x5d1bd0", "size": 12}
   ]
 }
