@@ -38,7 +38,9 @@ native/runtime/nxnative/dm/gfx/nvn/nvn_dirty.c	插行	N1	仅调试模拟器缺 E
 native/runtime/nxnative/dm/android/gfx_vk_exec_state.inc	插行	N1	调试模拟器的计数器频率与增量不符时，绘制计时用单调时钟	可
 native/runtime/nxnative/dm/android/gfx_vk_core.c	插行	B4	读入描述符池容量，建池和余量判断共用，记录开池数	可
 native/runtime/nxnative/dm/android/ext_descriptor_pool.h	新增	B4	按开关缩放描述符池并报告内存配置与池数	可
-native/runtime/nxnative/dm/android/gfx_vk_present.c	插行	B1、B5	绘制菜单附加行，按外部布局绘制按键，半屏摇杆不画	可
+native/runtime/nxnative/dm/android/gfx_vk_present.c	插行	B1、B5、LAT	绘制菜单附加行，按外部布局绘制按键，半屏摇杆不画，排上屏时刻时取屏幕周期并报告余量	可
+native/runtime/nxnative/dm/android/ext_present_phase.h	新增	LAT	按上屏余量微调游戏节拍，缩短成品帧等上屏的时间	可
+native/runtime/nxnative/dm/gfx/nvn/hle_nvn.c	插行	LAT	每帧按上屏余量挪动节拍	可
 native/runtime/nxnative/dm/host/hle_hid.c	插行	B5	清理未读的按下沿，调试时记录游戏读取的手柄状态变化	可
 native/runtime/nxnative/dm/android/overlay_layout.h	插行	B1、B6	仅在游戏页空位展示附加行，藏起不含成绩库的存档操作	可
 native/runtime/nxnative/dm/host/ext_hooks.h	新增	B1	为扩展的可写观察门保留独立类别	可

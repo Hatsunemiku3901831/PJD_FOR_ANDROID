@@ -18,6 +18,7 @@
 #include "rot_frag.spv.h"
 #include "sr_vert.spv.h"
 #include "sr_frag.spv.h"
+#include "ext_present_phase.h"
 
 __attribute__((weak)) ANativeWindow *dm_front_window(void) { return NULL; }
 __attribute__((weak)) int dm_external_active(void) { return 0; }
@@ -1228,7 +1229,9 @@ static uint64_t pace_desired(double period) {   // the frame's desired present t
     double vk_gpu_ms_recent(void); double g = vk_gpu_ms_recent(); uint64_t gpu = (uint64_t)((g > 4 ? g : 4) * 1e6) + 3000000;
     static int pull = 1; if (g_pace_n % 30 == 1) { const char *e = getenv("DM_VK_PACE_PULL"); pull = !(e && !atoi(e)); }
     uint64_t now = mono_ns(), r = g_refresh_ns, per = (uint64_t)(period * 1e9), was = g_cad.target ? pace_snap(g_cad.ideal + per - r / 2, g_pace_anchor, r) : 0; int rs;
+    per = ext_phase_period(per, r); now -= r / 2;   // ext_present_phase.h: a frame needs half a vsync less than the sum below (measured)
     uint64_t t = pace_cadence(&g_cad, now, per, r, g_pace_anchor, gpu, g_pace_slip, pull, &rs);
+    ext_phase_sample((int64_t)(t - (now + gpu + r)));
     if (rs) { g_pace_resync++; if (plog) VKLOG("[perf] pace log: resync, predicted %.2f ms short (GPU estimate %.2f ms)", ((double)(now + gpu + r) - (double)was) / 1e6, gpu / 1e6); }
     if (plog && g_cad.last_step == g_cad.n) VKLOG("[perf] pace log: %s (slack %.2f ms or more in each of the last %llu frames)", g_cad.drop ? "the next frame left out" : "a vsync earlier",
                                                   g_cad.pend_min / 1e6, (unsigned long long)g_cad.hold);

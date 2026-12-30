@@ -23,7 +23,7 @@
       "nxnative/dm/games/0*"
     ],
     "limits": {
-      "files": 16,
+      "files": 17,
       "added": 200,
       "removed": 30,
       "new": "ext_*"

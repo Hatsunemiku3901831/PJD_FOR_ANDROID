@@ -1,0 +1,24 @@
+// 节拍对齐：余量收到目标附近，屏幕周期只在相差不到 1% 时取代游戏周期。
+#include "ext_present_phase.h"
+#include <assert.h>
+#include <stdlib.h>
+
+static int64_t settle(int64_t slack, int frames) {
+    while (frames--) {
+        ext_phase_sample(slack);
+        assert(llabs(ext_present_nudge()) <= 100000);
+        slack -= ext_present_nudge();
+    }
+    return slack;
+}
+
+int main(void) {
+    assert(ext_phase_period(16666666, 16662000) == 16662000);
+    assert(ext_phase_period(16666666, 8331000) == 16662000);
+    assert(ext_phase_period(16666666, 11111000) == 16666666);
+    assert(ext_phase_period(8333333, 16662000) == 8333333);
+    int64_t early = settle(30000000, 900), late = settle(0, 900);
+    assert(early > 5000000 && early < 7000000);
+    assert(late > 5000000 && late < 7000000);
+    return 0;
+}
