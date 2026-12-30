@@ -9,9 +9,14 @@ import java.nio.ByteOrder.LITTLE_ENDIAN
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.security.MessageDigest
+import kotlinx.serialization.json.*
 
-// 一组输入都与配方相符后才开始解压。返回 false 表示收到取消请求。
-internal fun applyRecipes(files: GameFiles, work: WorkCallbacks, load: (String) -> ByteArray): Boolean {
+// 模块、着色器和清单一起换上。返回 false 表示收到取消请求。
+internal fun generateGame(
+    files: GameFiles, work: WorkCallbacks, manifest: ByteArray,
+    load: (String) -> ByteArray, translate: (File) -> Unit,
+): Boolean {
+    val expected = Json.parseToJsonElement(manifest.decodeToString()).jsonObject.getValue("files").jsonObject
     val exefs = files.game.resolve("exefs")
     val recipes = BuildConfig.MODULES.split(' ').map { name ->
         if (work.cancelled()) return false
@@ -19,26 +24,36 @@ internal fun applyRecipes(files: GameFiles, work: WorkCallbacks, load: (String) 
     }
     val temp = files.root.resolve("generated.tmp")
     val stage = temp.resolve("mods")
+    if (temp.exists()) temp.deleteRecursively()
     Files.createDirectories(stage.toPath())
     try {
         var written = 0L
         for ((index, recipe) in recipes.withIndex()) {
             if (work.cancelled()) return false
-            written += recipe.write(stage)
+            written += recipe.write(stage, expected)
             work.progress("准备游戏模块", index + 1L, recipes.size.toLong(), written)
         }
         if (work.cancelled()) return false
-        publishModules(stage, files.modules)
+        val shaders = temp.resolve(files.shaders.name)
+        translate(shaders)
+        if (work.cancelled()) return false
+        if (fingerprint(shaders) != expected.sha(shaders.name)) throw IOException("着色器 SHA-256 不符。")
+        work.progress("写入启动清单", 1, 1, shaders.length())
+        temp.resolve(files.manifest.name).writeBytes(manifest)
+        if (work.cancelled()) return false
+        publishGeneration(temp, files.generated)
         return true
     } finally {
-        stage.deleteRecursively()
+        temp.deleteRecursively()
     }
 }
 
-private fun publishModules(stage: File, target: File) {
-    Files.createDirectories(target.parentFile!!.toPath())
-    val previous = stage.resolveSibling("previous")
+private fun JsonObject.sha(path: String) = getValue(path).jsonObject.getValue("sha256").jsonPrimitive.content
+
+private fun publishGeneration(stage: File, target: File) {
+    val previous = stage.resolveSibling("generated.previous")
     val replacing = target.exists()
+    if (replacing && previous.exists()) previous.deleteRecursively()
     if (replacing) Files.move(target.toPath(), previous.toPath(), ATOMIC_MOVE)
     try {
         Files.move(stage.toPath(), target.toPath(), ATOMIC_MOVE)
@@ -46,7 +61,7 @@ private fun publishModules(stage: File, target: File) {
         if (replacing) Files.move(previous.toPath(), target.toPath(), ATOMIC_MOVE)
         throw error
     }
-    if (replacing) previous.deleteRecursively()
+    previous.deleteRecursively()
 }
 
 private class Recipe(private val name: String, raw: ByteArray, recipe: ByteArray) {
@@ -61,12 +76,12 @@ private class Recipe(private val name: String, raw: ByteArray, recipe: ByteArray
         if (!bytes(16).contentEquals(raw.copyOfRange(64, 80))) fail("build ID 不符")
     }
 
-    fun write(stage: File): Long {
+    fun write(stage: File, expected: JsonObject): Long {
         val source = expand()
         var written = 0L
         try {
             for (suffix in listOf("patched.bin", "fixups.tsv", "gates.tsv")) {
-                val output = section(suffix, source)
+                val output = section(suffix, source, expected.sha("mods/$name.$suffix"))
                 stage.resolve("$name.$suffix").writeBytes(output)
                 written += output.size
             }
@@ -80,7 +95,7 @@ private class Recipe(private val name: String, raw: ByteArray, recipe: ByteArray
     private fun fail(reason: String): Nothing = throw IOException("$name $reason")
     private fun bytes(count: Int) = ByteArray(count).also { data.get(it) }
 
-    private fun section(suffix: String, source: ByteBuffer): ByteArray {
+    private fun section(suffix: String, source: ByteBuffer, manifestSha: String): ByteArray {
         val length = data.int
         val count = data.int
         val expected = bytes(32)
@@ -109,7 +124,8 @@ private class Recipe(private val name: String, raw: ByteArray, recipe: ByteArray
             }
         }
         if (output.hasRemaining()) fail("$suffix 输出长度不符")
-        if (!sha.digest(output.array()).contentEquals(expected)) fail("$suffix 输出 SHA-256 不符")
+        if (!sha.digest(output.array()).contentEquals(expected) || expected.toHexString() != manifestSha)
+            fail("$suffix 输出 SHA-256 不符")
         return output.array()
     }
 

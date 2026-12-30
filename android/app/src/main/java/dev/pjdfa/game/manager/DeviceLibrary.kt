@@ -25,11 +25,19 @@ internal fun Context.runLibraryOperation(task: WorkTask, version: String): ByteA
     val area = trial?.root ?: filesDir
     val baseRoot = trial.baseRoot(filesDir)
     val files = GameFiles(getExternalFilesDir(null) ?: return workError("io", "无法访问镜像目录。"))
+    if (task.operation.startsWith("game-")) {
+        if (trial != null) return workError("invalid", "入口验收的游戏文件只读。")
+        if (GameHistory(this).running()) return workError("busy", "请先退出游戏，再准备游戏文件。")
+        val rules = catalog()
+        return setupGame(task, files, rules) { work ->
+            buildBase(work, version, files, baseRoot.resolve("base"), rules)
+        }
+    }
     if (task.operation == "device-base") {
         if (trial != null && baseRoot == filesDir) return workError("invalid", "入口验收的原版底只读。")
         if (BuildConfig.DEBUG && trial?.filesDir?.resolve("fail-base")?.isFile == true)
             return workError("space", "剩余空间不足，无法制作原版底。")
-        return buildBase(task, version, files, baseRoot.resolve("base"))
+        return buildBase(task, version, files, baseRoot.resolve("base"), catalog())
     }
     fun invoke(input: ByteArray): ByteArray {
         val request = Json.parseToJsonElement(input.decodeToString()).jsonObject
@@ -60,14 +68,20 @@ internal fun Context.runLibraryOperation(task: WorkTask, version: String): ByteA
         else invoke(task.request)
 }
 
-private fun Context.buildBase(task: WorkTask, version: String, files: GameFiles, directory: File): ByteArray {
-    if (version != BuildConfig.KERNEL) return workError("invalid", "内核版本与应用不符，请重新安装。")
+private fun Context.catalog(): File {
     val rules = cacheDir.resolve("catalog").apply { mkdirs() }
     for (name in listOf("images.tsv", "game.tsv", "modkit.json")) {
         assets.open("catalog/$name").use { input ->
             rules.resolve(name).outputStream().use { input.copyTo(it) }
         }
     }
+    return rules
+}
+
+private fun Context.buildBase(
+    work: WorkCallbacks, version: String, files: GameFiles, directory: File, rules: File,
+): ByteArray {
+    if (version != BuildConfig.KERNEL) return workError("invalid", "内核版本与应用不符，请重新安装。")
     val key = baseKey(files.aoc)
     val input = buildJsonObject {
         put("images", files.game.path)
@@ -81,7 +95,7 @@ private fun Context.buildBase(task: WorkTask, version: String, files: GameFiles,
     lateinit var response: ByteArray
     installBase(directory.resolve(key)) { output ->
         val request = JsonObject(input + ("out" to JsonPrimitive(output.path)))
-        response = Kit.call(task.operation, request.toString().encodeToByteArray(), task)
+        response = Kit.call("device-base", request.toString().encodeToByteArray(), work)
         val doc = Json.parseToJsonElement(response.decodeToString()).jsonObject
         if ("error" in doc) return response
         if (doc.getValue("ok").jsonObject.string("key") != key || !readyBase(output.resolve(key))) {

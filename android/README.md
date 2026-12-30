@@ -1,6 +1,6 @@
 # android
 
-【实，仅电脑】唯一的应用模块是 `app`。在仓库根目录运行 `python -B tools/build.py apk`，生成调试包。加 `--release` 生成使用同一调试签名的正式变体。工作服务由管理器经 Binder 调用，见[内核接口](../docs/formats/kernel.md)。
+【实，仅电脑】唯一的应用模块是 `app`。在仓库根目录运行 `python -B tools/build.py apk` 生成调试包。正式变体另需[生成工具及签名配置](../docs/SETUP.md)。工作服务由管理器经 Binder 调用，见[内核接口](../docs/formats/kernel.md)。
 
 | 进程 | 内容 | 不许 |
 | --- | --- | --- |

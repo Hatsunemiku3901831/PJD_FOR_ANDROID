@@ -72,6 +72,10 @@ private val required = buildSet {
     }
 }
 
+internal fun GameFiles.current(setup: ByteArray): Boolean =
+    manifest.isFile && fingerprint(manifest) == MessageDigest.getInstance("SHA-256").digest(setup).toHexString() &&
+        required.all { generated.resolve(it).isFile }
+
 internal data class ImageRecord(val bytes: Long, val index: String)
 private val knownImages = BuildConfig.GAME_IMAGES.lines().drop(1).associate {
     val fields = it.split('\t')
@@ -82,10 +86,15 @@ internal fun inspectGame(
     root: File?, images: Map<String, ImageRecord> = knownImages,
     full: Boolean = true, debug: Boolean = BuildConfig.DEBUG,
     filesDir: File? = null, bodyOnly: Boolean = false, mods: File? = filesDir?.resolve("mods"),
-    allowOld: Boolean = false,
+    allowOld: Boolean = false, setupManifest: ByteArray? = null,
 ): GameStatus {
     if (root == null) return Unavailable("无法访问应用的外部文件目录。")
     val files = GameFiles(root, bodyOnly)
+    if (setupManifest != null && files.romfs.isFile && !files.current(setupManifest)) {
+        val hasModules = modules.all { files.game.resolve("exefs/$it").isFile }
+        return if (hasModules) Unavailable("需要更新启动文件。", Missing.UPGRADE)
+        else Unavailable("请重新选择游戏文件，补齐启动模块。", Missing.GENERATED)
+    }
     if (!files.manifest.isFile) return Unavailable("缺少启动清单 generated/manifest.json。", Missing.GENERATED)
     return try {
         val manifest = Json.parseToJsonElement(files.manifest.readText()) as? JsonObject
@@ -188,7 +197,7 @@ private fun checkImages(files: GameFiles, images: Map<String, ImageRecord>): Una
     return null
 }
 
-private fun fingerprint(file: File, indexOnly: Boolean = false): String? {
+internal fun fingerprint(file: File, indexOnly: Boolean = false): String? {
     val digest = MessageDigest.getInstance("SHA-256")
     val block = ByteArray(128 * 1024)
     RandomAccessFile(file, "r").use { input ->

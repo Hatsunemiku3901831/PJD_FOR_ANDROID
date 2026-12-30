@@ -34,7 +34,9 @@ class RecipeTest {
         val exefs = files.game.resolve("exefs")
         for (name in names) source.resolve(name).copyTo(exefs.resolve(name))
 
-        fun apply() = applyRecipes(files, work) { recipes.resolve(it).readBytes() }
+        val generated = expected.parentFile!!
+        fun apply() = generateGame(files, work, generated.resolve("manifest.json").readBytes(),
+            { recipes.resolve(it).readBytes() }, { generated.resolve("shaders.dmsv").copyTo(it) })
         fun compare() {
             val outputs = expected.listFiles()!!
             assertEquals(15, outputs.size)

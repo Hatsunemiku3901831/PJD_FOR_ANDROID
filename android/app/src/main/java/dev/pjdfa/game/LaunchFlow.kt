@@ -28,7 +28,8 @@ internal class LaunchFlow(private val context: Context) {
         val mods = if (entry == Entry.WITHOUT_MODS) null else (trial?.root ?: context.filesDir).resolve("mods")
         val empty = if (BuildConfig.DEBUG) trial?.filesDir?.resolve("empty-input")?.takeIf { it.isDirectory } else null
         val game = inspectGame(empty ?: context.getExternalFilesDir(null), full = false,
-            filesDir = trial.baseRoot(context.filesDir), mods = mods, allowOld = preparationError != null)
+            filesDir = trial.baseRoot(context.filesDir), mods = mods, allowOld = preparationError != null,
+            setupManifest = if (BuildConfig.DEBUG) null else context.assets.open("setup/manifest.json").use { it.readBytes() })
         val checked = if (game is Ready && game.baseMap == null)
             Unavailable("生成清单缺少宽精灵表，请重新生成。") else game
         val destination = route(entry, false, LaunchCheck(checked, failure, previous, preparationError = preparationError))
